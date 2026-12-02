@@ -149,6 +149,7 @@ test("sanitizeInputConfig clamps ranges and validates themes/layouts", () => {
       idleOpacity: -12,
       idleDelayMs: 25000,
       idleFill: 99,
+      mouseBodyOpacity: 100,
       fadeMs: 900,
       showMouse: false,
       moveSensitivity: 999,
@@ -171,6 +172,8 @@ test("sanitizeInputConfig clamps ranges and validates themes/layouts", () => {
   assert.equal(clean.idleOpacity, 0);
   assert.equal(clean.idleDelayMs, 15000);
   assert.equal(clean.idleFill, 85);
+  assert.equal(clean.mouseBodyOpacity, 50);
+  assert.equal(DEFAULT_INPUT_CONFIG.mouseBodyOpacity, 50);
   assert.equal(clean.fadeMs, 350);
   assert.equal(clean.moveSensitivity, 300);
   assert.equal(clean.showMouse, false);
@@ -310,6 +313,9 @@ test("unified overlay server integrates /, /cam, /input, /ws-input, and /api/inp
     assert.ok(inputHtml.includes(".v-key.is-idle"));
     assert.ok(inputHtml.includes("--decay-ms"));
     assert.ok(inputHtml.includes(".v-key.is-excited"));
+    assert.ok(inputHtml.includes('.m-item[data-code="MOUSE_BODY"].is-excited'));
+    assert.ok(inputHtml.includes("--mouse-body-op"));
+    assert.ok(inputHtml.includes('id="cfg-mouse-body-op" min="0" max="50"'));
     assert.ok(inputHtml.includes("exciteTransient"));
     assert.ok(inputHtml.includes(".v-halo"));
     assert.ok(inputHtml.includes("will-change: opacity"));

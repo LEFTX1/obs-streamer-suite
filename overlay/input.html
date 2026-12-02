@@ -36,6 +36,8 @@
     --beat-dur: 0.85s;
     --apm-border: rgba(56, 189, 248, 0.45);
     --idle-op: 0.62;
+    --mouse-body-op: 0.50;
+    --mouse-body-idle-op: 0.25;
     --fade-ms: 75ms;
   }
 
@@ -307,6 +309,21 @@
   .m-item.is-excited {
     opacity: 1 !important;
     transition: opacity 26ms ease-out !important;
+  }
+
+  .m-item[data-code="MOUSE_BODY"].active,
+  .m-item[data-code="MOUSE_BODY"].is-excited {
+    opacity: var(--mouse-body-op, 0.50) !important;
+    transition: opacity 26ms ease-out !important;
+  }
+
+  .m-item[data-code="MOUSE_BODY"].is-idle {
+    opacity: var(--mouse-body-idle-op, 0.25);
+    transition: opacity var(--decay-ms, 3000ms) cubic-bezier(0.32, 0.14, 0.48, 0.96);
+  }
+
+  #hud-svg.preview-idle-floor .m-item[data-code="MOUSE_BODY"].is-idle {
+    transition: opacity 90ms ease !important;
   }
 
   .v-bloom {
@@ -758,6 +775,10 @@
             <input type="range" id="cfg-fill" min="0" max="85" step="2" value="8" />
           </div>
           <div class="ctrl-row">
+            <div class="ctrl-label"><span>鼠标主体激发上限 (除键/滚轮，最高50%)</span><span class="ctrl-val" id="lbl-mouse-body-op">50%</span></div>
+            <input type="range" id="cfg-mouse-body-op" min="0" max="50" step="2" value="50" />
+          </div>
+          <div class="ctrl-row">
             <div class="ctrl-label"><span>鼠标晃动感应灵敏度</span><span class="ctrl-val" id="lbl-move-sens">100%</span></div>
             <input type="range" id="cfg-move-sens" min="20" max="300" step="10" value="100" />
           </div>
@@ -823,6 +844,7 @@
     idleOpacity: 25,
     idleDelayMs: 3000,
     idleFill: 8,
+    mouseBodyOpacity: 50,
     showMouse: true,
     showMove: false,
     moveSensitivity: 100,
@@ -1304,8 +1326,12 @@
       root.style.setProperty('--idle-bloom-op', (0.08 + gf * 0.18).toFixed(2));
     }
 
+    var idleOpPct = Math.max(0, Math.min(100, Number(cfg.idleOpacity ?? 25)));
+    var bodyCapPct = Math.max(0, Math.min(50, Number(cfg.mouseBodyOpacity ?? 50)));
     root.style.setProperty('--master-op', (Number(cfg.overallOpacity ?? 100) / 100).toFixed(2));
-    root.style.setProperty('--idle-op', (cfg.idleOpacity / 100).toFixed(2));
+    root.style.setProperty('--idle-op', (idleOpPct / 100).toFixed(2));
+    root.style.setProperty('--mouse-body-op', (bodyCapPct / 100).toFixed(2));
+    root.style.setProperty('--mouse-body-idle-op', (Math.min(idleOpPct, bodyCapPct) / 100).toFixed(2));
     root.style.setProperty('--decay-ms', getDecayDurationMs() + 'ms');
     root.style.setProperty('--idle-fill', (Number(cfg.idleFill ?? 8) / 100).toFixed(2));
     root.style.setProperty('--fade-ms', cfg.fadeMs + 'ms');
@@ -1396,6 +1422,9 @@
     var fillVal = cfg.idleFill ?? 8;
     document.getElementById('cfg-fill').value = fillVal;
     document.getElementById('lbl-fill').textContent = fillVal + '%';
+    var bodyCap = Math.max(0, Math.min(50, Number(cfg.mouseBodyOpacity ?? 50)));
+    document.getElementById('cfg-mouse-body-op').value = bodyCap;
+    document.getElementById('lbl-mouse-body-op').textContent = bodyCap + '%';
     var moveSens = cfg.moveSensitivity ?? 100;
     document.getElementById('cfg-move-sens').value = moveSens;
     document.getElementById('lbl-move-sens').textContent = moveSens + '%';
@@ -1699,6 +1728,7 @@
       pushConfig(false);
     });
     bindRange('cfg-fill', 'idleFill', 'lbl-fill', '%', false);
+    bindRange('cfg-mouse-body-op', 'mouseBodyOpacity', 'lbl-mouse-body-op', '%', false);
     bindRange('cfg-move-sens', 'moveSensitivity', 'lbl-move-sens', '%', false);
     bindRange('cfg-fade', 'fadeMs', 'lbl-fade', ' ms', false);
 
