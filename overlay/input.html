@@ -644,6 +644,10 @@
             <input type="range" id="cfg-slant" min="0" max="18" step="1" value="10" />
           </div>
           <div class="ctrl-row">
+            <div class="ctrl-label"><span>键盘与鼠标间距</span><span class="ctrl-val" id="lbl-mouse-gap">20 px</span></div>
+            <input type="range" id="cfg-mouse-gap" min="0" max="180" step="2" value="20" />
+          </div>
+          <div class="ctrl-row">
             <div class="ctrl-label"><span>描边粗细</span><span class="ctrl-val" id="lbl-border">1.5 px</span></div>
             <input type="range" id="cfg-border" min="1" max="6" step="0.5" value="1.5" />
           </div>
@@ -725,6 +729,7 @@
     pressBg: '#ffffff',
     scale: 90,
     slant: 10,
+    mouseGap: 20,
     borderWidth: 1.5,
     glow: 70,
     overallOpacity: 100,
@@ -897,7 +902,7 @@
     var pad = 14;
     var mouseH = rows.length <= 2 ? 98 : 118;
     var mouseW = Math.round((mouseH / 162) * 112);
-    var mouseGap = 20;
+    var mouseGap = Math.max(0, Math.min(180, Number(cfg.mouseGap ?? 20)));
     var skewBleed = Math.ceil(halfSkew) + 2;
 
     var xOrigin = pad + skewBleed;
@@ -1013,6 +1018,9 @@
     document.getElementById('lbl-scale').textContent = cfg.scale + '%';
     document.getElementById('cfg-slant').value = cfg.slant;
     document.getElementById('lbl-slant').textContent = cfg.slant + '°';
+    var mGap = cfg.mouseGap ?? 20;
+    document.getElementById('cfg-mouse-gap').value = mGap;
+    document.getElementById('lbl-mouse-gap').textContent = mGap + ' px';
     document.getElementById('cfg-border').value = cfg.borderWidth;
     document.getElementById('lbl-border').textContent = cfg.borderWidth + ' px';
     document.getElementById('cfg-glow').value = cfg.glow;
@@ -1175,6 +1183,7 @@
     var geomChanged =
       incoming.layout !== cfg.layout ||
       incoming.slant !== cfg.slant ||
+      incoming.mouseGap !== cfg.mouseGap ||
       incoming.scale !== cfg.scale ||
       incoming.showMouse !== cfg.showMouse ||
       incoming.showMove !== cfg.showMove;
@@ -1256,6 +1265,7 @@
     }
     bindRange('cfg-scale', 'scale', 'lbl-scale', '%', true);
     bindRange('cfg-slant', 'slant', 'lbl-slant', '°', true);
+    bindRange('cfg-mouse-gap', 'mouseGap', 'lbl-mouse-gap', ' px', true);
     bindRange('cfg-border', 'borderWidth', 'lbl-border', ' px', false);
     bindRange('cfg-glow', 'glow', 'lbl-glow', '', false);
     bindRange('cfg-master-opacity', 'overallOpacity', 'lbl-master-opacity', '%', false);

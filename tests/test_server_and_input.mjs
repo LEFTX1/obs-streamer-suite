@@ -142,6 +142,7 @@ test("sanitizeInputConfig clamps ranges and validates themes/layouts", () => {
       pressBg: "not-a-color",
       scale: 999,
       slant: -10,
+      mouseGap: 300,
       borderWidth: 2.4,
       glow: 150,
       overallOpacity: 8,
@@ -163,6 +164,7 @@ test("sanitizeInputConfig clamps ranges and validates themes/layouts", () => {
   assert.equal(clean.pressBg, DEFAULT_INPUT_CONFIG.pressBg);
   assert.equal(clean.scale, 200);
   assert.equal(clean.slant, 0);
+  assert.equal(clean.mouseGap, 180);
   assert.equal(clean.borderWidth, 2.5);
   assert.equal(clean.glow, 100);
   assert.equal(clean.overallOpacity, 15);
