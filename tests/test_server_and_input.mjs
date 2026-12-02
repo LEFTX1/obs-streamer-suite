@@ -280,11 +280,15 @@ test("unified overlay server integrates /, /cam, /input, /ws-input, and /api/inp
     assert.ok(!rootHtml.includes('/ws",sseUrl'));
     assert.ok(rootHtml.includes('id="ecg-canvas"'));
     assert.ok(rootHtml.includes('Float32Array'));
+    assert.ok(rootHtml.includes('backdrop-filter: none !important'));
     assert.ok(camHtml.includes('lastCamRenderKey'));
     assert.ok(camHtml.includes('window.__PULSE_SNAPSHOT__='));
     assert.ok(camHtml.includes('window.__PULSE_STYLE__='));
     assert.ok(camHtml.includes('liveZoneColor'));
+    assert.ok(camHtml.includes('scheduleRenderFrame'));
+    assert.ok(camHtml.includes('id="cam-live-dot"'));
     assert.ok(!camHtml.includes('<feDropShadow'));
+    assert.ok(!camHtml.includes('<animate '));
     assert.ok(inputHtml.includes("window.__INPUT_CONFIG__="));
     assert.ok(inputHtml.includes("window.__PULSE_SNAPSHOT__="));
     assert.ok(inputHtml.includes("window.__PULSE_STYLE__="));
@@ -293,6 +297,7 @@ test("unified overlay server integrates /, /cam, /input, /ws-input, and /api/inp
     assert.ok(inputHtml.includes("resolveHrVisuals"));
     assert.ok(inputHtml.includes("hud-glow-grad"));
     assert.ok(inputHtml.includes(".v-bloom"));
+    assert.ok(inputHtml.includes(".is-idle .v-bloom"));
     assert.ok(inputHtml.includes(".v-halo-far"));
     assert.ok(inputHtml.includes("bpm-beating"));
     assert.ok(inputHtml.includes("--press-bg-eff"));

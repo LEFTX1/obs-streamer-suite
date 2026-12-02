@@ -490,67 +490,109 @@ const wsPhoneRelays = new Set();
 const sseClients = new Set();
 const waitResolvers = new Set();
 
-function encodeWsFrame(opcode, payloadBuf) {
-  const payload = Buffer.isBuffer(payloadBuf) ? payloadBuf : Buffer.from(String(payloadBuf), "utf8");
-  const len = payload.length;
-  let header;
+const EMPTY_BUF = Buffer.alloc(0);
+
+function writeWsHeader(buf, opcode, len) {
+  buf[0] = 0x80 | (opcode & 0x0f);
   if (len <= 125) {
-    header = Buffer.from([0x80 | (opcode & 0x0f), len]);
-  } else if (len <= 65535) {
-    header = Buffer.alloc(4);
-    header[0] = 0x80 | (opcode & 0x0f);
-    header[1] = 126;
-    header.writeUInt16BE(len, 2);
-  } else {
-    throw new Error("Payload too large");
+    buf[1] = len;
+    return 2;
   }
-  return Buffer.concat([header, payload]);
+  if (len <= 65535) {
+    buf[1] = 126;
+    buf.writeUInt16BE(len, 2);
+    return 4;
+  }
+  throw new Error("Payload too large");
+}
+
+function encodeWsFrame(opcode, payloadBuf) {
+  if (Buffer.isBuffer(payloadBuf)) {
+    const len = payloadBuf.length;
+    if (len === 0) {
+      const frame = Buffer.allocUnsafe(2);
+      frame[0] = 0x80 | (opcode & 0x0f);
+      frame[1] = 0;
+      return frame;
+    }
+    const hdrLen = len <= 125 ? 2 : 4;
+    if (len > 65535) throw new Error("Payload too large");
+    const frame = Buffer.allocUnsafe(hdrLen + len);
+    writeWsHeader(frame, opcode, len);
+    payloadBuf.copy(frame, hdrLen);
+    return frame;
+  }
+  const text = String(payloadBuf);
+  const byteLen = Buffer.byteLength(text, "utf8");
+  const hdrLen = byteLen <= 125 ? 2 : 4;
+  if (byteLen > 65535) throw new Error("Payload too large");
+  const frame = Buffer.allocUnsafe(hdrLen + byteLen);
+  writeWsHeader(frame, opcode, byteLen);
+  frame.write(text, hdrLen, byteLen, "utf8");
+  return frame;
 }
 
 function encodeWsText(text) {
-  return encodeWsFrame(0x1, Buffer.from(text, "utf8"));
+  const s = String(text);
+  const byteLen = Buffer.byteLength(s, "utf8");
+  const hdrLen = byteLen <= 125 ? 2 : 4;
+  if (byteLen > 65535) throw new Error("Payload too large");
+  const frame = Buffer.allocUnsafe(hdrLen + byteLen);
+  writeWsHeader(frame, 0x1, byteLen);
+  frame.write(s, hdrLen, byteLen, "utf8");
+  return frame;
 }
 
 function createWsReader(onMessage, onClose) {
-  let buf = Buffer.alloc(0);
+  let buf = EMPTY_BUF;
   let fragChunks = [];
   let fragOpcode = 0;
   return {
     push(chunk, sock) {
-      buf = Buffer.concat([buf, chunk]);
-      while (buf.length >= 2) {
-        const b0 = buf[0];
-        const b1 = buf[1];
+      buf = buf.length === 0 ? chunk : Buffer.concat([buf, chunk]);
+      let readPos = 0;
+      const totalLen = buf.length;
+      while (totalLen - readPos >= 2) {
+        const b0 = buf[readPos];
+        const b1 = buf[readPos + 1];
         const fin = (b0 & 0x80) !== 0;
         const opcode = b0 & 0x0f;
         const masked = (b1 & 0x80) !== 0;
         let len = b1 & 0x7f;
         let offset = 2;
         if (len === 126) {
-          if (buf.length < 4) return;
-          len = buf.readUInt16BE(2);
+          if (totalLen - readPos < 4) break;
+          len = buf.readUInt16BE(readPos + 2);
           offset = 4;
         } else if (len === 127) {
-          if (buf.length < 10) return;
-          len = Number(buf.readBigUInt64BE(2));
+          if (totalLen - readPos < 10) break;
+          len = Number(buf.readBigUInt64BE(readPos + 2));
           offset = 10;
         }
         const maskLen = masked ? 4 : 0;
-        if (buf.length < offset + maskLen + len) return;
+        if (totalLen - readPos < offset + maskLen + len) break;
 
-        let payload = buf.subarray(offset + maskLen, offset + maskLen + len);
+        const dataStart = readPos + offset + maskLen;
+        let payload;
         if (masked) {
-          const mask = buf.subarray(offset, offset + 4);
-          const unmasked = Buffer.alloc(len);
+          const mStart = readPos + offset;
+          const m0 = buf[mStart];
+          const m1 = buf[mStart + 1];
+          const m2 = buf[mStart + 2];
+          const m3 = buf[mStart + 3];
+          payload = Buffer.allocUnsafe(len);
           for (let i = 0; i < len; i++) {
-            unmasked[i] = payload[i] ^ mask[i % 4];
+            const m = i & 3;
+            const maskByte = m === 0 ? m0 : (m === 1 ? m1 : (m === 2 ? m2 : m3));
+            payload[i] = buf[dataStart + i] ^ maskByte;
           }
-          payload = unmasked;
+        } else {
+          payload = buf.subarray(dataStart, dataStart + len);
         }
-        buf = buf.subarray(offset + maskLen + len);
+        readPos = dataStart + len;
 
         if (opcode === 0x8) {
-          try { sock.write(encodeWsFrame(0x8, Buffer.alloc(0))); } catch {}
+          try { sock.write(encodeWsFrame(0x8, EMPTY_BUF)); } catch {}
           sock.end();
           onClose();
           return;
@@ -580,6 +622,11 @@ function createWsReader(onMessage, onClose) {
             onMessage(full.toString("utf8"));
           }
         }
+      }
+      if (readPos >= totalLen) {
+        buf = EMPTY_BUF;
+      } else if (readPos > 0) {
+        buf = buf.subarray(readPos);
       }
     }
   };
@@ -648,30 +695,53 @@ function writeWsFrame(set, sock, frame) {
 }
 
 let currentSnapshotJson = JSON.stringify(current);
-let currentSnapshotWsFrame = encodeWsText(currentSnapshotJson);
-let currentSnapshotSseFrame = `data: ${currentSnapshotJson}\n\n`;
+let currentSnapshotWsFrame = null;
+let currentSnapshotSseFrame = null;
 
 function refreshSnapshotSerialization() {
   currentSnapshotJson = JSON.stringify(current);
-  currentSnapshotWsFrame = encodeWsText(currentSnapshotJson);
-  currentSnapshotSseFrame = `data: ${currentSnapshotJson}\n\n`;
+  currentSnapshotWsFrame = null;
+  currentSnapshotSseFrame = null;
+}
+
+function getSnapshotWsFrame() {
+  if (!currentSnapshotWsFrame) {
+    currentSnapshotWsFrame = encodeWsText(currentSnapshotJson);
+  }
+  return currentSnapshotWsFrame;
+}
+
+function getSnapshotSseFrame() {
+  if (!currentSnapshotSseFrame) {
+    currentSnapshotSseFrame = `data: ${currentSnapshotJson}\n\n`;
+  }
+  return currentSnapshotSseFrame;
 }
 
 function broadcastSnapshot() {
   refreshSnapshotSerialization();
-  for (const sock of wsViewers) {
-    writeWsFrame(wsViewers, sock, currentSnapshotWsFrame);
+  if (wsViewers.size > 0) {
+    const wsFrame = getSnapshotWsFrame();
+    for (const sock of wsViewers) {
+      writeWsFrame(wsViewers, sock, wsFrame);
+    }
   }
-  for (const res of sseClients) {
-    if (!res.destroyed && !res.writableEnded) res.write(currentSnapshotSseFrame);
-    else sseClients.delete(res);
+  if (sseClients.size > 0) {
+    const sseFrame = getSnapshotSseFrame();
+    for (const res of sseClients) {
+      if (!res.destroyed && !res.writableEnded) res.write(sseFrame);
+      else sseClients.delete(res);
+    }
   }
-  for (const resolve of [...waitResolvers]) {
-    resolve(current);
+  if (waitResolvers.size > 0) {
+    for (const resolve of [...waitResolvers]) {
+      resolve(current);
+    }
   }
 }
 
 function broadcastStyle(excludeSocket = null) {
+  if (wsViewers.size === 0 && wsPhoneRelays.size === 0) return;
   const frame = encodeWsText(JSON.stringify({ type: "style", style: currentStyle }));
   for (const sock of wsViewers) {
     if (sock === excludeSocket) continue;
@@ -684,6 +754,14 @@ function broadcastStyle(excludeSocket = null) {
 }
 
 function broadcastCamConfig(excludeSocket = null) {
+  let hasTarget = false;
+  for (const sock of wsViewers) {
+    if (sock !== excludeSocket && sock._wsRole !== "pulse" && sock._wsRole !== "input") {
+      hasTarget = true;
+      break;
+    }
+  }
+  if (!hasTarget) return;
   const frame = encodeWsText(JSON.stringify({ type: "cam_config", config: currentCamConfig }));
   for (const sock of wsViewers) {
     if (sock === excludeSocket || sock._wsRole === "pulse" || sock._wsRole === "input") continue;
@@ -693,6 +771,14 @@ function broadcastCamConfig(excludeSocket = null) {
 
 function broadcastViewerJson(obj, excludeSocket = null) {
   const isInputFrame = obj && typeof obj.type === "string" && obj.type.startsWith("input_");
+  let hasTarget = false;
+  for (const sock of wsViewers) {
+    if (sock === excludeSocket) continue;
+    if (isInputFrame && (sock._wsRole === "pulse" || sock._wsRole === "cam")) continue;
+    hasTarget = true;
+    break;
+  }
+  if (!hasTarget) return;
   const frame = encodeWsText(JSON.stringify(obj));
   for (const sock of wsViewers) {
     if (sock === excludeSocket) continue;
@@ -934,7 +1020,7 @@ const server = http.createServer(async (req, res) => {
       "Cache-Control": "no-cache, no-store",
       Connection: "keep-alive"
     });
-    res.write(currentSnapshotSseFrame);
+    res.write(getSnapshotSseFrame());
     sseClients.add(res);
     const keepalive = setInterval(() => {
       if (!res.destroyed && !res.writableEnded) res.write(": keepalive\n\n");
@@ -1182,7 +1268,7 @@ server.on("upgrade", (req, socket) => {
   const wsRole = url.searchParams.get("role") || "all";
   socket._wsRole = wsRole;
   wsViewers.add(socket);
-  socket.write(currentSnapshotWsFrame);
+  socket.write(getSnapshotWsFrame());
   socket.write(encodeWsText(JSON.stringify({ type: "style", style: currentStyle })));
   if (wsRole !== "pulse" && wsRole !== "input") {
     socket.write(encodeWsText(JSON.stringify({ type: "cam_config", config: currentCamConfig })));

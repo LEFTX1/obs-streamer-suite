@@ -316,8 +316,16 @@
     transition: fill-opacity var(--fade-ms) ease;
   }
 
-  #hud-wrap.bpm-beating .v-bloom {
+  #hud-wrap.bpm-beating .v-key.active .v-bloom,
+  #hud-wrap.bpm-beating .v-key.is-excited .v-bloom,
+  #hud-wrap.bpm-beating .m-item.active .v-bloom,
+  #hud-wrap.bpm-beating .m-item.is-excited .v-bloom {
     animation: hud-hr-beat var(--beat-dur, 0.85s) cubic-bezier(0.22, 1, 0.36, 1) infinite;
+  }
+
+  .v-key.is-idle .v-bloom,
+  .m-item.is-idle .v-bloom {
+    animation: none !important;
   }
 
   .v-key.active .v-bloom,
@@ -896,9 +904,18 @@
   var lastUsedTs = new Map();
   var excitedUntil = new Map();
   var idleTimers = new Map();
+  var idleTimerTargets = new Map();
   var codeElsMap = new Map();
   var allCodeEls = [];
   var staticEls = [];
+  var wheelUpTriEl = null;
+  var wheelDownTriEl = null;
+  var moveDotEl = null;
+  var lastDisplayedKps = -1;
+  var lastDisplayedApm = -1;
+  var moveDotRaf = 0;
+  var pendingDotDx = 0;
+  var pendingDotDy = 0;
   var floorPreviewTimer = null;
   var staticClearRaf = 0;
 
@@ -953,33 +970,54 @@
     }
   }
 
-  function schedulePerKeyIdle(code, keepStatic) {
+  function schedulePerKeyIdle(code, keepStatic, nowMs) {
+    if (activeSet.has(code)) {
+      if (idleTimers.has(code)) {
+        clearTimeout(idleTimers.get(code));
+        idleTimers.delete(code);
+        idleTimerTargets.delete(code);
+      }
+      setCodeDecayClasses(code, 'excited', false);
+      return;
+    }
+    var now = typeof nowMs === 'number' ? nowMs : Date.now();
+    var until = excitedUntil.get(code) || 0;
+    var holdRemaining = until - now;
+    if (holdRemaining > 8) {
+      setCodeDecayClasses(code, 'excited', false);
+      var curTarget = idleTimerTargets.get(code) || 0;
+      if (idleTimers.has(code) && curTarget >= until - 12 && curTarget <= until + 25) {
+        return;
+      }
+      if (idleTimers.has(code)) {
+        clearTimeout(idleTimers.get(code));
+      }
+      idleTimerTargets.set(code, until);
+      idleTimers.set(code, setTimeout(function () {
+        idleTimers.delete(code);
+        idleTimerTargets.delete(code);
+        if (activeSet.has(code)) return;
+        var rem = (excitedUntil.get(code) || 0) - Date.now();
+        if (rem > 8) {
+          schedulePerKeyIdle(code, false, Date.now());
+          return;
+        }
+        setCodeDecayClasses(code, 'idle', false);
+      }, holdRemaining));
+      return;
+    }
     if (idleTimers.has(code)) {
       clearTimeout(idleTimers.get(code));
       idleTimers.delete(code);
-    }
-    if (activeSet.has(code)) {
-      setCodeDecayClasses(code, 'excited', false);
-      return;
-    }
-    var until = excitedUntil.get(code) || 0;
-    var holdRemaining = until - Date.now();
-    if (holdRemaining > 8) {
-      setCodeDecayClasses(code, 'excited', false);
-      idleTimers.set(code, setTimeout(function () {
-        idleTimers.delete(code);
-        if (!activeSet.has(code)) {
-          setCodeDecayClasses(code, 'idle', false);
-        }
-      }, holdRemaining));
-      return;
+      idleTimerTargets.delete(code);
     }
     setCodeDecayClasses(code, 'idle', keepStatic);
   }
 
   function refreshAllIdleStates(keepStatic) {
+    var now = Date.now();
     for (var code of codeElsMap.keys()) {
-      schedulePerKeyIdle(code, keepStatic);
+      schedulePerKeyIdle(code, keepStatic, now);
     }
   }
 
@@ -1105,6 +1143,9 @@
 
     hudSvgEl.innerHTML = parts.join('');
     lastGradAccent = gradColor;
+    wheelUpTriEl = document.getElementById('wheel-up-tri');
+    wheelDownTriEl = document.getElementById('wheel-down-tri');
+    moveDotEl = document.getElementById('mouse-vector-dot');
     codeElsMap = new Map();
     allCodeEls = [];
     staticEls = [];
@@ -1366,15 +1407,18 @@
     document.getElementById('cfg-bpm-sync').checked = !!cfg.bpmSync;
   }
 
-  function exciteTransient(code, holdMs) {
-    var now = Date.now();
+  function exciteTransient(code, holdMs, nowMs) {
+    var now = typeof nowMs === 'number' ? nowMs : Date.now();
     lastUsedTs.set(code, now);
-    excitedUntil.set(code, Math.max(excitedUntil.get(code) || 0, now + (holdMs || 75)));
-    schedulePerKeyIdle(code);
+    var nextUntil = now + (holdMs || 75);
+    if (nextUntil > (excitedUntil.get(code) || 0)) {
+      excitedUntil.set(code, nextUntil);
+    }
+    schedulePerKeyIdle(code, false, now);
   }
 
-  function setCodeActive(code, active) {
-    var now = Date.now();
+  function setCodeActive(code, active, nowMs) {
+    var now = typeof nowMs === 'number' ? nowMs : Date.now();
     lastUsedTs.set(code, now);
     if (active) {
       activeSet.add(code);
@@ -1386,18 +1430,19 @@
     for (var i = 0; i < els.length; i++) {
       els[i].classList.toggle('active', !!active);
     }
-    schedulePerKeyIdle(code);
+    schedulePerKeyIdle(code, false, now);
     if (code.indexOf('MOUSE') === 0 && code !== 'MOUSE_BODY') {
-      exciteTransient('MOUSE_BODY', 85);
+      exciteTransient('MOUSE_BODY', 85, now);
     }
   }
 
-  function pulseWheel(dirCode) {
-    var tri = document.getElementById(dirCode === 'WHEEL_UP' ? 'wheel-up-tri' : 'wheel-down-tri');
+  function pulseWheel(dirCode, nowMs) {
+    var now = typeof nowMs === 'number' ? nowMs : Date.now();
+    var tri = dirCode === 'WHEEL_UP' ? wheelUpTriEl : wheelDownTriEl;
     var mmbList = codeElsMap.get('MOUSE3') || [];
     var mmb = mmbList[0] || null;
-    exciteTransient('MOUSE3', 120);
-    exciteTransient('MOUSE_BODY', 85);
+    exciteTransient('MOUSE3', 120, now);
+    exciteTransient('MOUSE_BODY', 85, now);
     if (tri) {
       tri.classList.add('active');
       clearTimeout(wheelTimers[dirCode]);
@@ -1410,43 +1455,64 @@
     }
   }
 
+  function syncApmDom(kps, apm) {
+    if (!cfg.showApm) return;
+    if (typeof kps === 'number' && kps !== lastDisplayedKps) {
+      lastDisplayedKps = kps;
+      kpsValEl.textContent = String(kps);
+    }
+    if (typeof apm === 'number' && apm !== lastDisplayedApm) {
+      lastDisplayedApm = apm;
+      apmValEl.textContent = String(apm);
+    }
+  }
+
   function handleInputEvent(ev) {
     if (!ev || typeof ev.code !== 'string') return;
+    var now = Date.now();
     if (ev.kind === 'wheel' || ev.code === 'WHEEL_UP' || ev.code === 'WHEEL_DOWN') {
-      pulseWheel(ev.code);
+      pulseWheel(ev.code, now);
     } else {
-      setCodeActive(ev.code, !!ev.down);
+      setCodeActive(ev.code, !!ev.down, now);
     }
-    if (typeof ev.kps === 'number') kpsValEl.textContent = String(ev.kps);
-    if (typeof ev.apm === 'number') apmValEl.textContent = String(ev.apm);
+    syncApmDom(ev.kps, ev.apm);
+  }
+
+  function flushMouseDotFrame() {
+    moveDotRaf = 0;
+    if (!moveDotEl) return;
+    moveDotEl.setAttribute('cx', (57 + pendingDotDx).toFixed(1));
+    moveDotEl.setAttribute('cy', (116 + pendingDotDy).toFixed(1));
+    moveDotEl.classList.add('moving');
   }
 
   function handleMouseMove(ev) {
     if (!cfg.showMove || !ev) return;
     exciteTransient('MOUSE_BODY', 140);
-    var moveDotEl = document.getElementById('mouse-vector-dot');
     if (!moveDotEl) return;
     var sensFactor = 0.4 * (Math.max(20, Math.min(300, Number(cfg.moveSensitivity ?? 100))) / 100);
-    var dx = Math.max(-11, Math.min(11, (Number(ev.dx) || 0) * sensFactor));
-    var dy = Math.max(-11, Math.min(11, (Number(ev.dy) || 0) * sensFactor));
-    moveDotEl.setAttribute('cx', (57 + dx).toFixed(1));
-    moveDotEl.setAttribute('cy', (116 + dy).toFixed(1));
-    moveDotEl.classList.add('moving');
+    pendingDotDx = Math.max(-11, Math.min(11, (Number(ev.dx) || 0) * sensFactor));
+    pendingDotDy = Math.max(-11, Math.min(11, (Number(ev.dy) || 0) * sensFactor));
+    if (!moveDotRaf) {
+      moveDotRaf = requestAnimationFrame(flushMouseDotFrame);
+    }
     clearTimeout(moveResetTimer);
     moveResetTimer = setTimeout(function () {
-      var dotNow = document.getElementById('mouse-vector-dot');
-      if (dotNow) {
-        dotNow.setAttribute('cx', '57');
-        dotNow.setAttribute('cy', '116');
-        dotNow.classList.remove('moving');
+      if (moveDotRaf) {
+        cancelAnimationFrame(moveDotRaf);
+        moveDotRaf = 0;
+      }
+      if (moveDotEl) {
+        moveDotEl.setAttribute('cx', '57');
+        moveDotEl.setAttribute('cy', '116');
+        moveDotEl.classList.remove('moving');
       }
     }, 160);
   }
 
   function applyStatus(st) {
     if (!st || typeof st !== 'object') return;
-    if (typeof st.kps === 'number') kpsValEl.textContent = String(st.kps);
-    if (typeof st.apm === 'number') apmValEl.textContent = String(st.apm);
+    syncApmDom(st.kps, st.apm);
     if (Array.isArray(st.activeCodes)) {
       activeSet = new Set(st.activeCodes);
       for (var i = 0; i < allCodeEls.length; i++) {
@@ -1763,13 +1829,13 @@
     }
   } else {
     setInterval(function () {
-      if (!wsConn || wsConn.readyState !== 1) {
+      if (!document.hidden && (!wsConn || wsConn.readyState !== 1)) {
         fetch('/api/input-config', { cache: 'no-store' })
           .then(function (r) { return r.ok ? r.json() : null; })
           .then(function (d) { if (d) applyExternalConfig(d); })
           .catch(function () {});
       }
-    }, 3000);
+    }, 5000);
   }
 
   applyThemeVars();

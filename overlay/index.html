@@ -71,6 +71,8 @@
 
   body[data-transparent="1"] .widget {
     padding: calc(var(--u) * 0.12) calc(var(--u) * 0.16);
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
   }
 
   /* Theme specifics */
@@ -1150,7 +1152,11 @@
   var ecgDpr = 1;
   var ecgStrokeGrad = null;
   var ecgGradKey = '';
+  var ecgDashArr = [3, 5];
+  var ecgEmptyDash = [];
+  var ecgAccentGlowCss = 'rgba(56,189,248,0.38)';
   var ecgFlatFrames = 0;
+  var lastWatchdogCheckMs = 0;
 
   function getTierThresholds() {
     var midTh = clamp(Number(settings.midBpm) || 92, 70, 135);
@@ -1267,6 +1273,10 @@
       ecgLogicalH = h;
       ecgDpr = dpr;
       ecgGradKey = '';
+      if (ecgCtx) {
+        ecgCtx.lineCap = 'round';
+        ecgCtx.lineJoin = 'round';
+      }
       if (settings.showEcg && ecgCtx) drawEcg();
     }
   }
@@ -1449,37 +1459,39 @@
     state.smoothBpm += (targetBpm - state.smoothBpm) * Math.min(1, dt * 4.5);
     state.phase = (state.phase + dt * (state.smoothBpm / 60)) % 1.0;
 
-    // Lub-dub heartbeat bounce + tier-specific cute Chibi physics
-    var lub = Math.exp(-Math.pow(state.phase - 0.24, 2) / 0.0025);
-    var dub = 0.52 * Math.exp(-Math.pow(state.phase - 0.42, 2) / 0.0038);
-    var beatPulse = lub + dub;
-    var tier = tierForBpm(state.bpm, state.stale);
+    // Lub-dub heartbeat bounce + tier-specific cute Chibi physics (skip entirely if avatar hidden)
+    if (settings.showHeart && (cloveStageEl || cloveAuraSvgEl)) {
+      var lub = Math.exp(-Math.pow(state.phase - 0.24, 2) / 0.0025);
+      var dub = 0.52 * Math.exp(-Math.pow(state.phase - 0.42, 2) / 0.0038);
+      var beatPulse = lub + dub;
+      var tier = tierForBpm(state.bpm, state.stale);
 
-    if (cloveStageEl) {
-      if (tier === 'high') {
-        var sHigh = 1.0 + 0.11 * beatPulse;
-        var jy = -4.2 * beatPulse + Math.sin(now * 0.012) * 1.1;
-        var rotH = Math.sin(now * 0.032) * 2.8;
-        cloveStageEl.style.transform = 'translate3d(0,' + jy.toFixed(2) + 'px,0) rotate(' + rotH.toFixed(2) + 'deg) scale(' + sHigh.toFixed(4) + ')';
-      } else if (tier === 'mid') {
-        var sMid = 1.0 + 0.095 * beatPulse;
-        var my = -2.6 * beatPulse + Math.sin(now * 0.004) * 1.2;
-        var rotM = Math.sin(now * 0.0028) * 2.6;
-        cloveStageEl.style.transform = 'translate3d(0,' + my.toFixed(2) + 'px,0) rotate(' + rotM.toFixed(2) + 'deg) scale(' + sMid.toFixed(4) + ')';
-      } else {
-        var sLow = 1.0 + 0.07 * beatPulse + Math.sin(now * 0.0022) * 0.012;
-        var ly = -1.4 * beatPulse + Math.sin(now * 0.0022) * 1.4;
-        var rotL = Math.sin(now * 0.0016) * 1.6;
-        cloveStageEl.style.transform = 'translate3d(0,' + ly.toFixed(2) + 'px,0) rotate(' + rotL.toFixed(2) + 'deg) scale(' + sLow.toFixed(4) + ')';
+      if (cloveStageEl) {
+        if (tier === 'high') {
+          var sHigh = 1.0 + 0.11 * beatPulse;
+          var jy = -4.2 * beatPulse + Math.sin(now * 0.012) * 1.1;
+          var rotH = Math.sin(now * 0.032) * 2.8;
+          cloveStageEl.style.transform = 'translate3d(0,' + jy.toFixed(2) + 'px,0) rotate(' + rotH.toFixed(2) + 'deg) scale(' + sHigh.toFixed(4) + ')';
+        } else if (tier === 'mid') {
+          var sMid = 1.0 + 0.095 * beatPulse;
+          var my = -2.6 * beatPulse + Math.sin(now * 0.004) * 1.2;
+          var rotM = Math.sin(now * 0.0028) * 2.6;
+          cloveStageEl.style.transform = 'translate3d(0,' + my.toFixed(2) + 'px,0) rotate(' + rotM.toFixed(2) + 'deg) scale(' + sMid.toFixed(4) + ')';
+        } else {
+          var sLow = 1.0 + 0.07 * beatPulse + Math.sin(now * 0.0022) * 0.012;
+          var ly = -1.4 * beatPulse + Math.sin(now * 0.0022) * 1.4;
+          var rotL = Math.sin(now * 0.0016) * 1.6;
+          cloveStageEl.style.transform = 'translate3d(0,' + ly.toFixed(2) + 'px,0) rotate(' + rotL.toFixed(2) + 'deg) scale(' + sLow.toFixed(4) + ')';
+        }
       }
-    }
-    if (cloveAuraSvgEl) {
-      var auraScale = 0.96 + 0.08 * beatPulse + (tier === 'high' ? 0.05 : 0);
-      if (cloveAuraRingEl && lastAuraTier !== tier) {
-        lastAuraTier = tier;
-        cloveAuraRingEl.setAttribute('stroke-opacity', tier === 'high' ? '0.62' : (tier === 'mid' ? '0.38' : '0.18'));
+      if (cloveAuraSvgEl) {
+        var auraScale = 0.96 + 0.08 * beatPulse + (tier === 'high' ? 0.05 : 0);
+        if (cloveAuraRingEl && lastAuraTier !== tier) {
+          lastAuraTier = tier;
+          cloveAuraRingEl.setAttribute('stroke-opacity', tier === 'high' ? '0.62' : (tier === 'mid' ? '0.38' : '0.18'));
+        }
+        cloveAuraSvgEl.style.transform = 'scale(' + auraScale.toFixed(3) + ') rotate(' + ((now * 0.012) % 360).toFixed(1) + 'deg)';
       }
-      cloveAuraSvgEl.style.transform = 'scale(' + auraScale.toFixed(3) + ') rotate(' + ((now * 0.012) % 360).toFixed(1) + 'deg)';
     }
 
     if (settings.showEcg) {
@@ -1498,9 +1510,12 @@
       }
     }
 
-    // Local stale watchdog (15s without packet)
-    if (!settings.demo && !params.get('bpm') && state.lastUpdateMs > 0 && Date.now() - state.lastUpdateMs > 15000 && !state.stale) {
-      applySnapshot({ bpm: 0, stale: true, connected: false });
+    // Local stale watchdog (throttled to every 2000ms instead of 60Hz Date.now())
+    if (now - lastWatchdogCheckMs >= 2000) {
+      lastWatchdogCheckMs = now;
+      if (!settings.demo && !params.get('bpm') && state.lastUpdateMs > 0 && Date.now() - state.lastUpdateMs > 15000 && !state.stale) {
+        applySnapshot({ bpm: 0, stale: true, connected: false });
+      }
     }
 
     renderRafId = requestAnimationFrame(renderLoop);
@@ -1518,32 +1533,33 @@
     var gradKey = accent + '|' + w + '|' + ecgDpr;
     if (gradKey !== ecgGradKey || !ecgStrokeGrad) {
       ecgGradKey = gradKey;
-      var g = ecgCtx.createLinearGradient(0, 0, w - 6 * scale, 0);
       var rgb = hexToRgb(accent);
+      var g = ecgCtx.createLinearGradient(0, 0, w - 6 * scale, 0);
       g.addColorStop(0, 'rgba(' + rgb + ',0.08)');
       g.addColorStop(0.75, accent);
       g.addColorStop(1, '#ffffff');
       ecgStrokeGrad = g;
+      ecgDashArr = [3 * scale, 5 * scale];
+      ecgAccentGlowCss = 'rgba(' + rgb + ',0.38)';
+      ecgCtx.lineCap = 'round';
+      ecgCtx.lineJoin = 'round';
     }
 
     ecgCtx.setTransform(ecgDpr, 0, 0, ecgDpr, 0, 0);
     ecgCtx.clearRect(0, 0, w, h);
 
-    // Subtle baseline dashed ruler
-    ecgCtx.save();
+    var rightX = w - 6 * scale;
+    // Subtle baseline dashed ruler (zero save/restore allocs)
     ecgCtx.strokeStyle = 'rgba(255,255,255,0.08)';
     ecgCtx.lineWidth = Math.max(1, scale * 0.9);
-    ecgCtx.setLineDash([3 * scale, 5 * scale]);
+    ecgCtx.setLineDash(ecgDashArr);
     ecgCtx.beginPath();
     ecgCtx.moveTo(0, mid);
-    ecgCtx.lineTo(w - 6 * scale, mid);
+    ecgCtx.lineTo(rightX, mid);
     ecgCtx.stroke();
-    ecgCtx.restore();
+    ecgCtx.setLineDash(ecgEmptyDash);
 
-    var rightX = w - 6 * scale;
     var step = rightX / (ECG_LEN - 1);
-    ecgCtx.lineCap = 'round';
-    ecgCtx.lineJoin = 'round';
     ecgCtx.beginPath();
     for (var i = 0; i < ECG_LEN; i++) {
       var v = ecgRing[(ecgHead + i) % ECG_LEN];
@@ -1565,8 +1581,7 @@
 
     var lastVal = ecgRing[(ecgHead + ECG_LEN - 1) % ECG_LEN];
     var headY = mid - lastVal * amp;
-    var rgbGlow = hexToRgb(accent);
-    ecgCtx.fillStyle = 'rgba(' + rgbGlow + ',0.38)';
+    ecgCtx.fillStyle = ecgAccentGlowCss;
     ecgCtx.beginPath();
     ecgCtx.arc(rightX, headY, 6.2 * scale, 0, Math.PI * 2);
     ecgCtx.fill();
@@ -2291,8 +2306,9 @@
     out.push('<text x="4" y="' + (PT + 8) + '" fill="#64748b" font-size="10" font-family="monospace">' + maxB + '</text>');
     out.push('<text x="4" y="' + (H - PB) + '" fill="#64748b" font-size="10" font-family="monospace">' + minB + '</text>');
 
-    // Split continuous segments across disconnect gaps (> 20s) to eliminate ugly diagonal bridge lines
-    var GAP_MS = 20000;
+    // Split continuous segments across disconnect gaps (scale threshold above downsampled bucket step)
+    var avgStepMs = pts.length > 1 ? ((pts[pts.length - 1].ts - pts[0].ts) / (pts.length - 1)) : 0;
+    var GAP_MS = Math.max(20000, Math.round(avgStepMs * 3.5));
     var runs = [];
     var curRun = [pts[0]];
     for (var i = 1; i < pts.length; i++) {
@@ -2314,9 +2330,31 @@
         areaD += ' L' + xOfTs(run[run.length - 1].ts).toFixed(1) + ',' + (PT + CH) + ' Z';
         out.push('<path d="' + areaD + '" fill="url(#histAreaG)"/>');
 
+        var colorPaths = Object.create(null);
+        var prevX = xOfTs(run[0].ts).toFixed(1);
+        var prevY = yOf(run[0].bpm).toFixed(1);
+        var curCol = null;
+        var curSeg = '';
         for (var j = 1; j < run.length; j++) {
+          var nx = xOfTs(run[j].ts).toFixed(1);
+          var ny = yOf(run[j].bpm).toFixed(1);
           var col = tierColorHex(Math.max(run[j - 1].bpm, run[j].bpm));
-          out.push('<line x1="' + xOfTs(run[j - 1].ts).toFixed(1) + '" y1="' + yOf(run[j - 1].bpm).toFixed(1) + '" x2="' + xOfTs(run[j].ts).toFixed(1) + '" y2="' + yOf(run[j].bpm).toFixed(1) + '" stroke="' + col + '" stroke-width="2.2" stroke-linecap="round"/>');
+          if (!colorPaths[col]) colorPaths[col] = [];
+          if (col !== curCol) {
+            if (curSeg && curCol) colorPaths[curCol].push(curSeg);
+            curCol = col;
+            curSeg = 'M' + prevX + ',' + prevY + ' L' + nx + ',' + ny;
+          } else {
+            curSeg += ' L' + nx + ',' + ny;
+          }
+          prevX = nx;
+          prevY = ny;
+        }
+        if (curSeg && curCol) colorPaths[curCol].push(curSeg);
+        var pathKeys = Object.keys(colorPaths);
+        for (var pk = 0; pk < pathKeys.length; pk++) {
+          var pCol = pathKeys[pk];
+          out.push('<path d="' + colorPaths[pCol].join(' ') + '" fill="none" stroke="' + pCol + '" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>');
         }
       } else if (run.length === 1) {
         var gx = xOfTs(run[0].ts).toFixed(1), gy = yOf(run[0].bpm).toFixed(1);
@@ -2354,42 +2392,53 @@
     return true;
   }
 
+  var histEvDelegatedReady = false;
   function renderHistoryEventsList() {
-    var filteredEvs = histAllEvents.filter(eventMatchesFilter);
-    histEvTitleEl.textContent = '时间线事件 (' + filteredEvs.length + (filteredEvs.length !== histAllEvents.length ? ('/' + histAllEvents.length) : '') + ')';
-    histEventsEl.innerHTML = '';
-    if (filteredEvs.length === 0) {
-      histEventsEl.innerHTML = '<div style="color:#64748b;font-size:12px;text-align:center;padding:12px;">' +
-        (histAllEvents.length > 0 ? '当前筛选类别下暂无事件节点' : '暂无时间线节点') + '</div>';
-      return;
-    }
-    filteredEvs.forEach(function (ev) {
-      var row = document.createElement('div');
-      var isSel = histPinnedTs !== null && Math.abs(ev.ts - histPinnedTs) <= 1000;
-      row.className = 'hist-ev' + (isSel ? ' active' : '');
-      var c = tierColorHex(ev.bpm);
-      row.innerHTML = '<span class="hist-ev-dot" style="background:' + c + '"></span>' +
-        '<span class="hist-ev-ts">' + fmtTime(ev.ts) + '</span>' +
-        '<span class="hist-ev-title">' + ev.title + '</span>' +
-        '<span class="hist-ev-bpm" style="color:' + c + '">' + ev.bpm + ' BPM</span>';
-      row.addEventListener('click', function () {
-        if (histPinnedTs !== null && Math.abs(histPinnedTs - ev.ts) <= 1000) {
+    if (!histEvDelegatedReady && histEventsEl) {
+      histEvDelegatedReady = true;
+      histEventsEl.addEventListener('click', function (e) {
+        var row = e.target && e.target.closest ? e.target.closest('.hist-ev[data-ts]') : null;
+        if (!row) return;
+        var evTs = Number(row.getAttribute('data-ts'));
+        if (!Number.isFinite(evTs)) return;
+        if (histPinnedTs !== null && Math.abs(histPinnedTs - evTs) <= 1000) {
           histPinnedTs = null;
           histHoverTs = null;
           updateHistoryCursor(-1);
           renderHistoryEventsList();
           return;
         }
-        histPinnedTs = ev.ts;
+        histPinnedTs = evTs;
         histHoverTs = null;
         if (histActivePts.length) {
-          var idx = findClosestPointIndex(histActivePts, ev.ts);
+          var idx = findClosestPointIndex(histActivePts, evTs);
           updateHistoryCursor(idx);
         }
         renderHistoryEventsList();
       });
-      histEventsEl.appendChild(row);
-    });
+    }
+    var filteredEvs = histAllEvents.filter(eventMatchesFilter);
+    histEvTitleEl.textContent = '时间线事件 (' + filteredEvs.length + (filteredEvs.length !== histAllEvents.length ? ('/' + histAllEvents.length) : '') + ')';
+    if (filteredEvs.length === 0) {
+      histEventsEl.innerHTML = '<div style="color:#64748b;font-size:12px;text-align:center;padding:12px;">' +
+        (histAllEvents.length > 0 ? '当前筛选类别下暂无事件节点' : '暂无时间线节点') + '</div>';
+      return;
+    }
+    var htmlParts = [];
+    for (var i = 0; i < filteredEvs.length; i++) {
+      var ev = filteredEvs[i];
+      var isSel = histPinnedTs !== null && Math.abs(ev.ts - histPinnedTs) <= 1000;
+      var c = tierColorHex(ev.bpm);
+      htmlParts.push(
+        '<div class="hist-ev' + (isSel ? ' active' : '') + '" data-ts="' + ev.ts + '">' +
+        '<span class="hist-ev-dot" style="background:' + c + '"></span>' +
+        '<span class="hist-ev-ts">' + fmtTime(ev.ts) + '</span>' +
+        '<span class="hist-ev-title">' + ev.title + '</span>' +
+        '<span class="hist-ev-bpm" style="color:' + c + '">' + ev.bpm + ' BPM</span>' +
+        '</div>'
+      );
+    }
+    histEventsEl.innerHTML = htmlParts.join('');
   }
 
   function updatePanControls() {

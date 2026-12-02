@@ -18,12 +18,9 @@ namespace {
 
 using obs_rawinput::AsyncWsSender;
 using obs_rawinput::InputDecoder;
-using obs_rawinput::InputEvent;
 using obs_rawinput::ParseWsUrl;
 using obs_rawinput::RawKeyPacket;
 using obs_rawinput::RawMousePacket;
-using obs_rawinput::SerializeEventJson;
-using obs_rawinput::SerializeMouseMoveJson;
 
 uint64_t NowMs() {
   using namespace std::chrono;
@@ -121,6 +118,7 @@ struct AgentState {
   InputDecoder decoder;
   bool useStdout = false;
   bool emitMoves = true;
+  bool timerArmed = false;
   AsyncWsSender* wsSender = nullptr;
   int32_t accumDx = 0;
   int32_t accumDy = 0;
@@ -128,66 +126,115 @@ struct AgentState {
   std::vector<uint8_t> rawBuf;
 };
 
-void EmitLine(AgentState& st, const std::string& json) {
+bool EmitBuf(AgentState& st, const char* data, size_t len, bool flushNow) {
+  if (!data || len == 0) return false;
   if (st.useStdout) {
-    std::fwrite(json.data(), 1, json.size(), stdout);
+    std::fwrite(data, 1, len, stdout);
     std::fputc('\n', stdout);
-    std::fflush(stdout);
+    if (flushNow) std::fflush(stdout);
   }
   if (st.wsSender) {
-    st.wsSender->Enqueue(json);
+    st.wsSender->Enqueue(std::string(data, len));
   }
+  return true;
 }
 
-void FlushMovesIfDue(AgentState& st, uint64_t nowMs, bool force = false) {
-  if (!st.emitMoves || (st.accumDx == 0 && st.accumDy == 0)) return;
-  if (!force && nowMs - st.lastMoveEmitMs < 33) return;
-  EmitLine(st, SerializeMouseMoveJson(st.accumDx, st.accumDy, nowMs));
+bool FlushMovesIfDue(HWND hwnd, AgentState& st, uint64_t nowMs, bool force = false) {
+  if (!st.emitMoves || (st.accumDx == 0 && st.accumDy == 0)) {
+    if (st.timerArmed && st.accumDx == 0 && st.accumDy == 0) {
+      KillTimer(hwnd, 1);
+      st.timerArmed = false;
+    }
+    return false;
+  }
+  if (!force && nowMs - st.lastMoveEmitMs < 33) {
+    if (!st.timerArmed) {
+      SetTimer(hwnd, 1, 33, nullptr);
+      st.timerArmed = true;
+    }
+    return false;
+  }
+  char jsonBuf[128];
+  const int n = obs_rawinput::FormatMouseMoveJsonFast(st.accumDx, st.accumDy, nowMs, jsonBuf, sizeof(jsonBuf));
+  if (n > 0 && static_cast<size_t>(n) < sizeof(jsonBuf)) {
+    EmitBuf(st, jsonBuf, static_cast<size_t>(n), force);
+  }
   st.accumDx = 0;
   st.accumDy = 0;
   st.lastMoveEmitMs = nowMs;
+  if (st.timerArmed && force) {
+    KillTimer(hwnd, 1);
+    st.timerArmed = false;
+  }
+  return true;
 }
 
 LRESULT CALLBACK RawWndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam) {
   auto* st = reinterpret_cast<AgentState*>(GetWindowLongPtrW(hwnd, GWLP_USERDATA));
   if (msg == WM_INPUT && st) {
-    UINT size = 0;
-    GetRawInputData(reinterpret_cast<HRAWINPUT>(lParam), RID_INPUT, nullptr, &size, sizeof(RAWINPUTHEADER));
-    if (size > 0 && size <= 4096) {
+    alignas(RAWINPUT) uint8_t stackBuf[128];
+    UINT size = sizeof(stackBuf);
+    const RAWINPUT* raw = nullptr;
+    UINT got = GetRawInputData(
+      reinterpret_cast<HRAWINPUT>(lParam), RID_INPUT, stackBuf, &size, sizeof(RAWINPUTHEADER));
+    if (got != static_cast<UINT>(-1)) {
+      raw = reinterpret_cast<const RAWINPUT*>(stackBuf);
+    } else if (GetLastError() == ERROR_INSUFFICIENT_BUFFER && size > 0 && size <= 4096) {
       st->rawBuf.resize(size);
-      if (GetRawInputData(reinterpret_cast<HRAWINPUT>(lParam), RID_INPUT, st->rawBuf.data(), &size,
-                          sizeof(RAWINPUTHEADER)) == size) {
-        const auto* raw = reinterpret_cast<const RAWINPUT*>(st->rawBuf.data());
-        const uint64_t ts = NowMs();
-        if (raw->header.dwType == RIM_TYPEKEYBOARD) {
-          RawKeyPacket pkt{raw->data.keyboard.MakeCode, raw->data.keyboard.Flags, raw->data.keyboard.VKey};
-          for (const auto& ev : st->decoder.DecodeKeyboard(pkt, true)) {
-            EmitLine(*st, SerializeEventJson(ev, ts));
-          }
-        } else if (raw->header.dwType == RIM_TYPEMOUSE) {
-          const RAWMOUSE& rm = raw->data.mouse;
-          RawMousePacket mp{
-            rm.usFlags,
-            rm.usButtonFlags,
-            static_cast<int16_t>(rm.usButtonData),
-            rm.lLastX,
-            rm.lLastY,
-          };
-          for (const auto& ev : st->decoder.DecodeMouseButtons(mp)) {
-            EmitLine(*st, SerializeEventJson(ev, ts));
-          }
-          if (st->emitMoves && (rm.usFlags & MOUSE_MOVE_ABSOLUTE) == 0 && (rm.lLastX != 0 || rm.lLastY != 0)) {
-            st->accumDx += rm.lLastX;
-            st->accumDy += rm.lLastY;
-            FlushMovesIfDue(*st, ts, false);
+      got = GetRawInputData(
+        reinterpret_cast<HRAWINPUT>(lParam), RID_INPUT, st->rawBuf.data(), &size, sizeof(RAWINPUTHEADER));
+      if (got != static_cast<UINT>(-1)) {
+        raw = reinterpret_cast<const RAWINPUT*>(st->rawBuf.data());
+      }
+    }
+    if (raw) {
+      const uint64_t ts = NowMs();
+      char jsonBuf[192];
+      bool wroteStdout = false;
+      if (raw->header.dwType == RIM_TYPEKEYBOARD) {
+        RawKeyPacket pkt{raw->data.keyboard.MakeCode, raw->data.keyboard.Flags, raw->data.keyboard.VKey};
+        const char* code = nullptr;
+        bool down = false;
+        if (st->decoder.DecodeKeyboardFast(pkt, code, down, true)) {
+          const int n = obs_rawinput::FormatEventJsonFast("key", code, down, 0, ts, jsonBuf, sizeof(jsonBuf));
+          if (n > 0 && static_cast<size_t>(n) < sizeof(jsonBuf)) {
+            wroteStdout = EmitBuf(*st, jsonBuf, static_cast<size_t>(n), false) && st->useStdout;
           }
         }
+      } else if (raw->header.dwType == RIM_TYPEMOUSE) {
+        const RAWMOUSE& rm = raw->data.mouse;
+        RawMousePacket mp{
+          rm.usFlags,
+          rm.usButtonFlags,
+          static_cast<int16_t>(rm.usButtonData),
+          rm.lLastX,
+          rm.lLastY,
+        };
+        obs_rawinput::InputEventFast mEvents[6];
+        const size_t evCount = st->decoder.DecodeMouseButtonsFast(mp, mEvents);
+        for (size_t i = 0; i < evCount; ++i) {
+          const int n = obs_rawinput::FormatEventJsonFast(
+            mEvents[i].kind, mEvents[i].code, mEvents[i].down, mEvents[i].delta, ts, jsonBuf, sizeof(jsonBuf));
+          if (n > 0 && static_cast<size_t>(n) < sizeof(jsonBuf)) {
+            wroteStdout = (EmitBuf(*st, jsonBuf, static_cast<size_t>(n), false) && st->useStdout) || wroteStdout;
+          }
+        }
+        if (st->emitMoves && (rm.usFlags & MOUSE_MOVE_ABSOLUTE) == 0 && (rm.lLastX != 0 || rm.lLastY != 0)) {
+          st->accumDx += rm.lLastX;
+          st->accumDy += rm.lLastY;
+          if (FlushMovesIfDue(hwnd, *st, ts, false) && st->useStdout) {
+            wroteStdout = true;
+          }
+        }
+      }
+      if (wroteStdout) {
+        std::fflush(stdout);
       }
     }
     return 0;
   }
   if (msg == WM_TIMER && st && wParam == 1) {
-    FlushMovesIfDue(*st, NowMs(), true);
+    FlushMovesIfDue(hwnd, *st, NowMs(), true);
     return 0;
   }
   if (msg == WM_DESTROY) {
@@ -326,14 +373,15 @@ int main(int argc, char** argv) {
     return 4;
   }
 
-  SetTimer(hwnd, 1, 33, nullptr);
   MSG msg{};
   while (GetMessageW(&msg, nullptr, 0, 0) > 0) {
     TranslateMessage(&msg);
     DispatchMessageW(&msg);
   }
 
-  KillTimer(hwnd, 1);
+  if (state.timerArmed) {
+    KillTimer(hwnd, 1);
+  }
   if (wsSender) wsSender->Stop();
   if (singleMutex) CloseHandle(singleMutex);
   return 0;

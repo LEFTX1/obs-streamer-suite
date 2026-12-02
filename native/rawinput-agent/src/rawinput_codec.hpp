@@ -1,7 +1,10 @@
 #pragma once
 
 #include <cstdint>
+#include <cstdio>
+#include <cstring>
 #include <string>
+#include <string_view>
 #include <unordered_map>
 #include <vector>
 
@@ -230,26 +233,44 @@ inline const char* NormalizeKeyCode(const RawKeyPacket& pkt) {
   }
 }
 
+struct InputEventFast {
+  const char* kind = "key";
+  const char* code = "";
+  bool down = false;
+  int32_t delta = 0;
+};
+
 class InputDecoder {
  public:
-  std::vector<InputEvent> DecodeKeyboard(const RawKeyPacket& pkt, bool deduplicateRepeats = true) {
-    std::vector<InputEvent> out;
+  bool DecodeKeyboardFast(const RawKeyPacket& pkt, const char*& outCode, bool& outDown,
+                          bool deduplicateRepeats = true) {
     const char* code = NormalizeKeyCode(pkt);
-    if (!code) return out;
+    if (!code) return false;
 
     const bool down = (pkt.flags & kRiKeyBreak) == 0;
     if (deduplicateRepeats) {
-      auto it = pressed_.find(code);
+      const std::string_view keyView(code);
+      auto it = pressed_.find(keyView);
       const bool prev = (it != pressed_.end()) && it->second;
-      if (down && prev) return out;
-      pressed_[code] = down;
+      if (down && prev) return false;
+      pressed_[keyView] = down;
     }
-    out.push_back(InputEvent{"key", code, down, 0});
+    outCode = code;
+    outDown = down;
+    return true;
+  }
+
+  std::vector<InputEvent> DecodeKeyboard(const RawKeyPacket& pkt, bool deduplicateRepeats = true) {
+    std::vector<InputEvent> out;
+    const char* code = nullptr;
+    bool down = false;
+    if (DecodeKeyboardFast(pkt, code, down, deduplicateRepeats)) {
+      out.push_back(InputEvent{"key", code, down, 0});
+    }
     return out;
   }
 
-  std::vector<InputEvent> DecodeMouseButtons(const RawMousePacket& pkt) {
-    std::vector<InputEvent> out;
+  size_t DecodeMouseButtonsFast(const RawMousePacket& pkt, InputEventFast (&outArr)[6]) {
     struct FlagRule {
       uint16_t mask;
       const char* code;
@@ -267,15 +288,29 @@ class InputDecoder {
       {kRiMouseButton5Down, "MOUSE5", true},
       {kRiMouseButton5Up, "MOUSE5", false},
     };
-    for (const auto& rule : kRules) {
-      if ((pkt.buttonFlags & rule.mask) != 0) {
-        pressed_[rule.code] = rule.down;
-        out.push_back(InputEvent{"mouse", rule.code, rule.down, 0});
+    size_t count = 0;
+    if ((pkt.buttonFlags & 0x03FFu) != 0) {
+      for (const auto& rule : kRules) {
+        if ((pkt.buttonFlags & rule.mask) != 0 && count < 5) {
+          pressed_[std::string_view(rule.code)] = rule.down;
+          outArr[count++] = InputEventFast{"mouse", rule.code, rule.down, 0};
+        }
       }
     }
-    if ((pkt.buttonFlags & kRiMouseWheel) != 0 && pkt.buttonData != 0) {
+    if ((pkt.buttonFlags & kRiMouseWheel) != 0 && pkt.buttonData != 0 && count < 6) {
       const char* wheelCode = pkt.buttonData > 0 ? "WHEEL_UP" : "WHEEL_DOWN";
-      out.push_back(InputEvent{"wheel", wheelCode, true, static_cast<int32_t>(pkt.buttonData)});
+      outArr[count++] = InputEventFast{"wheel", wheelCode, true, static_cast<int32_t>(pkt.buttonData)};
+    }
+    return count;
+  }
+
+  std::vector<InputEvent> DecodeMouseButtons(const RawMousePacket& pkt) {
+    InputEventFast fastBuf[6];
+    const size_t n = DecodeMouseButtonsFast(pkt, fastBuf);
+    std::vector<InputEvent> out;
+    out.reserve(n);
+    for (size_t i = 0; i < n; ++i) {
+      out.push_back(InputEvent{fastBuf[i].kind, fastBuf[i].code, fastBuf[i].down, fastBuf[i].delta});
     }
     return out;
   }
@@ -283,7 +318,7 @@ class InputDecoder {
   std::vector<std::string> ActiveCodes() const {
     std::vector<std::string> res;
     for (const auto& kv : pressed_) {
-      if (kv.second) res.push_back(kv.first);
+      if (kv.second) res.emplace_back(kv.first);
     }
     return res;
   }
@@ -291,7 +326,7 @@ class InputDecoder {
   void ClearAll() { pressed_.clear(); }
 
  private:
-  std::unordered_map<std::string, bool> pressed_;
+  std::unordered_map<std::string_view, bool> pressed_;
 };
 
 inline std::string EscapeJsonString(const std::string& s) {
@@ -308,7 +343,36 @@ inline std::string EscapeJsonString(const std::string& s) {
   return out;
 }
 
+inline int FormatEventJsonFast(const char* kind, const char* code, bool down, int32_t delta,
+                               uint64_t tsMs, char* outBuf, size_t cap) {
+  const char* k = kind ? kind : "key";
+  const char* c = code ? code : "";
+  const char* b = down ? "true" : "false";
+  if (std::strcmp(k, "wheel") == 0) {
+    return std::snprintf(
+      outBuf, cap,
+      "{\"type\":\"input_event\",\"kind\":\"%s\",\"code\":\"%s\",\"down\":%s,\"delta\":%d,\"ts\":%llu}",
+      k, c, b, static_cast<int>(delta), static_cast<unsigned long long>(tsMs));
+  }
+  return std::snprintf(
+    outBuf, cap,
+    "{\"type\":\"input_event\",\"kind\":\"%s\",\"code\":\"%s\",\"down\":%s,\"ts\":%llu}",
+    k, c, b, static_cast<unsigned long long>(tsMs));
+}
+
+inline int FormatMouseMoveJsonFast(int32_t dx, int32_t dy, uint64_t tsMs, char* outBuf, size_t cap) {
+  return std::snprintf(
+    outBuf, cap,
+    "{\"type\":\"input_move\",\"dx\":%d,\"dy\":%d,\"ts\":%llu}",
+    static_cast<int>(dx), static_cast<int>(dy), static_cast<unsigned long long>(tsMs));
+}
+
 inline std::string SerializeEventJson(const InputEvent& ev, uint64_t tsMs) {
+  char buf[192];
+  const int n = FormatEventJsonFast(ev.kind.c_str(), ev.code.c_str(), ev.down, ev.delta, tsMs, buf, sizeof(buf));
+  if (n > 0 && static_cast<size_t>(n) < sizeof(buf)) {
+    return std::string(buf, static_cast<size_t>(n));
+  }
   std::string s = "{\"type\":\"input_event\",\"kind\":\"";
   s += EscapeJsonString(ev.kind);
   s += "\",\"code\":\"";
@@ -323,6 +387,11 @@ inline std::string SerializeEventJson(const InputEvent& ev, uint64_t tsMs) {
 }
 
 inline std::string SerializeMouseMoveJson(int32_t dx, int32_t dy, uint64_t tsMs) {
+  char buf[128];
+  const int n = FormatMouseMoveJsonFast(dx, dy, tsMs, buf, sizeof(buf));
+  if (n > 0 && static_cast<size_t>(n) < sizeof(buf)) {
+    return std::string(buf, static_cast<size_t>(n));
+  }
   return "{\"type\":\"input_move\",\"dx\":" + std::to_string(dx) +
          ",\"dy\":" + std::to_string(dy) +
          ",\"ts\":" + std::to_string(tsMs) + "}";

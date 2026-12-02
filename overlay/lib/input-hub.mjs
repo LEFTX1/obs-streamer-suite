@@ -197,13 +197,19 @@ export function createInputHub({
     }
   }
 
+  const resolvedAgentPath = agentBinaryPath || "";
+  let cachedBinaryPresent = Boolean(resolvedAgentPath && fs.existsSync(resolvedAgentPath));
+
   function getStatusSnapshot() {
     pruneMetrics();
+    if (!cachedBinaryPresent && resolvedAgentPath) {
+      cachedBinaryPresent = fs.existsSync(resolvedAgentPath);
+    }
     return {
       ...status,
-      activeCodes: [...activeKeys.keys()],
-      binaryPresent: Boolean(agentBinaryPath && fs.existsSync(agentBinaryPath)),
-      agentBinaryPath: agentBinaryPath || "",
+      activeCodes: activeKeys.size === 0 ? [] : Array.from(activeKeys.keys()),
+      binaryPresent: cachedBinaryPresent,
+      agentBinaryPath: resolvedAgentPath,
     };
   }
 
@@ -378,10 +384,11 @@ export function createInputHub({
     proc.stdout.setEncoding("utf8");
     proc.stdout.on("data", (chunk) => {
       buf += chunk;
-      let idx = buf.indexOf("\n");
+      let start = 0;
+      let idx = buf.indexOf("\n", start);
       while (idx !== -1) {
-        const line = buf.slice(0, idx).trim();
-        buf = buf.slice(idx + 1);
+        const line = buf.slice(start, idx).trim();
+        start = idx + 1;
         if (line) {
           try {
             const obj = JSON.parse(line);
@@ -393,7 +400,10 @@ export function createInputHub({
             }
           } catch {}
         }
-        idx = buf.indexOf("\n");
+        idx = buf.indexOf("\n", start);
+      }
+      if (start > 0) {
+        buf = start >= buf.length ? "" : buf.slice(start);
       }
     });
 
