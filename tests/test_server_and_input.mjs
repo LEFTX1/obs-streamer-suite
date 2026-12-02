@@ -282,6 +282,9 @@ test("unified overlay server integrates /, /cam, /input, /ws-input, and /api/inp
     assert.ok(inputHtml.includes("{ spacerW: W_MOD }"));
     assert.ok(inputHtml.includes("cfg-idle-delay"));
     assert.ok(inputHtml.includes(".v-key.is-idle"));
+    assert.ok(inputHtml.includes("--decay-ms"));
+    assert.ok(inputHtml.includes(".v-key.is-excited"));
+    assert.ok(inputHtml.includes("exciteTransient"));
     const statusJson = await (await fetch(`${base}/api/input-status`)).json();
     assert.equal(typeof statusJson.agentBinaryPath, "string");
     assert.equal(health.ok, true);

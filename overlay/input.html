@@ -265,19 +265,31 @@
   .v-key,
   .m-item {
     opacity: 1;
-    transition: opacity 40ms ease;
+    transition: opacity 26ms ease-out;
+  }
+
+  .v-key.hud-static,
+  .m-item.hud-static {
+    transition: none !important;
   }
 
   .v-key.is-idle,
   .m-item.is-idle {
     opacity: var(--idle-op);
-    transition: opacity 360ms ease;
+    transition: opacity var(--decay-ms, 3000ms) cubic-bezier(0.32, 0.14, 0.48, 0.96);
+  }
+
+  #hud-svg.preview-idle-floor .v-key.is-idle,
+  #hud-svg.preview-idle-floor .m-item.is-idle {
+    transition: opacity 90ms ease !important;
   }
 
   .v-key.active,
-  .m-item.active {
+  .m-item.active,
+  .v-key.is-excited,
+  .m-item.is-excited {
     opacity: 1 !important;
-    transition: opacity 30ms ease;
+    transition: opacity 26ms ease-out !important;
   }
 
   .v-casing {
@@ -660,12 +672,13 @@
             <input type="range" id="cfg-master-opacity" min="15" max="100" step="5" value="100" />
           </div>
           <div class="ctrl-row">
-            <div class="ctrl-label"><span>单键闲置淡化透明度 (0=全隐身)</span><span class="ctrl-val" id="lbl-opacity">35%</span></div>
-            <input type="range" id="cfg-opacity" min="0" max="100" step="2" value="35" />
+            <div class="ctrl-label"><span>单键久不按最低透明度 (0=全隐身)</span><span class="ctrl-val" id="lbl-opacity">25%</span></div>
+            <input type="range" id="cfg-opacity" min="0" max="100" step="2" value="25" />
+            <div id="idle-decay-hint" style="font-size:11px;line-height:1.45;margin-top:3px;color:#94a3b8;">按任意键激发到 100%，松手后慢慢淡至 25%</div>
           </div>
           <div class="ctrl-row">
-            <div class="ctrl-label"><span>单键闲置判定延时 (0=松手即淡)</span><span class="ctrl-val" id="lbl-idle-delay">2.0 秒</span></div>
-            <input type="range" id="cfg-idle-delay" min="0" max="10000" step="500" value="2000" />
+            <div class="ctrl-label"><span>单键激发后缓降时长 (越大越慢)</span><span class="ctrl-val" id="lbl-idle-delay">3.0 秒</span></div>
+            <input type="range" id="cfg-idle-delay" min="0" max="15000" step="250" value="3000" />
           </div>
           <div class="ctrl-row">
             <div class="ctrl-label"><span>键内底色透明度 (0=全镂空)</span><span class="ctrl-val" id="lbl-fill">8%</span></div>
@@ -733,8 +746,8 @@
     borderWidth: 1.5,
     glow: 70,
     overallOpacity: 100,
-    idleOpacity: 35,
-    idleDelayMs: 2000,
+    idleOpacity: 25,
+    idleDelayMs: 3000,
     idleFill: 8,
     showMouse: true,
     showMove: false,
@@ -797,7 +810,10 @@
   var moveResetTimer = null;
   var activeSet = new Set();
   var lastUsedTs = new Map();
+  var excitedUntil = new Map();
   var idleTimers = new Map();
+  var floorPreviewTimer = null;
+  var staticClearRaf = 0;
 
   var hudWrapEl = document.getElementById('hud-wrap');
   var hudSvgEl = document.getElementById('hud-svg');
@@ -830,17 +846,21 @@
     return 'M' + tlx + ',' + y + ' L' + trx + ',' + y + ' L' + brx + ',' + (y + h) + ' L' + blx + ',' + (y + h) + ' Z';
   }
 
-  function isCodeIdleNow(code, now) {
-    if (activeSet.has(code)) return false;
-    var delay = Math.max(0, Number(cfg.idleDelayMs ?? 2000));
-    if (delay <= 0) return true;
-    var ts = lastUsedTs.get(code) || 0;
-    return !ts || (now - ts) >= delay;
+  function getDecayDurationMs() {
+    var val = Number(cfg.idleDelayMs ?? 3000);
+    return val <= 0 ? 280 : Math.max(280, Math.round(val));
   }
 
-  function applyCodeIdleDom(code, idle) {
+  function setCodeDecayClasses(code, state) {
     hudSvgEl.querySelectorAll('[data-code="' + code + '"]').forEach(function (el) {
-      el.classList.toggle('is-idle', !!idle);
+      el.classList.remove('hud-static');
+      if (state === 'excited') {
+        el.classList.remove('is-idle');
+        el.classList.add('is-excited');
+      } else {
+        el.classList.remove('is-excited');
+        el.classList.add('is-idle');
+      }
     });
   }
 
@@ -850,27 +870,22 @@
       idleTimers.delete(code);
     }
     if (activeSet.has(code)) {
-      applyCodeIdleDom(code, false);
+      setCodeDecayClasses(code, 'excited');
       return;
     }
-    var delay = Math.max(0, Number(cfg.idleDelayMs ?? 2000));
-    var ts = lastUsedTs.get(code) || 0;
-    if (delay <= 0 || !ts) {
-      applyCodeIdleDom(code, true);
+    var until = excitedUntil.get(code) || 0;
+    var holdRemaining = until - Date.now();
+    if (holdRemaining > 8) {
+      setCodeDecayClasses(code, 'excited');
+      idleTimers.set(code, setTimeout(function () {
+        idleTimers.delete(code);
+        if (!activeSet.has(code)) {
+          setCodeDecayClasses(code, 'idle');
+        }
+      }, holdRemaining));
       return;
     }
-    var remaining = delay - (Date.now() - ts);
-    if (remaining <= 0) {
-      applyCodeIdleDom(code, true);
-      return;
-    }
-    applyCodeIdleDom(code, false);
-    idleTimers.set(code, setTimeout(function () {
-      idleTimers.delete(code);
-      if (!activeSet.has(code)) {
-        applyCodeIdleDom(code, true);
-      }
-    }, remaining));
+    setCodeDecayClasses(code, 'idle');
   }
 
   function refreshAllIdleStates() {
@@ -920,7 +935,9 @@
 
     var now = Date.now();
     function keyIdleCls(code) {
-      return isCodeIdleNow(code, now) ? ' is-idle' : '';
+      if (activeSet.has(code)) return ' is-excited';
+      if ((excitedUntil.get(code) || 0) > now) return ' is-excited';
+      return ' is-idle hud-static';
     }
 
     var parts = [];
@@ -981,6 +998,13 @@
 
     hudSvgEl.innerHTML = parts.join('');
     refreshAllIdleStates();
+    if (staticClearRaf) cancelAnimationFrame(staticClearRaf);
+    staticClearRaf = requestAnimationFrame(function () {
+      staticClearRaf = 0;
+      hudSvgEl.querySelectorAll('.hud-static').forEach(function (el) {
+        el.classList.remove('hud-static');
+      });
+    });
   }
 
   function applyThemeVars() {
@@ -1003,11 +1027,25 @@
     root.style.setProperty('--glow-px', ((glowStrength / 100) * 16).toFixed(1) + 'px');
     root.style.setProperty('--master-op', (Number(cfg.overallOpacity ?? 100) / 100).toFixed(2));
     root.style.setProperty('--idle-op', (cfg.idleOpacity / 100).toFixed(2));
+    root.style.setProperty('--decay-ms', getDecayDurationMs() + 'ms');
     root.style.setProperty('--idle-fill', (Number(cfg.idleFill ?? 8) / 100).toFixed(2));
     root.style.setProperty('--fade-ms', cfg.fadeMs + 'ms');
 
     hudWrapEl.className = 'theme-' + cfg.theme;
     apmPillEl.classList.toggle('hidden', !cfg.showApm);
+    updateIdleDecayHint();
+  }
+
+  function updateIdleDecayHint() {
+    var hintEl = document.getElementById('idle-decay-hint');
+    if (!hintEl) return;
+    var op = Math.round(Number(cfg.idleOpacity ?? 25));
+    var secTxt = (getDecayDurationMs() / 1000).toFixed(1).replace(/\.0$/, '') + ' 秒';
+    if (op >= 85) {
+      hintEl.innerHTML = '<span style="color:#f59e0b">⚠ 当前底噪 ' + op + '% 接近满亮 100%，建议滑低至 0%–35% 即可看出慢慢变淡</span>';
+    } else {
+      hintEl.textContent = '按任意键冲到 100%，松手后 ' + secTxt + ' 内慢慢淡至 ' + op + '%';
+    }
   }
 
   function syncSidebarInputs() {
@@ -1037,9 +1075,10 @@
     document.getElementById('lbl-master-opacity').textContent = masterOp + '%';
     document.getElementById('cfg-opacity').value = cfg.idleOpacity;
     document.getElementById('lbl-opacity').textContent = cfg.idleOpacity + '%';
-    var delayMs = cfg.idleDelayMs ?? 2000;
+    var delayMs = cfg.idleDelayMs ?? 3000;
     document.getElementById('cfg-idle-delay').value = delayMs;
-    document.getElementById('lbl-idle-delay').textContent = delayMs <= 0 ? '0 秒 (松手即淡)' : (delayMs / 1000).toFixed(1) + ' 秒';
+    document.getElementById('lbl-idle-delay').textContent = delayMs <= 0 ? '0.3 秒 (快淡)' : (delayMs / 1000).toFixed(1) + ' 秒';
+    updateIdleDecayHint();
     var fillVal = cfg.idleFill ?? 8;
     document.getElementById('cfg-fill').value = fillVal;
     document.getElementById('lbl-fill').textContent = fillVal + '%';
@@ -1054,32 +1093,36 @@
     document.getElementById('cfg-bpm-sync').checked = !!cfg.bpmSync;
   }
 
-  function wakeMouseBodyIfDelayed() {
-    if (Number(cfg.idleDelayMs ?? 2000) > 0) {
-      lastUsedTs.set('MOUSE_BODY', Date.now());
-      schedulePerKeyIdle('MOUSE_BODY');
-    }
+  function exciteTransient(code, holdMs) {
+    var now = Date.now();
+    lastUsedTs.set(code, now);
+    excitedUntil.set(code, Math.max(excitedUntil.get(code) || 0, now + (holdMs || 75)));
+    schedulePerKeyIdle(code);
   }
 
   function setCodeActive(code, active) {
-    lastUsedTs.set(code, Date.now());
-    if (active) activeSet.add(code);
-    else activeSet.delete(code);
+    var now = Date.now();
+    lastUsedTs.set(code, now);
+    if (active) {
+      activeSet.add(code);
+      excitedUntil.set(code, now + 75);
+    } else {
+      activeSet.delete(code);
+    }
     hudSvgEl.querySelectorAll('[data-code="' + code + '"]').forEach(function (el) {
       el.classList.toggle('active', !!active);
     });
     schedulePerKeyIdle(code);
     if (code.indexOf('MOUSE') === 0 && code !== 'MOUSE_BODY') {
-      wakeMouseBodyIfDelayed();
+      exciteTransient('MOUSE_BODY', 85);
     }
   }
 
   function pulseWheel(dirCode) {
     var tri = document.getElementById(dirCode === 'WHEEL_UP' ? 'wheel-up-tri' : 'wheel-down-tri');
     var mmb = hudSvgEl.querySelector('[data-code="MOUSE3"]');
-    lastUsedTs.set('MOUSE3', Date.now());
-    schedulePerKeyIdle('MOUSE3');
-    wakeMouseBodyIfDelayed();
+    exciteTransient('MOUSE3', 120);
+    exciteTransient('MOUSE_BODY', 85);
     if (tri) {
       tri.classList.add('active');
       clearTimeout(wheelTimers[dirCode]);
@@ -1104,8 +1147,8 @@
   }
 
   function handleMouseMove(ev) {
-    wakeMouseBodyIfDelayed();
     if (!cfg.showMove || !ev) return;
+    exciteTransient('MOUSE_BODY', 140);
     var moveDotEl = document.getElementById('mouse-vector-dot');
     if (!moveDotEl) return;
     var sensFactor = 0.4 * (Math.max(20, Math.min(300, Number(cfg.moveSensitivity ?? 100))) / 100);
@@ -1282,11 +1325,21 @@
     bindRange('cfg-border', 'borderWidth', 'lbl-border', ' px', false);
     bindRange('cfg-glow', 'glow', 'lbl-glow', '', false);
     bindRange('cfg-master-opacity', 'overallOpacity', 'lbl-master-opacity', '%', false);
-    bindRange('cfg-opacity', 'idleOpacity', 'lbl-opacity', '%', false);
+    document.getElementById('cfg-opacity').addEventListener('input', function () {
+      cfg.idleOpacity = Number(this.value);
+      document.getElementById('lbl-opacity').textContent = cfg.idleOpacity + '%';
+      hudSvgEl.classList.add('preview-idle-floor');
+      clearTimeout(floorPreviewTimer);
+      floorPreviewTimer = setTimeout(function () {
+        hudSvgEl.classList.remove('preview-idle-floor');
+      }, 240);
+      applyThemeVars();
+      pushConfig(false);
+    });
     document.getElementById('cfg-idle-delay').addEventListener('input', function () {
       cfg.idleDelayMs = Number(this.value);
-      document.getElementById('lbl-idle-delay').textContent = cfg.idleDelayMs <= 0 ? '0 秒 (松手即淡)' : (cfg.idleDelayMs / 1000).toFixed(1) + ' 秒';
-      refreshAllIdleStates();
+      document.getElementById('lbl-idle-delay').textContent = cfg.idleDelayMs <= 0 ? '0.3 秒 (快淡)' : (cfg.idleDelayMs / 1000).toFixed(1) + ' 秒';
+      applyThemeVars();
       pushConfig(false);
     });
     bindRange('cfg-fill', 'idleFill', 'lbl-fill', '%', false);
@@ -1303,17 +1356,22 @@
         borderWidth: 1.5,
         glow: 65,
         overallOpacity: 100,
-        idleOpacity: 28,
-        idleDelayMs: 2000,
+        idleOpacity: 18,
+        idleDelayMs: 3500,
         idleFill: 4,
         showMove: false,
         showApm: false
       });
+      hudSvgEl.classList.add('preview-idle-floor');
+      clearTimeout(floorPreviewTimer);
+      floorPreviewTimer = setTimeout(function () {
+        hudSvgEl.classList.remove('preview-idle-floor');
+      }, 240);
       applyThemeVars();
       renderHudSvg();
       syncSidebarInputs();
       pushConfig(true);
-      showToast('已切换单键颗粒度防挡模式（闲置键淡至 28%，最近按过的键保持清晰 2 秒）');
+      showToast('已切换单键渐隐模式：按键激发 100%，松手 3.5 秒内慢慢淡至 18%');
     });
 
     document.getElementById('cfg-accent').addEventListener('input', function () { cfg.accent = this.value; applyThemeVars(); pushConfig(false); });
