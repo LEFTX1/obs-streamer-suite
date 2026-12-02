@@ -325,6 +325,8 @@ test("unified overlay server integrates /, /cam, /input, /ws-input, and /api/inp
     assert.ok(inputHtml.includes('id="cfg-kbd-scale"'));
     assert.ok(inputHtml.includes('id="cfg-mouse-scale"'));
     assert.ok(inputHtml.includes('id="kbd-group"'));
+    assert.ok(inputHtml.includes('id="btn-preview-solid"'));
+    assert.ok(inputHtml.includes('#hud-wrap.preview-solid-100'));
     assert.ok(inputHtml.includes("exciteTransient"));
     assert.ok(inputHtml.includes(".v-halo"));
     assert.ok(inputHtml.includes("will-change: opacity"));

@@ -326,6 +326,16 @@
     transition: opacity 90ms ease !important;
   }
 
+  #hud-wrap.preview-solid-100,
+  #hud-wrap.preview-solid-100 .v-key.is-idle,
+  #hud-wrap.preview-solid-100 .m-item.is-idle,
+  #hud-wrap.preview-solid-100 .m-item[data-code="MOUSE_BODY"].is-idle,
+  #hud-wrap.preview-solid-100 .m-item[data-code="MOUSE_BODY"].is-excited,
+  #hud-wrap.preview-solid-100 .m-item[data-code="MOUSE_BODY"].active {
+    opacity: 1 !important;
+    transition: opacity 90ms ease !important;
+  }
+
   .v-bloom {
     fill: url(#hud-glow-grad);
     fill-opacity: var(--idle-bloom-op, 0.16);
@@ -528,6 +538,42 @@
     letter-spacing: 0.6px;
   }
 
+  .sec-head-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+  }
+
+  .preview-solid-btn {
+    height: 24px;
+    padding: 0 9px;
+    border-radius: 999px;
+    border: 1px solid rgba(148, 163, 184, 0.28);
+    background: rgba(30, 41, 59, 0.62);
+    color: #cbd5e1;
+    font-size: 11px;
+    font-weight: 700;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    white-space: nowrap;
+    transition: border-color 0.15s, background 0.15s, color 0.15s, box-shadow 0.15s;
+  }
+
+  .preview-solid-btn:hover {
+    border-color: rgba(56, 189, 248, 0.58);
+    color: #f0f9ff;
+  }
+
+  .preview-solid-btn.active {
+    border-color: #38bdf8;
+    background: rgba(14, 165, 233, 0.26);
+    color: #e0f2fe;
+    box-shadow: 0 0 10px rgba(56, 189, 248, 0.32);
+  }
+
   .chip-grid {
     display: grid;
     grid-template-columns: repeat(2, 1fr);
@@ -699,7 +745,10 @@
 
       <aside id="sidebar">
         <div class="sec">
-          <div class="sec-title">按键布局预设</div>
+          <div class="sec-head-row">
+            <div class="sec-title">按键布局预设</div>
+            <button type="button" class="preview-solid-btn" id="btn-preview-solid" aria-pressed="false" title="仅在当前工作台画布以 100% 透明度常亮显示全部键鼠，方便查看预设/调尺寸（不影响 OBS 与真实透明度设置）">👁 100% 预览: 关</button>
+          </div>
           <div class="chip-grid" id="layout-grid">
             <button type="button" class="chip active" data-layout="wasd-minimal">极简 FPS (斜切)</button>
             <button type="button" class="chip" data-layout="ultra-slim">极窄双行条 (最省屏)</button>
@@ -950,6 +999,7 @@
   var pendingDotDy = 0;
   var floorPreviewTimer = null;
   var staticClearRaf = 0;
+  var previewSolid100 = false;
 
   var hudWrapEl = document.getElementById('hud-wrap');
   var hudSvgEl = document.getElementById('hud-svg');
@@ -959,6 +1009,8 @@
   var dotEl = document.getElementById('agent-dot');
   var statusTxtEl = document.getElementById('agent-status-text');
   var copyCmdBtn = document.getElementById('btn-copy-agent-cmd');
+  var previewSolidBtn = document.getElementById('btn-preview-solid');
+  var bannerHintEl = document.getElementById('banner-hint');
   var lastAgentCmd = 'rawinput-agent.exe --hide-console';
   var toastEl = document.getElementById('toast');
   var toastTimer = null;
@@ -1363,11 +1415,10 @@
         var beatSec = 60 / Math.max(40, Math.min(200, liveBpm));
         root.style.setProperty('--beat-dur', beatSec.toFixed(2) + 's');
       }
-      hudWrapEl.className = 'theme-' + cfg.theme + ' bpm-beating';
     } else {
       lastBeatBpm = 0;
-      hudWrapEl.className = 'theme-' + cfg.theme;
     }
+    hudWrapEl.className = 'theme-' + cfg.theme + (shouldBeat ? ' bpm-beating' : '') + (!isObs && previewSolid100 ? ' preview-solid-100' : '');
 
     syncGlowGradientStops(activeAccent);
     apmPillEl.classList.toggle('hidden', !cfg.showApm);
@@ -1697,6 +1748,27 @@
   }
 
   if (!isObs) {
+    function syncPreviewSolidUi() {
+      var on = !!previewSolid100;
+      hudWrapEl.classList.toggle('preview-solid-100', on);
+      if (previewSolidBtn) {
+        previewSolidBtn.classList.toggle('active', on);
+        previewSolidBtn.setAttribute('aria-pressed', on ? 'true' : 'false');
+        previewSolidBtn.textContent = on ? '👁 100% 预览: 开' : '👁 100% 预览: 关';
+      }
+      if (bannerHintEl) {
+        bannerHintEl.textContent = on
+          ? '当前为工作台 100% 全亮预览（不影响 OBS 与真实透明度）'
+          : '在空白画布按键/点击可预览亮灯';
+      }
+    }
+    if (previewSolidBtn) {
+      previewSolidBtn.addEventListener('click', function () {
+        previewSolid100 = !previewSolid100;
+        syncPreviewSolidUi();
+        showToast(previewSolid100 ? '已开启工作台 100% 全亮预览（仅工作台生效，OBS 保持原透明度）' : '已恢复真实透明度显示');
+      });
+    }
     document.querySelectorAll('#layout-grid .chip').forEach(function (btn) {
       btn.addEventListener('click', function () {
         cfg.layout = btn.getAttribute('data-layout');
