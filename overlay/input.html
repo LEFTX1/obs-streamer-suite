@@ -12,20 +12,23 @@
 </script>
 <style>
   :root {
-    --bg-dark: #070910;
-    --panel-bg: rgba(15, 19, 32, 0.94);
+    --panel-bg: rgba(13, 17, 29, 0.95);
     --border-subtle: rgba(148, 163, 184, 0.16);
     --accent: #38bdf8;
-    --press-bg: #38bdf8;
+    --press-bg: #ffffff;
     --press-fg: #07101d;
-    --idle-bg: rgba(10, 14, 24, 0.22);
+    --idle-bg: rgba(6, 10, 18, 0.30);
     --idle-fg: #f8fafc;
-    --border-w: 2px;
+    --idle-stroke: rgba(255, 255, 255, 0.94);
+    --border-w: 1.5px;
     --slant: 10deg;
-    --idle-op: 0.9;
-    --glow-alpha: 0.72;
-    --fade-ms: 90ms;
+    --idle-op: 0.95;
+    --glow-alpha: 0.75;
+    --fade-ms: 80ms;
     --ui-scale: 1;
+    --ku: 50px;
+    --kh: 44px;
+    --kg: 5px;
   }
 
   * { box-sizing: border-box; }
@@ -65,13 +68,13 @@
   }
 
   #topbar {
-    height: 54px;
+    height: 52px;
     flex-shrink: 0;
     display: flex;
     align-items: center;
     justify-content: space-between;
     padding: 0 16px;
-    background: rgba(11, 15, 26, 0.94);
+    background: rgba(10, 14, 24, 0.96);
     border-bottom: 1px solid var(--border-subtle);
     gap: 12px;
   }
@@ -86,7 +89,7 @@
   .brand-badge {
     width: 28px;
     height: 28px;
-    border-radius: 8px;
+    border-radius: 7px;
     background: linear-gradient(135deg, #38bdf8, #818cf8);
     display: grid;
     place-items: center;
@@ -121,8 +124,8 @@
   .tb-btn {
     height: 32px;
     padding: 0 12px;
-    border-radius: 8px;
-    border: 1px solid rgba(148, 163, 184, 0.25);
+    border-radius: 7px;
+    border: 1px solid rgba(148, 163, 184, 0.24);
     background: rgba(30, 41, 59, 0.72);
     color: #e2e8f0;
     font-size: 12px;
@@ -132,7 +135,8 @@
     display: inline-flex;
     align-items: center;
     gap: 6px;
-    transition: border-color 0.16s, background 0.16s, transform 0.12s;
+    white-space: nowrap;
+    transition: border-color 0.16s, background 0.16s;
   }
 
   .tb-btn:hover {
@@ -159,12 +163,12 @@
     align-items: center;
     justify-content: center;
     overflow: hidden;
-    padding: 28px;
+    padding: 32px;
     background-image:
-      linear-gradient(45deg, rgba(255, 255, 255, 0.025) 25%, transparent 25%),
-      linear-gradient(-45deg, rgba(255, 255, 255, 0.025) 25%, transparent 25%),
-      linear-gradient(45deg, transparent 75%, rgba(255, 255, 255, 0.025) 75%),
-      linear-gradient(-45deg, transparent 75%, rgba(255, 255, 255, 0.025) 75%);
+      linear-gradient(45deg, rgba(255, 255, 255, 0.022) 25%, transparent 25%),
+      linear-gradient(-45deg, rgba(255, 255, 255, 0.022) 25%, transparent 25%),
+      linear-gradient(45deg, transparent 75%, rgba(255, 255, 255, 0.022) 75%),
+      linear-gradient(-45deg, transparent 75%, rgba(255, 255, 255, 0.022) 75%);
     background-size: 28px 28px;
     background-position: 0 0, 0 14px, 14px -14px, -14px 0;
   }
@@ -187,8 +191,8 @@
     justify-content: space-between;
     gap: 12px;
     padding: 8px 14px;
-    border-radius: 10px;
-    background: rgba(11, 16, 28, 0.88);
+    border-radius: 9px;
+    background: rgba(10, 15, 26, 0.90);
     border: 1px solid rgba(148, 163, 184, 0.2);
     font-size: 12px;
     color: #cbd5e1;
@@ -236,103 +240,136 @@
   #overlay-cluster {
     display: inline-flex;
     align-items: center;
-    gap: 32px;
+    gap: 34px;
     opacity: var(--idle-op);
     transition: opacity 0.2s ease;
+    filter: drop-shadow(0 2px 6px rgba(0, 0, 0, 0.65));
   }
 
-  /* Theme presets */
+  /* Five curated esports themes */
   .theme-cyber-outline {
-    --idle-bg: rgba(8, 12, 22, 0.16);
-    --idle-fg: #f8fafc;
+    --idle-bg: rgba(5, 9, 16, 0.24);
+    --idle-fg: #ffffff;
+    --idle-stroke: rgba(255, 255, 255, 0.94);
   }
   .theme-neon-purple {
-    --idle-bg: rgba(24, 12, 42, 0.54);
+    --idle-bg: rgba(22, 10, 42, 0.48);
     --idle-fg: #f3e8ff;
+    --idle-stroke: color-mix(in srgb, var(--accent) 85%, #ffffff 15%);
   }
   .theme-yt-red {
-    --idle-bg: rgba(28, 10, 16, 0.56);
-    --idle-fg: #ffe4e6;
+    --idle-bg: rgba(20, 8, 12, 0.56);
+    --idle-fg: #fff1f2;
+    --idle-stroke: color-mix(in srgb, var(--accent) 88%, #ffffff 12%);
   }
   .theme-val-cyan {
-    --idle-bg: rgba(8, 22, 34, 0.52);
+    --idle-bg: rgba(6, 20, 32, 0.44);
     --idle-fg: #e0f2fe;
+    --idle-stroke: color-mix(in srgb, var(--accent) 86%, #ffffff 14%);
   }
   .theme-glass-dark {
-    --idle-bg: rgba(15, 23, 42, 0.72);
+    --idle-bg: rgba(12, 18, 30, 0.68);
     --idle-fg: #e2e8f0;
+    --idle-stroke: rgba(203, 213, 225, 0.68);
   }
 
-  /* Keyboard rows */
+  /* Precision staggered esports keyboard cluster */
   #kbd-cluster {
     display: flex;
     flex-direction: column;
-    gap: 7px;
+    gap: var(--kg);
   }
 
   .kbd-row {
     display: flex;
     align-items: center;
-    gap: 7px;
+    gap: var(--kg);
   }
 
   .key-spacer {
-    height: 46px;
+    height: var(--kh);
     flex-shrink: 0;
   }
 
   .key-cap {
     position: relative;
-    height: 46px;
-    min-width: 50px;
-    padding: 0 10px;
+    height: var(--kh);
+    width: var(--ku);
+    flex-shrink: 0;
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    border: var(--border-w) solid var(--idle-fg);
+    border: var(--border-w) solid var(--idle-stroke);
     background: var(--idle-bg);
     color: var(--idle-fg);
-    border-radius: 5px;
-    font-size: 15px;
-    font-weight: 800;
-    font-style: italic;
-    letter-spacing: 0.4px;
+    border-radius: 2px;
+    font-family: "Bahnschrift", "DIN Condensed", "Rajdhani", "Segoe UI Variable Display", "Segoe UI", sans-serif;
+    font-stretch: semi-condensed;
+    font-size: 16px;
+    font-weight: 700;
+    letter-spacing: 0.6px;
+    line-height: 1;
     transform: skewX(calc(var(--slant) * -1)) translateZ(0);
     transition:
       background var(--fade-ms) ease,
       color var(--fade-ms) ease,
       border-color var(--fade-ms) ease,
       box-shadow var(--fade-ms) ease,
-      transform 70ms ease;
-    box-shadow: 0 0 0 rgba(0, 0, 0, 0);
+      transform 65ms ease;
+    text-shadow: 0 1px 4px rgba(0, 0, 0, 0.85);
   }
 
-  .theme-neon-purple .key-cap,
-  .theme-yt-red .key-cap,
-  .theme-val-cyan .key-cap {
-    border-color: color-mix(in srgb, var(--accent) 72%, #ffffff 28%);
+  .key-cap .k-lbl {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    transform: translateY(-0.5px);
   }
 
-  .key-cap.w-md { min-width: 72px; font-size: 12px; }
-  .key-cap.w-lg { min-width: 84px; font-size: 12px; }
-  .key-cap.w-space { min-width: 158px; font-size: 11px; letter-spacing: 2px; }
+  .key-cap .k-space-bar {
+    width: 52px;
+    height: 2.5px;
+    border-radius: 2px;
+    background: currentColor;
+    opacity: 0.88;
+  }
+
+  .key-cap.w-mod {
+    width: calc(var(--ku) * 1.44);
+    font-size: 13px;
+    letter-spacing: 0.8px;
+  }
+
+  .key-cap.w-space {
+    width: calc(var(--ku) * 3.01 + var(--kg) * 2);
+  }
+
+  .key-cap.w-space-ow {
+    width: calc(var(--ku) * 2.57 + var(--kg) * 1);
+  }
+
+  .key-cap.w-space-moba {
+    width: calc(var(--ku) * 1.44);
+    font-size: 12px;
+  }
 
   .key-cap.active {
     background: var(--press-bg) !important;
     color: var(--press-fg) !important;
     border-color: #ffffff !important;
-    transform: skewX(calc(var(--slant) * -1)) scale(0.94);
+    text-shadow: none;
+    transform: skewX(calc(var(--slant) * -1)) scale(0.95);
     box-shadow:
-      0 0 18px color-mix(in srgb, var(--press-bg) calc(var(--glow-alpha) * 100%), transparent),
-      inset 0 0 10px rgba(255, 255, 255, 0.4);
+      0 0 18px color-mix(in srgb, var(--accent) calc(var(--glow-alpha) * 100%), transparent),
+      inset 0 0 8px color-mix(in srgb, var(--accent) 30%, transparent);
   }
 
-  /* Mouse cluster */
+  /* Faceted gaming mouse wireframe */
   #mouse-wrap {
     display: inline-flex;
     flex-direction: column;
     align-items: center;
-    gap: 8px;
+    gap: 6px;
   }
 
   #mouse-wrap.hidden {
@@ -340,64 +377,78 @@
   }
 
   #mouse-svg {
-    width: 108px;
-    height: 152px;
+    width: 96px;
+    height: 146px;
     overflow: visible;
-    filter: drop-shadow(0 0 6px rgba(0, 0, 0, 0.4));
   }
 
   .m-part {
     fill: var(--idle-bg);
-    stroke: var(--idle-fg);
+    stroke: var(--idle-stroke);
     stroke-width: var(--border-w);
+    stroke-linejoin: round;
+    stroke-linecap: round;
+    vector-effect: non-scaling-stroke;
     transition: fill var(--fade-ms) ease, stroke var(--fade-ms) ease, filter var(--fade-ms) ease;
-  }
-
-  .theme-neon-purple .m-part,
-  .theme-yt-red .m-part,
-  .theme-val-cyan .m-part {
-    stroke: color-mix(in srgb, var(--accent) 72%, #ffffff 28%);
   }
 
   .m-part.active {
     fill: var(--press-bg) !important;
     stroke: #ffffff !important;
-    filter: drop-shadow(0 0 10px var(--press-bg));
+    filter: drop-shadow(0 0 12px var(--accent));
+  }
+
+  .m-seam {
+    fill: none;
+    stroke: var(--idle-stroke);
+    stroke-width: 1px;
+    opacity: 0.32;
+    pointer-events: none;
   }
 
   .wheel-dir {
-    opacity: 0.15;
-    fill: var(--press-fg);
-    transition: opacity 90ms ease;
+    opacity: 0;
+    fill: var(--accent);
+    transition: opacity 85ms ease;
+    pointer-events: none;
   }
 
   .wheel-dir.active {
     opacity: 1;
     fill: #ffffff;
+    filter: drop-shadow(0 0 6px var(--accent));
+  }
+
+  #mouse-move-ring {
+    fill: none;
+    stroke: var(--idle-stroke);
+    stroke-width: 1px;
+    opacity: 0.25;
   }
 
   #mouse-vector-dot {
-    fill: var(--press-bg);
+    fill: var(--accent);
     opacity: 0;
     transition: opacity 140ms ease;
   }
 
   #mouse-vector-dot.moving {
-    opacity: 0.92;
+    opacity: 0.95;
   }
 
   #apm-pill {
     display: inline-flex;
     align-items: center;
     gap: 10px;
-    padding: 4px 10px;
-    border-radius: 999px;
+    padding: 3px 10px;
+    border-radius: 3px;
     background: rgba(8, 12, 22, 0.72);
-    border: 1px solid color-mix(in srgb, var(--accent) 55%, rgba(255, 255, 255, 0.2));
+    border: 1px solid color-mix(in srgb, var(--accent) 52%, rgba(255, 255, 255, 0.2));
     color: #f8fafc;
+    font-family: "Bahnschrift", "Segoe UI", sans-serif;
     font-size: 11px;
-    font-weight: 800;
-    letter-spacing: 0.5px;
+    font-weight: 700;
+    letter-spacing: 0.7px;
   }
 
   #apm-pill.hidden {
@@ -419,14 +470,14 @@
     padding: 14px 16px 28px;
     display: flex;
     flex-direction: column;
-    gap: 16px;
+    gap: 15px;
   }
 
   .sec {
     display: flex;
     flex-direction: column;
     gap: 9px;
-    padding-bottom: 14px;
+    padding-bottom: 13px;
     border-bottom: 1px solid rgba(148, 163, 184, 0.12);
   }
 
@@ -446,7 +497,7 @@
 
   .chip {
     padding: 8px 10px;
-    border-radius: 8px;
+    border-radius: 7px;
     border: 1px solid rgba(148, 163, 184, 0.22);
     background: rgba(30, 41, 59, 0.48);
     color: #cbd5e1;
@@ -571,8 +622,8 @@
       <div class="brand">
         <div class="brand-badge">⌨</div>
         <div>
-          <div class="brand-title">原生 Raw Input 键鼠实时映射 · MIT 自研版</div>
-          <div class="brand-sub">基于标准 Windows RegisterRawInputDevices + 浏览器透明源 · OBS 联动 <code>/input?obs=1</code></div>
+          <div class="brand-title">原生 Raw Input 键鼠实时映射 · 电竞 HUD 版</div>
+          <div class="brand-sub">标准 Windows RegisterRawInputDevices + 浏览器纯透明源 · OBS 填 <code>/input?obs=1</code></div>
         </div>
       </div>
       <div class="top-actions">
@@ -589,28 +640,30 @@
           <div id="overlay-cluster" class="theme-cyber-outline">
             <div id="kbd-cluster"></div>
             <div id="mouse-wrap">
-              <svg id="mouse-svg" viewBox="0 0 110 156" xmlns="http://www.w3.org/2000/svg">
+              <svg id="mouse-svg" viewBox="0 0 112 162" xmlns="http://www.w3.org/2000/svg">
                 <!-- Left thumb side buttons (M5 upper, M4 lower) -->
-                <path class="m-part" data-code="MOUSE5" d="M 10,56 L 18,56 L 18,80 L 10,80 Q 6,80 6,76 L 6,60 Q 6,56 10,56 Z" />
-                <path class="m-part" data-code="MOUSE4" d="M 10,85 L 18,85 L 18,108 L 10,108 Q 6,108 6,104 L 6,89 Q 6,85 10,85 Z" />
-                <!-- Left Mouse Button (MOUSE1) -->
-                <path class="m-part" data-code="MOUSE1" d="M 22,56 L 24,18 Q 25,6 38,6 L 51,6 L 51,56 Z" />
-                <!-- Right Mouse Button (MOUSE2) -->
-                <path class="m-part" data-code="MOUSE2" d="M 63,6 L 76,6 Q 89,6 90,18 L 92,56 L 63,56 Z" />
-                <!-- Scroll wheel / MMB (MOUSE3) -->
-                <rect class="m-part" data-code="MOUSE3" x="52" y="14" width="10" height="34" rx="5" />
-                <polygon id="wheel-up-tri" class="wheel-dir" points="57,17 53.5,23 60.5,23" />
-                <polygon id="wheel-down-tri" class="wheel-dir" points="57,45 53.5,39 60.5,39" />
-                <!-- Mouse lower body -->
-                <path class="m-part" data-code="MOUSE_BODY" d="M 22,61 L 92,61 L 88,136 Q 87,148 74,148 L 40,148 Q 27,148 26,136 Z" />
-                <!-- Mouse move speed vector indicator inside body -->
-                <circle id="mouse-move-ring" cx="57" cy="104" r="16" fill="none" stroke="rgba(255,255,255,0.14)" stroke-width="1.5" />
-                <circle id="mouse-vector-dot" cx="57" cy="104" r="5" />
+                <path class="m-part" data-code="MOUSE5" d="M 11,58 L 16,58 L 16,80 L 10,80 L 9,61 Z" />
+                <path class="m-part" data-code="MOUSE4" d="M 10,84 L 16,84 L 16,105 L 11,105 L 9,87 Z" />
+                <!-- Faceted Left Mouse Button (MOUSE1) -->
+                <path class="m-part" data-code="MOUSE1" d="M 19,58 L 24,14 L 38,6 L 52,6 L 52,22 C 48,24 48,46 52,48 L 52,58 Z" />
+                <!-- Faceted Right Mouse Button (MOUSE2) -->
+                <path class="m-part" data-code="MOUSE2" d="M 62,6 L 76,6 L 90,14 L 95,58 L 62,58 L 62,48 C 66,46 66,24 62,22 Z" />
+                <!-- Scroll Wheel / Middle Button (MOUSE3) -->
+                <rect class="m-part" data-code="MOUSE3" x="52.5" y="19" width="9" height="29" rx="4.5" />
+                <line class="m-seam" x1="57" y1="25" x2="57" y2="42" />
+                <polygon id="wheel-up-tri" class="wheel-dir" points="57,9 53,15 61,15" />
+                <polygon id="wheel-down-tri" class="wheel-dir" points="57,57 53,51 61,51" />
+                <!-- Tapered Gaming Palm Body -->
+                <path class="m-part" data-code="MOUSE_BODY" d="M 19,62 L 95,62 L 97,94 L 91,142 L 77,154 L 37,154 L 23,142 L 17,94 Z" />
+                <path class="m-seam" d="M 27,78 L 57,96 L 87,78" />
+                <!-- Optional mouse motion ring & vector dot (hidden unless showMove=true) -->
+                <circle id="mouse-move-ring" cx="57" cy="116" r="14" style="display:none" />
+                <circle id="mouse-vector-dot" cx="57" cy="116" r="4" />
               </svg>
             </div>
           </div>
 
-          <div id="apm-pill">
+          <div id="apm-pill" class="hidden">
             <span>KPS <b id="val-kps">0</b></span>
             <span>·</span>
             <span>APM <b id="val-apm">0</b></span>
@@ -654,14 +707,14 @@
         <div class="sec">
           <div class="sec-title">发光配色</div>
           <div class="color-pair">
-            <label class="color-item">强调色
+            <label class="color-item">光晕强调色
               <input type="color" id="cfg-accent" value="#38bdf8" />
             </label>
             <label class="color-item">按下底色
-              <input type="color" id="cfg-press-bg" value="#38bdf8" />
+              <input type="color" id="cfg-press-bg" value="#ffffff" />
             </label>
             <label class="color-item">按下字色
-              <input type="color" id="cfg-press-fg" value="#ffffff" />
+              <input type="color" id="cfg-press-fg" value="#07101d" />
             </label>
           </div>
         </div>
@@ -677,20 +730,20 @@
             <input type="range" id="cfg-slant" min="0" max="18" step="1" value="10" />
           </div>
           <div class="ctrl-row">
-            <div class="ctrl-label"><span>描边粗细</span><span class="ctrl-val" id="lbl-border">2 px</span></div>
-            <input type="range" id="cfg-border" min="1" max="6" step="0.5" value="2" />
+            <div class="ctrl-label"><span>描边粗细</span><span class="ctrl-val" id="lbl-border">1.5 px</span></div>
+            <input type="range" id="cfg-border" min="1" max="6" step="0.5" value="1.5" />
           </div>
           <div class="ctrl-row">
             <div class="ctrl-label"><span>霓虹发光强度</span><span class="ctrl-val" id="lbl-glow">75</span></div>
             <input type="range" id="cfg-glow" min="0" max="100" step="5" value="75" />
           </div>
           <div class="ctrl-row">
-            <div class="ctrl-label"><span>未按下透明度</span><span class="ctrl-val" id="lbl-opacity">88%</span></div>
-            <input type="range" id="cfg-opacity" min="20" max="100" step="2" value="88" />
+            <div class="ctrl-label"><span>未按下透明度</span><span class="ctrl-val" id="lbl-opacity">95%</span></div>
+            <input type="range" id="cfg-opacity" min="20" max="100" step="2" value="95" />
           </div>
           <div class="ctrl-row">
-            <div class="ctrl-label"><span>松手淡出残影</span><span class="ctrl-val" id="lbl-fade">90 ms</span></div>
-            <input type="range" id="cfg-fade" min="0" max="350" step="10" value="90" />
+            <div class="ctrl-label"><span>松手淡出残影</span><span class="ctrl-val" id="lbl-fade">80 ms</span></div>
+            <input type="range" id="cfg-fade" min="0" max="350" step="10" value="80" />
           </div>
         </div>
 
@@ -702,11 +755,11 @@
           </label>
           <label class="toggle-row">
             <span>显示鼠标晃动速度感应点</span>
-            <input type="checkbox" id="cfg-move" checked />
+            <input type="checkbox" id="cfg-move" />
           </label>
           <label class="toggle-row">
             <span>显示实时 KPS / APM</span>
-            <input type="checkbox" id="cfg-apm" checked />
+            <input type="checkbox" id="cfg-apm" />
           </label>
           <label class="toggle-row">
             <span>高心率时强化按键发光 (手环联动)</span>
@@ -715,9 +768,9 @@
         </div>
 
         <div class="hint-box">
-          <b>OBS 用法与免驱说明</b><br />
-          1. 点击右上角<b>「复制 OBS 透明链接」</b>（<code>/input?obs=1</code>），添加到 OBS 浏览器源即可实现<b>背景全透明</b>并随网页实时改皮肤/斜切/大小。<br />
-          2. 底层采用标准 Windows Raw Input（非低级钩子），若服务在后台隔离桌面启动导致未收键，在常规桌面双击套件目录 <code>start-suite.bat</code> 即可正常采集游戏键鼠。
+          <b>OBS 用法与桌面采集</b><br />
+          1. OBS 添加浏览器源填入：<code>http://127.0.0.1:3030/input?obs=1</code>（纯透明无背板，网页调参实时同步）。<br />
+          2. 底部显示绿色 <code>Raw Input 采集在线</code> 时，游戏/全屏切出都会正常亮灯。
         </div>
       </aside>
     </div>
@@ -738,18 +791,18 @@
     layout: 'wasd-minimal',
     theme: 'cyber-outline',
     accent: '#38bdf8',
-    pressColor: '#ffffff',
-    pressBg: '#38bdf8',
+    pressColor: '#07101d',
+    pressBg: '#ffffff',
     scale: 100,
     slant: 10,
-    borderWidth: 2,
+    borderWidth: 1.5,
     glow: 75,
-    idleOpacity: 88,
+    idleOpacity: 95,
     showMouse: true,
-    showMove: true,
-    showApm: true,
+    showMove: false,
+    showApm: false,
     bpmSync: false,
-    fadeMs: 90,
+    fadeMs: 80,
     editorId: '',
     userEdited: false,
     updatedAt: 0
@@ -757,25 +810,25 @@
 
   var LAYOUTS = {
     'wasd-minimal': [
-      [{ spacer: 42 }, { code: 'Q', label: 'Q' }, { code: 'W', label: 'W' }, { code: 'E', label: 'E' }],
-      [{ code: 'LSHIFT', label: 'SHIFT', cls: 'w-md' }, { code: 'A', label: 'A' }, { code: 'S', label: 'S' }, { code: 'D', label: 'D' }],
-      [{ code: 'LCTRL', label: 'CTRL', cls: 'w-md' }, { code: 'SPACE', label: 'SPACE', cls: 'w-space' }]
+      [{ spacerPx: 'calc(var(--ku) * 0.65)' }, { code: 'Q', label: 'Q' }, { code: 'W', label: 'W' }, { code: 'E', label: 'E' }],
+      [{ code: 'LSHIFT', label: 'SHIFT', cls: 'w-mod' }, { code: 'A', label: 'A' }, { code: 'S', label: 'S' }, { code: 'D', label: 'D' }],
+      [{ code: 'LCTRL', label: 'CTRL', cls: 'w-mod' }, { code: 'SPACE', label: '', isSpace: true, cls: 'w-space' }]
     ],
     'ow-combat': [
-      [{ code: '1', label: '1' }, { code: '2', label: '2' }, { code: '3', label: '3' }, { code: 'C', label: 'C' }, { code: 'V', label: 'V' }],
-      [{ code: 'TAB', label: 'TAB', cls: 'w-md' }, { code: 'Q', label: 'Q' }, { code: 'W', label: 'W' }, { code: 'E', label: 'E' }, { code: 'R', label: 'R' }],
-      [{ code: 'LSHIFT', label: 'SHIFT', cls: 'w-md' }, { code: 'A', label: 'A' }, { code: 'S', label: 'S' }, { code: 'D', label: 'D' }, { code: 'F', label: 'F' }],
-      [{ code: 'LCTRL', label: 'CTRL', cls: 'w-md' }, { code: 'LALT', label: 'ALT', cls: 'w-md' }, { code: 'SPACE', label: 'SPACE', cls: 'w-space' }]
+      [{ spacerPx: 'calc(var(--ku) * 0.25)' }, { code: '1', label: '1' }, { code: '2', label: '2' }, { code: '3', label: '3' }, { code: 'C', label: 'C' }, { code: 'V', label: 'V' }],
+      [{ code: 'TAB', label: 'TAB', cls: 'w-mod' }, { code: 'Q', label: 'Q' }, { code: 'W', label: 'W' }, { code: 'E', label: 'E' }, { code: 'R', label: 'R' }],
+      [{ code: 'LSHIFT', label: 'SHIFT', cls: 'w-mod' }, { code: 'A', label: 'A' }, { code: 'S', label: 'S' }, { code: 'D', label: 'D' }, { code: 'F', label: 'F' }],
+      [{ code: 'LCTRL', label: 'CTRL', cls: 'w-mod' }, { code: 'LALT', label: 'ALT', cls: 'w-mod' }, { code: 'SPACE', label: '', isSpace: true, cls: 'w-space-ow' }]
     ],
     'moba-skill': [
       [{ code: '1', label: '1' }, { code: '2', label: '2' }, { code: '3', label: '3' }, { code: '4', label: '4' }],
       [{ code: 'Q', label: 'Q' }, { code: 'W', label: 'W' }, { code: 'E', label: 'E' }, { code: 'R', label: 'R' }],
-      [{ code: 'LSHIFT', label: 'SHIFT', cls: 'w-md' }, { code: 'D', label: 'D' }, { code: 'F', label: 'F' }, { code: 'SPACE', label: 'SPACE', cls: 'w-lg' }]
+      [{ code: 'LSHIFT', label: 'SHIFT', cls: 'w-mod' }, { code: 'D', label: 'D' }, { code: 'F', label: 'F' }, { code: 'SPACE', label: '', isSpace: true, cls: 'w-space-moba' }]
     ],
     'compact-keys': [
-      [{ spacer: 42 }, { code: 'Q', label: 'Q' }, { code: 'W', label: 'W' }, { code: 'E', label: 'E' }],
-      [{ code: 'LSHIFT', label: 'SHIFT', cls: 'w-md' }, { code: 'A', label: 'A' }, { code: 'S', label: 'S' }, { code: 'D', label: 'D' }],
-      [{ code: 'LCTRL', label: 'CTRL', cls: 'w-md' }, { code: 'SPACE', label: 'SPACE', cls: 'w-space' }]
+      [{ spacerPx: 'calc(var(--ku) * 0.65)' }, { code: 'Q', label: 'Q' }, { code: 'W', label: 'W' }, { code: 'E', label: 'E' }],
+      [{ code: 'LSHIFT', label: 'SHIFT', cls: 'w-mod' }, { code: 'A', label: 'A' }, { code: 'S', label: 'S' }, { code: 'D', label: 'D' }],
+      [{ code: 'LCTRL', label: 'CTRL', cls: 'w-mod' }, { code: 'SPACE', label: '', isSpace: true, cls: 'w-space' }]
     ]
   };
 
@@ -823,11 +876,12 @@
       var row = rows[i];
       for (var j = 0; j < row.length; j++) {
         var cell = row[j];
-        if (cell.spacer) {
-          html += '<div class="key-spacer" style="width:' + cell.spacer + 'px"></div>';
+        if (cell.spacerPx) {
+          html += '<div class="key-spacer" style="width:' + cell.spacerPx + '"></div>';
         } else {
           var extra = cell.cls ? ' ' + cell.cls : '';
-          html += '<div class="key-cap' + extra + '" data-code="' + cell.code + '">' + cell.label + '</div>';
+          var inner = cell.isSpace ? '<span class="k-space-bar"></span>' : '<span class="k-lbl">' + cell.label + '</span>';
+          html += '<div class="key-cap' + extra + '" data-code="' + cell.code + '">' + inner + '</div>';
         }
       }
       html += '</div>';
@@ -924,15 +978,15 @@
 
   function handleMouseMove(ev) {
     if (!cfg.showMove || !ev) return;
-    var dx = Math.max(-14, Math.min(14, (Number(ev.dx) || 0) * 0.45));
-    var dy = Math.max(-14, Math.min(14, (Number(ev.dy) || 0) * 0.45));
+    var dx = Math.max(-11, Math.min(11, (Number(ev.dx) || 0) * 0.4));
+    var dy = Math.max(-11, Math.min(11, (Number(ev.dy) || 0) * 0.4));
     moveDotEl.setAttribute('cx', (57 + dx).toFixed(1));
-    moveDotEl.setAttribute('cy', (104 + dy).toFixed(1));
+    moveDotEl.setAttribute('cy', (116 + dy).toFixed(1));
     moveDotEl.classList.add('moving');
     clearTimeout(moveResetTimer);
     moveResetTimer = setTimeout(function () {
       moveDotEl.setAttribute('cx', '57');
-      moveDotEl.setAttribute('cy', '104');
+      moveDotEl.setAttribute('cy', '116');
       moveDotEl.classList.remove('moving');
     }, 160);
   }
@@ -1052,11 +1106,11 @@
         var t = btn.getAttribute('data-theme');
         cfg.theme = t;
         var presets = {
-          'cyber-outline': { accent: '#38bdf8', pressBg: '#38bdf8', pressColor: '#06101f' },
+          'cyber-outline': { accent: '#38bdf8', pressBg: '#ffffff', pressColor: '#07101d' },
           'neon-purple': { accent: '#c084fc', pressBg: '#a855f7', pressColor: '#ffffff' },
           'yt-red': { accent: '#ff2e55', pressBg: '#ff0033', pressColor: '#ffffff' },
           'val-cyan': { accent: '#22d3ee', pressBg: '#06b6d4', pressColor: '#04121d' },
-          'glass-dark': { accent: '#94a3b8', pressBg: '#f8fafc', pressColor: '#0f172a' }
+          'glass-dark': { accent: '#e2e8f0', pressBg: '#f8fafc', pressColor: '#0f172a' }
         };
         if (presets[t]) Object.assign(cfg, presets[t]);
         applyThemeVars();
@@ -1094,7 +1148,7 @@
       var url = location.href.split('?')[0] + '?obs=1';
       if (navigator.clipboard && navigator.clipboard.writeText) {
         navigator.clipboard.writeText(url).then(function () {
-          showToast('已复制 OBS 透明联动链接（/input?obs=1）');
+          showToast('已复制 OBS 纯透明链接（/input?obs=1）');
         }).catch(function () { showToast(url); });
       } else {
         showToast(url);
@@ -1130,14 +1184,10 @@
       showToast('正在回放技能连招测试序列（OBS 源同步亮灯）');
     });
 
-    // Workbench browser-focus keyboard preview fallback (never runs in ?obs=1)
     function mapDomCode(e) {
       if (e.code && e.code.indexOf('Key') === 0) return e.code.slice(3);
       if (e.code && e.code.indexOf('Digit') === 0) return e.code.slice(5);
-      var table = {
-        ShiftLeft: 'LSHIFT', ControlLeft: 'LCTRL', AltLeft: 'LALT',
-        Space: 'SPACE', Tab: 'TAB'
-      };
+      var table = { ShiftLeft: 'LSHIFT', ControlLeft: 'LCTRL', AltLeft: 'LALT', Space: 'SPACE', Tab: 'TAB' };
       return table[e.code] || null;
     }
     window.addEventListener('keydown', function (e) {
