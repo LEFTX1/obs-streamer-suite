@@ -5,6 +5,11 @@
 <meta name="viewport" content="width=device-width,initial-scale=1" />
 <title>键鼠实时映射工作台 · OBS Streamer Suite</title>
 <!--INPUT_CONFIG-->
+<script>
+  if (/(?:^\?|&)(?:obs|clean)=1(?:&|$)/.test(location.search)) {
+    document.documentElement.classList.add('obs-clean');
+  }
+</script>
 <style>
   :root {
     --bg-dark: #070910;
@@ -37,9 +42,13 @@
     user-select: none;
   }
 
+  html.obs-clean,
+  html:has(body.obs-clean),
   body.obs-clean,
-  body.obs-clean html {
+  body.obs-clean #workbench,
+  body.obs-clean #main-split {
     background: transparent !important;
+    background-image: none !important;
   }
 
   #workbench {
@@ -717,7 +726,10 @@
 (function () {
   var params = new URLSearchParams(location.search);
   var isObs = params.get('obs') === '1' || params.get('clean') === '1';
-  if (isObs) document.body.classList.add('obs-clean');
+  if (isObs) {
+    document.documentElement.classList.add('obs-clean');
+    document.body.classList.add('obs-clean');
+  }
 
   var DEFAULTS = {
     layout: 'wasd-minimal',

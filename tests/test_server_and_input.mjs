@@ -264,6 +264,8 @@ test("unified overlay server integrates /, /cam, /input, /ws-input, and /api/inp
 
     assert.ok(rootHtml.includes('id="input-btn"'));
     assert.ok(inputHtml.includes("window.__INPUT_CONFIG__="));
+    assert.ok(inputHtml.includes("html.obs-clean"));
+    assert.ok(!inputHtml.includes("body.obs-clean html"));
     assert.equal(health.ok, true);
     assert.equal(health.port, port);
 
