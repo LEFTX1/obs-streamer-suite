@@ -18,17 +18,12 @@
     --press-bg: #ffffff;
     --press-fg: #07101d;
     --idle-bg: rgba(6, 10, 18, 0.30);
-    --idle-fg: #f8fafc;
-    --idle-stroke: rgba(255, 255, 255, 0.94);
-    --border-w: 1.5px;
-    --slant: 10deg;
+    --idle-fg: #ffffff;
+    --idle-stroke: rgba(255, 255, 255, 0.96);
+    --border-w: 1.5;
+    --glow-px: 10px;
     --idle-op: 0.95;
-    --glow-alpha: 0.75;
     --fade-ms: 80ms;
-    --ui-scale: 1;
-    --ku: 50px;
-    --kh: 44px;
-    --kg: 5px;
   }
 
   * { box-sizing: border-box; }
@@ -160,10 +155,11 @@
     flex: 1;
     position: relative;
     display: flex;
+    flex-direction: column;
     align-items: center;
     justify-content: center;
     overflow: hidden;
-    padding: 32px;
+    padding: 28px;
     background-image:
       linear-gradient(45deg, rgba(255, 255, 255, 0.022) 25%, transparent 25%),
       linear-gradient(-45deg, rgba(255, 255, 255, 0.022) 25%, transparent 25%),
@@ -176,7 +172,7 @@
   body.obs-clean #stage {
     background: transparent !important;
     background-image: none !important;
-    padding: 24px;
+    padding: 8px;
     align-items: flex-start;
     justify-content: flex-start;
   }
@@ -224,33 +220,19 @@
     box-shadow: 0 0 8px rgba(245, 158, 11, 0.8);
   }
 
-  #overlay-scale-wrap {
-    transform: scale(var(--ui-scale));
-    transform-origin: center center;
+  /* Pure vector HUD wrap: NO CSS transform scale, NO global drop-shadow rasterization */
+  #hud-wrap {
     display: inline-flex;
     flex-direction: column;
     align-items: flex-start;
-    gap: 10px;
-  }
-
-  body.obs-clean #overlay-scale-wrap {
-    transform-origin: top left;
-  }
-
-  #overlay-cluster {
-    display: inline-flex;
-    align-items: center;
-    gap: 34px;
+    gap: 8px;
     opacity: var(--idle-op);
-    transition: opacity 0.2s ease;
-    filter: drop-shadow(0 2px 6px rgba(0, 0, 0, 0.65));
   }
 
-  /* Five curated esports themes */
   .theme-cyber-outline {
     --idle-bg: rgba(5, 9, 16, 0.24);
     --idle-fg: #ffffff;
-    --idle-stroke: rgba(255, 255, 255, 0.94);
+    --idle-stroke: rgba(255, 255, 255, 0.96);
   }
   .theme-neon-purple {
     --idle-bg: rgba(22, 10, 42, 0.48);
@@ -270,143 +252,64 @@
   .theme-glass-dark {
     --idle-bg: rgba(12, 18, 30, 0.68);
     --idle-fg: #e2e8f0;
-    --idle-stroke: rgba(203, 213, 225, 0.68);
+    --idle-stroke: rgba(203, 213, 225, 0.72);
   }
 
-  /* Precision staggered esports keyboard cluster */
-  #kbd-cluster {
-    display: flex;
-    flex-direction: column;
-    gap: var(--kg);
-  }
-
-  .kbd-row {
-    display: flex;
-    align-items: center;
-    gap: var(--kg);
-  }
-
-  .key-spacer {
-    height: var(--kh);
-    flex-shrink: 0;
-  }
-
-  .key-spacer.w-mod {
-    width: calc(var(--ku) * 1.44);
-  }
-
-  .key-cap {
-    position: relative;
-    height: var(--kh);
-    width: var(--ku);
-    flex-shrink: 0;
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    border: var(--border-w) solid var(--idle-stroke);
-    background: var(--idle-bg);
-    color: var(--idle-fg);
-    border-radius: 2px;
-    font-family: "Bahnschrift", "DIN Condensed", "Rajdhani", "Segoe UI Variable Display", "Segoe UI", sans-serif;
-    font-stretch: semi-condensed;
-    font-size: 16px;
-    font-weight: 700;
-    letter-spacing: 0.6px;
-    line-height: 1;
-    transform: skewX(calc(var(--slant) * -1)) translateZ(0);
-    transition:
-      background var(--fade-ms) ease,
-      color var(--fade-ms) ease,
-      border-color var(--fade-ms) ease,
-      box-shadow var(--fade-ms) ease,
-      transform 65ms ease;
-    text-shadow: 0 1px 4px rgba(0, 0, 0, 0.85);
-  }
-
-  .key-cap .k-lbl {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    transform: translateY(-0.5px);
-  }
-
-  .key-cap .k-space-bar {
-    width: 52px;
-    height: 2.5px;
-    border-radius: 2px;
-    background: currentColor;
-    opacity: 0.88;
-  }
-
-  .key-cap.w-mod {
-    width: calc(var(--ku) * 1.44);
-    font-size: 13px;
-    letter-spacing: 0.8px;
-  }
-
-  .key-cap.w-space {
-    width: calc(var(--ku) * 3 + var(--kg) * 2);
-  }
-
-  .key-cap.w-space-ow {
-    width: calc(var(--ku) * 2 + var(--kg) * 1);
-  }
-
-  .key-cap.w-space-moba {
-    width: calc(var(--ku) * 1.56 + var(--kg) * 0);
-    font-size: 12px;
-  }
-
-  .key-cap.active {
-    background: var(--press-bg) !important;
-    color: var(--press-fg) !important;
-    border-color: #ffffff !important;
-    text-shadow: none;
-    transform: skewX(calc(var(--slant) * -1)) scale(0.95);
-    box-shadow:
-      0 0 18px color-mix(in srgb, var(--accent) calc(var(--glow-alpha) * 100%), transparent),
-      inset 0 0 8px color-mix(in srgb, var(--accent) 30%, transparent);
-  }
-
-  /* Faceted gaming mouse wireframe */
-  #mouse-wrap {
-    display: inline-flex;
-    flex-direction: column;
-    align-items: center;
-    gap: 6px;
-  }
-
-  #mouse-wrap.hidden {
-    display: none;
-  }
-
-  #mouse-svg {
-    width: 96px;
-    height: 146px;
+  #hud-svg {
+    display: block;
     overflow: visible;
   }
 
-  .m-part {
+  .v-casing {
+    fill: none;
+    stroke: rgba(0, 0, 0, 0.72);
+    stroke-width: calc(var(--border-w) + 1.4);
+    stroke-linejoin: round;
+    pointer-events: none;
+  }
+
+  .v-shape {
     fill: var(--idle-bg);
     stroke: var(--idle-stroke);
     stroke-width: var(--border-w);
     stroke-linejoin: round;
     stroke-linecap: round;
-    vector-effect: non-scaling-stroke;
-    transition: fill var(--fade-ms) ease, stroke var(--fade-ms) ease, filter var(--fade-ms) ease;
+    transition: fill var(--fade-ms) ease, stroke var(--fade-ms) ease;
   }
 
+  .v-label {
+    fill: var(--idle-fg);
+    font-family: "Bahnschrift", "DIN Condensed", "Rajdhani", "Segoe UI Variable Display", "Segoe UI", sans-serif;
+    font-weight: 700;
+    letter-spacing: 0.6px;
+    pointer-events: none;
+    transition: fill var(--fade-ms) ease;
+  }
+
+  .v-space-bar {
+    fill: var(--idle-fg);
+    opacity: 0.88;
+    pointer-events: none;
+    transition: fill var(--fade-ms) ease;
+  }
+
+  .v-key.active .v-shape,
   .m-part.active {
     fill: var(--press-bg) !important;
     stroke: #ffffff !important;
-    filter: drop-shadow(0 0 12px var(--accent));
+    filter: drop-shadow(0 0 var(--glow-px) var(--accent));
+  }
+
+  .v-key.active .v-label,
+  .v-key.active .v-space-bar {
+    fill: var(--press-fg) !important;
   }
 
   .m-seam {
     fill: none;
     stroke: var(--idle-stroke);
-    stroke-width: 1px;
-    opacity: 0.32;
+    stroke-width: 1;
+    opacity: 0.34;
     pointer-events: none;
   }
 
@@ -426,8 +329,9 @@
   #mouse-move-ring {
     fill: none;
     stroke: var(--idle-stroke);
-    stroke-width: 1px;
+    stroke-width: 1;
     opacity: 0.25;
+    vector-effect: non-scaling-stroke;
   }
 
   #mouse-vector-dot {
@@ -444,9 +348,10 @@
     display: inline-flex;
     align-items: center;
     gap: 10px;
+    margin-left: 16px;
     padding: 3px 10px;
     border-radius: 3px;
-    background: rgba(8, 12, 22, 0.72);
+    background: rgba(8, 12, 22, 0.76);
     border: 1px solid color-mix(in srgb, var(--accent) 52%, rgba(255, 255, 255, 0.2));
     color: #f8fafc;
     font-family: "Bahnschrift", "Segoe UI", sans-serif;
@@ -626,8 +531,8 @@
       <div class="brand">
         <div class="brand-badge">⌨</div>
         <div>
-          <div class="brand-title">原生 Raw Input 键鼠实时映射 · 电竞 HUD 版</div>
-          <div class="brand-sub">标准 Windows RegisterRawInputDevices + 浏览器纯透明源 · OBS 填 <code>/input?obs=1</code></div>
+          <div class="brand-title">原生 Raw Input 键鼠实时映射 · 纯矢量 HUD 版</div>
+          <div class="brand-sub">100% SVG 矢量渲染（无位图拉伸模糊）· OBS 填 <code>/input?obs=1</code></div>
         </div>
       </div>
       <div class="top-actions">
@@ -640,33 +545,8 @@
 
     <div id="main-split">
       <main id="stage">
-        <div id="overlay-scale-wrap">
-          <div id="overlay-cluster" class="theme-cyber-outline">
-            <div id="kbd-cluster"></div>
-            <div id="mouse-wrap">
-              <svg id="mouse-svg" viewBox="0 0 112 162" xmlns="http://www.w3.org/2000/svg">
-                <!-- Left thumb side buttons (M5 upper, M4 lower) -->
-                <path class="m-part" data-code="MOUSE5" d="M 11,58 L 16,58 L 16,80 L 10,80 L 9,61 Z" />
-                <path class="m-part" data-code="MOUSE4" d="M 10,84 L 16,84 L 16,105 L 11,105 L 9,87 Z" />
-                <!-- Faceted Left Mouse Button (MOUSE1) -->
-                <path class="m-part" data-code="MOUSE1" d="M 19,58 L 24,14 L 38,6 L 52,6 L 52,22 C 48,24 48,46 52,48 L 52,58 Z" />
-                <!-- Faceted Right Mouse Button (MOUSE2) -->
-                <path class="m-part" data-code="MOUSE2" d="M 62,6 L 76,6 L 90,14 L 95,58 L 62,58 L 62,48 C 66,46 66,24 62,22 Z" />
-                <!-- Scroll Wheel / Middle Button (MOUSE3) -->
-                <rect class="m-part" data-code="MOUSE3" x="52.5" y="19" width="9" height="29" rx="4.5" />
-                <line class="m-seam" x1="57" y1="25" x2="57" y2="42" />
-                <polygon id="wheel-up-tri" class="wheel-dir" points="57,9 53,15 61,15" />
-                <polygon id="wheel-down-tri" class="wheel-dir" points="57,57 53,51 61,51" />
-                <!-- Tapered Gaming Palm Body -->
-                <path class="m-part" data-code="MOUSE_BODY" d="M 19,62 L 95,62 L 97,94 L 91,142 L 77,154 L 37,154 L 23,142 L 17,94 Z" />
-                <path class="m-seam" d="M 27,78 L 57,96 L 87,78" />
-                <!-- Optional mouse motion ring & vector dot (hidden unless showMove=true) -->
-                <circle id="mouse-move-ring" cx="57" cy="116" r="14" style="display:none" />
-                <circle id="mouse-vector-dot" cx="57" cy="116" r="4" />
-              </svg>
-            </div>
-          </div>
-
+        <div id="hud-wrap" class="theme-cyber-outline">
+          <svg id="hud-svg" xmlns="http://www.w3.org/2000/svg" shape-rendering="geometricPrecision" text-rendering="geometricPrecision"></svg>
           <div id="apm-pill" class="hidden">
             <span>KPS <b id="val-kps">0</b></span>
             <span>·</span>
@@ -724,9 +604,9 @@
         </div>
 
         <div class="sec">
-          <div class="sec-title">几何尺寸与动效</div>
+          <div class="sec-title">矢量尺寸与动效</div>
           <div class="ctrl-row">
-            <div class="ctrl-label"><span>等比缩放</span><span class="ctrl-val" id="lbl-scale">100%</span></div>
+            <div class="ctrl-label"><span>矢量无损缩放</span><span class="ctrl-val" id="lbl-scale">100%</span></div>
             <input type="range" id="cfg-scale" min="50" max="200" step="5" value="100" />
           </div>
           <div class="ctrl-row">
@@ -772,9 +652,9 @@
         </div>
 
         <div class="hint-box">
-          <b>OBS 用法与桌面采集</b><br />
-          1. OBS 添加浏览器源填入：<code>http://127.0.0.1:3030/input?obs=1</code>（纯透明无背板，网页调参实时同步）。<br />
-          2. 底部显示绿色 <code>Raw Input 采集在线</code> 时，游戏/全屏切出都会正常亮灯。
+          <b>OBS 用法与矢量清晰度建议</b><br />
+          1. OBS 添加浏览器源填入：<code>http://127.0.0.1:3030/input?obs=1</code>（纯透明无背板）。<br />
+          2. 键盘与鼠标全部使用 <b>纯 SVG 矢量几何绘制</b>；放大画面时建议直接拉大右侧 <b>「矢量无损缩放」</b> 滑块，而不是在 OBS 里强拉缩放手柄，锐利度 100% 无损。
         </div>
       </aside>
     </div>
@@ -812,27 +692,32 @@
     updatedAt: 0
   };
 
+  var KU = 50;
+  var KH = 44;
+  var KG = 5;
+  var W_MOD = 72;
+
   var LAYOUTS = {
     'wasd-minimal': [
-      [{ spacerCls: 'w-mod' }, { code: 'Q', label: 'Q' }, { code: 'W', label: 'W' }, { code: 'E', label: 'E' }],
-      [{ code: 'LSHIFT', label: 'SHIFT', cls: 'w-mod' }, { code: 'A', label: 'A' }, { code: 'S', label: 'S' }, { code: 'D', label: 'D' }],
-      [{ code: 'LCTRL', label: 'CTRL', cls: 'w-mod' }, { code: 'SPACE', label: '', isSpace: true, cls: 'w-space' }]
+      [{ spacerW: W_MOD }, { code: 'Q', label: 'Q', w: KU }, { code: 'W', label: 'W', w: KU }, { code: 'E', label: 'E', w: KU }],
+      [{ code: 'LSHIFT', label: 'SHIFT', w: W_MOD, fs: 13 }, { code: 'A', label: 'A', w: KU }, { code: 'S', label: 'S', w: KU }, { code: 'D', label: 'D', w: KU }],
+      [{ code: 'LCTRL', label: 'CTRL', w: W_MOD, fs: 13 }, { code: 'SPACE', label: '', isSpace: true, w: KU * 3 + KG * 2 }]
     ],
     'ow-combat': [
-      [{ spacerCls: 'w-mod' }, { code: '1', label: '1' }, { code: '2', label: '2' }, { code: '3', label: '3' }, { code: 'V', label: 'V' }],
-      [{ code: 'TAB', label: 'TAB', cls: 'w-mod' }, { code: 'Q', label: 'Q' }, { code: 'W', label: 'W' }, { code: 'E', label: 'E' }, { code: 'R', label: 'R' }],
-      [{ code: 'LSHIFT', label: 'SHIFT', cls: 'w-mod' }, { code: 'A', label: 'A' }, { code: 'S', label: 'S' }, { code: 'D', label: 'D' }, { code: 'F', label: 'F' }],
-      [{ code: 'LCTRL', label: 'CTRL', cls: 'w-mod' }, { code: 'LALT', label: 'ALT' }, { code: 'SPACE', label: '', isSpace: true, cls: 'w-space-ow' }, { code: 'C', label: 'C' }]
+      [{ spacerW: W_MOD }, { code: '1', label: '1', w: KU }, { code: '2', label: '2', w: KU }, { code: '3', label: '3', w: KU }, { code: 'V', label: 'V', w: KU }],
+      [{ code: 'TAB', label: 'TAB', w: W_MOD, fs: 13 }, { code: 'Q', label: 'Q', w: KU }, { code: 'W', label: 'W', w: KU }, { code: 'E', label: 'E', w: KU }, { code: 'R', label: 'R', w: KU }],
+      [{ code: 'LSHIFT', label: 'SHIFT', w: W_MOD, fs: 13 }, { code: 'A', label: 'A', w: KU }, { code: 'S', label: 'S', w: KU }, { code: 'D', label: 'D', w: KU }, { code: 'F', label: 'F', w: KU }],
+      [{ code: 'LCTRL', label: 'CTRL', w: W_MOD, fs: 13 }, { code: 'LALT', label: 'ALT', w: KU, fs: 13 }, { code: 'SPACE', label: '', isSpace: true, w: KU * 2 + KG }, { code: 'C', label: 'C', w: KU }]
     ],
     'moba-skill': [
-      [{ spacerCls: 'w-mod' }, { code: '1', label: '1' }, { code: '2', label: '2' }, { code: '3', label: '3' }, { code: '4', label: '4' }],
-      [{ spacerCls: 'w-mod' }, { code: 'Q', label: 'Q' }, { code: 'W', label: 'W' }, { code: 'E', label: 'E' }, { code: 'R', label: 'R' }],
-      [{ code: 'LSHIFT', label: 'SHIFT', cls: 'w-mod' }, { code: 'D', label: 'D' }, { code: 'F', label: 'F' }, { code: 'SPACE', label: '', isSpace: true, cls: 'w-space-ow' }]
+      [{ spacerW: W_MOD }, { code: '1', label: '1', w: KU }, { code: '2', label: '2', w: KU }, { code: '3', label: '3', w: KU }, { code: '4', label: '4', w: KU }],
+      [{ spacerW: W_MOD }, { code: 'Q', label: 'Q', w: KU }, { code: 'W', label: 'W', w: KU }, { code: 'E', label: 'E', w: KU }, { code: 'R', label: 'R', w: KU }],
+      [{ code: 'LSHIFT', label: 'SHIFT', w: W_MOD, fs: 13 }, { code: 'D', label: 'D', w: KU }, { code: 'F', label: 'F', w: KU }, { code: 'SPACE', label: '', isSpace: true, w: KU * 2 + KG }]
     ],
     'compact-keys': [
-      [{ spacerCls: 'w-mod' }, { code: 'Q', label: 'Q' }, { code: 'W', label: 'W' }, { code: 'E', label: 'E' }],
-      [{ code: 'LSHIFT', label: 'SHIFT', cls: 'w-mod' }, { code: 'A', label: 'A' }, { code: 'S', label: 'S' }, { code: 'D', label: 'D' }],
-      [{ code: 'LCTRL', label: 'CTRL', cls: 'w-mod' }, { code: 'SPACE', label: '', isSpace: true, cls: 'w-space' }]
+      [{ spacerW: W_MOD }, { code: 'Q', label: 'Q', w: KU }, { code: 'W', label: 'W', w: KU }, { code: 'E', label: 'E', w: KU }],
+      [{ code: 'LSHIFT', label: 'SHIFT', w: W_MOD, fs: 13 }, { code: 'A', label: 'A', w: KU }, { code: 'S', label: 'S', w: KU }, { code: 'D', label: 'D', w: KU }],
+      [{ code: 'LCTRL', label: 'CTRL', w: W_MOD, fs: 13 }, { code: 'SPACE', label: '', isSpace: true, w: KU * 3 + KG * 2 }]
     ]
   };
 
@@ -849,10 +734,10 @@
   var lastUpdatedAt = cfg.updatedAt || 0;
   var wheelTimers = {};
   var moveResetTimer = null;
+  var activeSet = new Set();
 
-  var clusterEl = document.getElementById('overlay-cluster');
-  var kbdEl = document.getElementById('kbd-cluster');
-  var mouseWrapEl = document.getElementById('mouse-wrap');
+  var hudWrapEl = document.getElementById('hud-wrap');
+  var hudSvgEl = document.getElementById('hud-svg');
   var apmPillEl = document.getElementById('apm-pill');
   var kpsValEl = document.getElementById('val-kps');
   var apmValEl = document.getElementById('val-apm');
@@ -860,8 +745,6 @@
   var statusTxtEl = document.getElementById('agent-status-text');
   var copyCmdBtn = document.getElementById('btn-copy-agent-cmd');
   var lastAgentCmd = 'rawinput-agent.exe --hide-console';
-  var moveDotEl = document.getElementById('mouse-vector-dot');
-  var moveRingEl = document.getElementById('mouse-move-ring');
   var toastEl = document.getElementById('toast');
   var toastTimer = null;
 
@@ -872,53 +755,142 @@
     toastTimer = setTimeout(function () { toastEl.classList.remove('show'); }, 2600);
   }
 
-  function renderKeyboardLayout() {
+  function escAttr(s) {
+    return String(s || '').replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+  }
+
+  function parallelogramPath(x, y, w, h, halfSkew) {
+    var tlx = +(x + halfSkew).toFixed(2);
+    var trx = +(x + w + halfSkew).toFixed(2);
+    var brx = +(x + w - halfSkew).toFixed(2);
+    var blx = +(x - halfSkew).toFixed(2);
+    return 'M' + tlx + ',' + y + ' L' + trx + ',' + y + ' L' + brx + ',' + (y + h) + ' L' + blx + ',' + (y + h) + ' Z';
+  }
+
+  function renderHudSvg() {
     var rows = LAYOUTS[cfg.layout] || LAYOUTS['wasd-minimal'];
-    var html = '';
-    for (var i = 0; i < rows.length; i++) {
-      html += '<div class="kbd-row">';
-      var row = rows[i];
-      for (var j = 0; j < row.length; j++) {
-        var cell = row[j];
-        if (cell.spacerCls) {
-          html += '<div class="key-spacer ' + cell.spacerCls + '"></div>';
-        } else if (cell.spacerPx) {
-          html += '<div class="key-spacer" style="width:' + cell.spacerPx + '"></div>';
-        } else {
-          var extra = cell.cls ? ' ' + cell.cls : '';
-          var inner = cell.isSpace ? '<span class="k-space-bar"></span>' : '<span class="k-lbl">' + cell.label + '</span>';
-          html += '<div class="key-cap' + extra + '" data-code="' + cell.code + '">' + inner + '</div>';
-        }
+    var rad = (Math.max(0, Math.min(18, Number(cfg.slant) || 0)) * Math.PI) / 180;
+    var halfSkew = +(0.5 * KH * Math.tan(rad)).toFixed(2);
+
+    var rowWidths = rows.map(function (row) {
+      var sum = 0;
+      for (var i = 0; i < row.length; i++) {
+        sum += (row[i].spacerW || row[i].w || KU);
+        if (i > 0) sum += KG;
       }
-      html += '</div>';
+      return sum;
+    });
+    var kbdW = Math.max.apply(null, rowWidths);
+    var kbdH = rows.length * KH + (rows.length - 1) * KG;
+    var showMouse = (cfg.layout !== 'compact-keys') && !!cfg.showMouse;
+
+    var pad = 16;
+    var mouseW = 100;
+    var mouseH = 148;
+    var mouseGap = 30;
+    var skewBleed = Math.ceil(halfSkew) + 2;
+
+    var xOrigin = pad + skewBleed;
+    var contentH = Math.max(kbdH, showMouse ? mouseH : 0);
+    var kbdY0 = pad + Math.round((contentH - kbdH) / 2);
+    var vw = xOrigin + kbdW + skewBleed + (showMouse ? mouseGap + mouseW : 0) + pad;
+    var vh = pad * 2 + contentH;
+
+    var scaleFactor = Math.max(0.5, Math.min(2.0, (Number(cfg.scale) || 100) / 100));
+    hudSvgEl.setAttribute('viewBox', '0 0 ' + vw + ' ' + vh);
+    hudSvgEl.setAttribute('width', String(Math.round(vw * scaleFactor)));
+    hudSvgEl.setAttribute('height', String(Math.round(vh * scaleFactor)));
+
+    var parts = [];
+    for (var r = 0; r < rows.length; r++) {
+      var y = kbdY0 + r * (KH + KG);
+      var x = xOrigin;
+      var row = rows[r];
+      for (var c = 0; c < row.length; c++) {
+        var cell = row[c];
+        if (cell.spacerW) {
+          x += cell.spacerW + KG;
+          continue;
+        }
+        var kw = cell.w || KU;
+        var d = parallelogramPath(x, y, kw, KH, halfSkew);
+        var cx = +(x + kw / 2).toFixed(2);
+        var cy = +(y + KH / 2).toFixed(2);
+        var activeCls = activeSet.has(cell.code) ? ' active' : '';
+        parts.push('<g class="v-key' + activeCls + '" data-code="' + escAttr(cell.code) + '">');
+        parts.push('<path class="v-casing" d="' + d + '"/>');
+        parts.push('<path class="v-shape" d="' + d + '"/>');
+        if (cell.isSpace) {
+          var bw = 48;
+          parts.push('<rect class="v-space-bar" x="' + +(cx - bw / 2).toFixed(2) + '" y="' + +(cy - 1.25).toFixed(2) + '" width="' + bw + '" height="2.5" rx="1.25" transform="skewX(' + (-Number(cfg.slant) || 0) + ')" style="transform-origin:' + cx + 'px ' + cy + 'px"/>');
+        } else {
+          var fs = cell.fs || 15.5;
+          parts.push('<text class="v-label" x="' + cx + '" y="' + cy + '" font-size="' + fs + '" text-anchor="middle" dominant-baseline="central" transform="skewX(' + (-Number(cfg.slant) || 0) + ')" style="transform-origin:' + cx + 'px ' + cy + 'px">' + escAttr(cell.label) + '</text>');
+        }
+        parts.push('</g>');
+        x += kw + KG;
+      }
     }
-    kbdEl.innerHTML = html;
+
+    if (showMouse) {
+      var mx = xOrigin + kbdW + skewBleed + mouseGap;
+      var my = pad + Math.round((contentH - mouseH) / 2);
+      var mScale = mouseH / 162;
+      var moveDisplay = cfg.showMove ? '' : 'display:none;';
+      var activeM1 = activeSet.has('MOUSE1') ? ' active' : '';
+      var activeM2 = activeSet.has('MOUSE2') ? ' active' : '';
+      var activeM3 = activeSet.has('MOUSE3') ? ' active' : '';
+      var activeM4 = activeSet.has('MOUSE4') ? ' active' : '';
+      var activeM5 = activeSet.has('MOUSE5') ? ' active' : '';
+
+      parts.push('<g id="mouse-group" transform="translate(' + mx + ',' + my + ') scale(' + mScale.toFixed(4) + ')">');
+      parts.push('<path class="v-casing" d="M 11,58 L 16,58 L 16,80 L 10,80 L 9,61 Z"/>');
+      parts.push('<path class="v-shape m-part' + activeM5 + '" data-code="MOUSE5" d="M 11,58 L 16,58 L 16,80 L 10,80 L 9,61 Z"/>');
+
+      parts.push('<path class="v-casing" d="M 10,84 L 16,84 L 16,105 L 11,105 L 9,87 Z"/>');
+      parts.push('<path class="v-shape m-part' + activeM4 + '" data-code="MOUSE4" d="M 10,84 L 16,84 L 16,105 L 11,105 L 9,87 Z"/>');
+
+      parts.push('<path class="v-casing" d="M 19,58 L 24,14 L 38,6 L 52,6 L 52,22 C 48,24 48,46 52,48 L 52,58 Z"/>');
+      parts.push('<path class="v-shape m-part' + activeM1 + '" data-code="MOUSE1" d="M 19,58 L 24,14 L 38,6 L 52,6 L 52,22 C 48,24 48,46 52,48 L 52,58 Z"/>');
+
+      parts.push('<path class="v-casing" d="M 62,6 L 76,6 L 90,14 L 95,58 L 62,58 L 62,48 C 66,46 66,24 62,22 Z"/>');
+      parts.push('<path class="v-shape m-part' + activeM2 + '" data-code="MOUSE2" d="M 62,6 L 76,6 L 90,14 L 95,58 L 62,58 L 62,48 C 66,46 66,24 62,22 Z"/>');
+
+      parts.push('<rect class="v-casing" x="52.5" y="19" width="9" height="29" rx="4.5"/>');
+      parts.push('<rect class="v-shape m-part' + activeM3 + '" data-code="MOUSE3" x="52.5" y="19" width="9" height="29" rx="4.5"/>');
+      parts.push('<line class="m-seam" x1="57" y1="25" x2="57" y2="42"/>');
+      parts.push('<polygon id="wheel-up-tri" class="wheel-dir" points="57,9 53,15 61,15"/>');
+      parts.push('<polygon id="wheel-down-tri" class="wheel-dir" points="57,57 53,51 61,51"/>');
+
+      parts.push('<path class="v-casing" d="M 19,62 L 95,62 L 97,94 L 91,142 L 77,154 L 37,154 L 23,142 L 17,94 Z"/>');
+      parts.push('<path class="v-shape m-part" data-code="MOUSE_BODY" d="M 19,62 L 95,62 L 97,94 L 91,142 L 77,154 L 37,154 L 23,142 L 17,94 Z"/>');
+      parts.push('<path class="m-seam" d="M 27,78 L 57,96 L 87,78"/>');
+      parts.push('<circle id="mouse-move-ring" cx="57" cy="116" r="14" style="' + moveDisplay + '"/>');
+      parts.push('<circle id="mouse-vector-dot" cx="57" cy="116" r="4"/>');
+      parts.push('</g>');
+    }
+
+    hudSvgEl.innerHTML = parts.join('');
   }
 
   function applyThemeVars() {
     var root = document.documentElement;
     var activeAccent = cfg.accent;
-    var activeGlow = cfg.glow / 100;
+    var glowStrength = cfg.glow;
     if (cfg.bpmSync && !liveStale && liveBpm >= 130) {
       activeAccent = '#ff3b6b';
-      activeGlow = Math.min(1, activeGlow + 0.25);
+      glowStrength = Math.min(100, glowStrength + 25);
     }
     root.style.setProperty('--accent', activeAccent);
     root.style.setProperty('--press-bg', cfg.pressBg);
     root.style.setProperty('--press-fg', cfg.pressColor);
-    root.style.setProperty('--ui-scale', (cfg.scale / 100).toFixed(2));
-    root.style.setProperty('--slant', cfg.slant + 'deg');
-    root.style.setProperty('--border-w', cfg.borderWidth + 'px');
-    root.style.setProperty('--glow-alpha', activeGlow.toFixed(2));
+    root.style.setProperty('--border-w', String(cfg.borderWidth));
+    root.style.setProperty('--glow-px', ((glowStrength / 100) * 16).toFixed(1) + 'px');
     root.style.setProperty('--idle-op', (cfg.idleOpacity / 100).toFixed(2));
     root.style.setProperty('--fade-ms', cfg.fadeMs + 'ms');
 
-    clusterEl.className = 'theme-' + cfg.theme;
-    var hideMouse = (cfg.layout === 'compact-keys') || !cfg.showMouse;
-    mouseWrapEl.classList.toggle('hidden', hideMouse);
+    hudWrapEl.className = 'theme-' + cfg.theme;
     apmPillEl.classList.toggle('hidden', !cfg.showApm);
-    moveRingEl.style.display = cfg.showMove ? '' : 'none';
-    if (!cfg.showMove) moveDotEl.classList.remove('moving');
   }
 
   function syncSidebarInputs() {
@@ -951,14 +923,16 @@
   }
 
   function setCodeActive(code, active) {
-    document.querySelectorAll('[data-code="' + code + '"]').forEach(function (el) {
+    if (active) activeSet.add(code);
+    else activeSet.delete(code);
+    hudSvgEl.querySelectorAll('[data-code="' + code + '"]').forEach(function (el) {
       el.classList.toggle('active', !!active);
     });
   }
 
   function pulseWheel(dirCode) {
     var tri = document.getElementById(dirCode === 'WHEEL_UP' ? 'wheel-up-tri' : 'wheel-down-tri');
-    var mmb = document.querySelector('#mouse-svg [data-code="MOUSE3"]');
+    var mmb = hudSvgEl.querySelector('[data-code="MOUSE3"]');
     if (tri) {
       tri.classList.add('active');
       clearTimeout(wheelTimers[dirCode]);
@@ -984,6 +958,8 @@
 
   function handleMouseMove(ev) {
     if (!cfg.showMove || !ev) return;
+    var moveDotEl = document.getElementById('mouse-vector-dot');
+    if (!moveDotEl) return;
     var dx = Math.max(-11, Math.min(11, (Number(ev.dx) || 0) * 0.4));
     var dy = Math.max(-11, Math.min(11, (Number(ev.dy) || 0) * 0.4));
     moveDotEl.setAttribute('cx', (57 + dx).toFixed(1));
@@ -991,9 +967,12 @@
     moveDotEl.classList.add('moving');
     clearTimeout(moveResetTimer);
     moveResetTimer = setTimeout(function () {
-      moveDotEl.setAttribute('cx', '57');
-      moveDotEl.setAttribute('cy', '116');
-      moveDotEl.classList.remove('moving');
+      var dotNow = document.getElementById('mouse-vector-dot');
+      if (dotNow) {
+        dotNow.setAttribute('cx', '57');
+        dotNow.setAttribute('cy', '116');
+        dotNow.classList.remove('moving');
+      }
     }, 160);
   }
 
@@ -1002,7 +981,8 @@
     if (typeof st.kps === 'number') kpsValEl.textContent = String(st.kps);
     if (typeof st.apm === 'number') apmValEl.textContent = String(st.apm);
     if (Array.isArray(st.activeCodes)) {
-      document.querySelectorAll('[data-code].active').forEach(function (el) { el.classList.remove('active'); });
+      activeSet = new Set(st.activeCodes);
+      hudSvgEl.querySelectorAll('[data-code].active').forEach(function (el) { el.classList.remove('active'); });
       st.activeCodes.forEach(function (c) { setCodeActive(c, true); });
     }
     if (isObs) return;
@@ -1058,10 +1038,15 @@
     if (!isObs && incoming.editorId && incoming.editorId === CLIENT_ID) return;
     if (incoming.updatedAt && incoming.updatedAt < lastUpdatedAt) return;
     lastUpdatedAt = incoming.updatedAt || Date.now();
-    var layoutChanged = incoming.layout && incoming.layout !== cfg.layout;
+    var geomChanged =
+      incoming.layout !== cfg.layout ||
+      incoming.slant !== cfg.slant ||
+      incoming.scale !== cfg.scale ||
+      incoming.showMouse !== cfg.showMouse ||
+      incoming.showMove !== cfg.showMove;
     Object.assign(cfg, incoming);
-    if (layoutChanged) renderKeyboardLayout();
     applyThemeVars();
+    if (geomChanged) renderHudSvg();
     syncSidebarInputs();
   }
 
@@ -1077,7 +1062,8 @@
           if (d.type === 'input_event') return handleInputEvent(d);
           if (d.type === 'input_move') return handleMouseMove(d);
           if (d.type === 'input_clear') {
-            document.querySelectorAll('[data-code].active').forEach(function (el) { el.classList.remove('active'); });
+            activeSet.clear();
+            hudSvgEl.querySelectorAll('[data-code].active').forEach(function (el) { el.classList.remove('active'); });
             return;
           }
           if (d.type === 'input_config' && d.config) return applyExternalConfig(d.config);
@@ -1101,8 +1087,7 @@
     document.querySelectorAll('#layout-grid .chip').forEach(function (btn) {
       btn.addEventListener('click', function () {
         cfg.layout = btn.getAttribute('data-layout');
-        renderKeyboardLayout();
-        applyThemeVars();
+        renderHudSvg();
         syncSidebarInputs();
         pushConfig(true);
       });
@@ -1125,27 +1110,28 @@
       });
     });
 
-    function bindRange(id, prop, valId, suffix) {
+    function bindRange(id, prop, valId, suffix, needsGeom) {
       document.getElementById(id).addEventListener('input', function () {
         cfg[prop] = Number(this.value);
         document.getElementById(valId).textContent = cfg[prop] + suffix;
         applyThemeVars();
+        if (needsGeom) renderHudSvg();
         pushConfig(false);
       });
     }
-    bindRange('cfg-scale', 'scale', 'lbl-scale', '%');
-    bindRange('cfg-slant', 'slant', 'lbl-slant', '°');
-    bindRange('cfg-border', 'borderWidth', 'lbl-border', ' px');
-    bindRange('cfg-glow', 'glow', 'lbl-glow', '');
-    bindRange('cfg-opacity', 'idleOpacity', 'lbl-opacity', '%');
-    bindRange('cfg-fade', 'fadeMs', 'lbl-fade', ' ms');
+    bindRange('cfg-scale', 'scale', 'lbl-scale', '%', true);
+    bindRange('cfg-slant', 'slant', 'lbl-slant', '°', true);
+    bindRange('cfg-border', 'borderWidth', 'lbl-border', ' px', false);
+    bindRange('cfg-glow', 'glow', 'lbl-glow', '', false);
+    bindRange('cfg-opacity', 'idleOpacity', 'lbl-opacity', '%', false);
+    bindRange('cfg-fade', 'fadeMs', 'lbl-fade', ' ms', false);
 
     document.getElementById('cfg-accent').addEventListener('input', function () { cfg.accent = this.value; applyThemeVars(); pushConfig(false); });
     document.getElementById('cfg-press-bg').addEventListener('input', function () { cfg.pressBg = this.value; applyThemeVars(); pushConfig(false); });
     document.getElementById('cfg-press-fg').addEventListener('input', function () { cfg.pressColor = this.value; applyThemeVars(); pushConfig(false); });
 
-    document.getElementById('cfg-mouse').addEventListener('change', function () { cfg.showMouse = this.checked; applyThemeVars(); pushConfig(true); });
-    document.getElementById('cfg-move').addEventListener('change', function () { cfg.showMove = this.checked; applyThemeVars(); pushConfig(true); });
+    document.getElementById('cfg-mouse').addEventListener('change', function () { cfg.showMouse = this.checked; renderHudSvg(); pushConfig(true); });
+    document.getElementById('cfg-move').addEventListener('change', function () { cfg.showMove = this.checked; renderHudSvg(); pushConfig(true); });
     document.getElementById('cfg-apm').addEventListener('change', function () { cfg.showApm = this.checked; applyThemeVars(); pushConfig(true); });
     document.getElementById('cfg-bpm-sync').addEventListener('change', function () { cfg.bpmSync = this.checked; applyThemeVars(); pushConfig(true); });
 
@@ -1154,7 +1140,7 @@
       var url = location.href.split('?')[0] + '?obs=1';
       if (navigator.clipboard && navigator.clipboard.writeText) {
         navigator.clipboard.writeText(url).then(function () {
-          showToast('已复制 OBS 纯透明链接（/input?obs=1）');
+          showToast('已复制 OBS 纯透明矢量链接（/input?obs=1）');
         }).catch(function () { showToast(url); });
       } else {
         showToast(url);
@@ -1248,8 +1234,8 @@
     }, 3000);
   }
 
-  renderKeyboardLayout();
   applyThemeVars();
+  renderHudSvg();
   syncSidebarInputs();
   if (window.__INPUT_STATUS__) applyStatus(window.__INPUT_STATUS__);
   startWs();

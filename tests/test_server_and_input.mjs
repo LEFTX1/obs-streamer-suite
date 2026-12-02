@@ -266,7 +266,8 @@ test("unified overlay server integrates /, /cam, /input, /ws-input, and /api/inp
     assert.ok(inputHtml.includes("window.__INPUT_CONFIG__="));
     assert.ok(inputHtml.includes("html.obs-clean"));
     assert.ok(!inputHtml.includes("body.obs-clean html"));
-    assert.ok(inputHtml.includes("{ spacerCls: 'w-mod' }"));
+    assert.ok(inputHtml.includes('id="hud-svg"'));
+    assert.ok(inputHtml.includes("{ spacerW: W_MOD }"));
     const statusJson = await (await fetch(`${base}/api/input-status`)).json();
     assert.equal(typeof statusJson.agentBinaryPath, "string");
     assert.equal(health.ok, true);
