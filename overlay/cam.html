@@ -816,6 +816,8 @@
 
   var cfg = loadCfg();
   var liveBpm = 0;
+  var liveMidBpm = 92;
+  var liveHighBpm = 105;
   var liveStale = true;
   var wsConn = null;
   var lastServerUpdatedAt = (window.__CAM_CONFIG__ && window.__CAM_CONFIG__.updatedAt) || 0;
@@ -888,8 +890,8 @@
 
   function effectiveColors() {
     if (cfg.bpmSync && !liveStale && liveBpm > 0) {
-      if (liveBpm >= 135) return { c1: '#ff2e4c', c2: '#ff8a00', speed: '1.6s', bpmTag: liveBpm + ' BPM' };
-      if (liveBpm >= 100) return { c1: '#e879f9', c2: '#ff4d6d', speed: '2.8s', bpmTag: liveBpm + ' BPM' };
+      if (liveBpm >= liveHighBpm) return { c1: '#ff2e4c', c2: '#ff8a00', speed: '1.6s', bpmTag: liveBpm + ' BPM' };
+      if (liveBpm >= liveMidBpm) return { c1: '#e879f9', c2: '#ff4d6d', speed: '2.8s', bpmTag: liveBpm + ' BPM' };
       return { c1: '#38bdf8', c2: '#818cf8', speed: '4.4s', bpmTag: liveBpm + ' BPM' };
     }
     return { c1: cfg.c1, c2: cfg.c2, speed: '4.2s', bpmTag: '' };
@@ -1495,13 +1497,19 @@
     if (location.protocol !== 'http:' && location.protocol !== 'https:') return;
     try {
       var wsProto = location.protocol === 'https:' ? 'wss://' : 'ws://';
-      var ws = new WebSocket(wsProto + location.host + '/ws');
+      var ws = new WebSocket(wsProto + location.host + '/ws?role=cam');
       wsConn = ws;
       ws.onmessage = function (ev) {
         try {
           var d = JSON.parse(ev.data);
           if (d && d.type === 'cam_config' && d.config) {
             if (!dragState) applyExternalConfig(d.config);
+            return;
+          }
+          if (d && d.type === 'style' && d.style) {
+            if (typeof d.style.midBpm === 'number') liveMidBpm = d.style.midBpm;
+            if (typeof d.style.highBpm === 'number') liveHighBpm = d.style.highBpm;
+            if (cfg.bpmSync) renderFrame();
             return;
           }
           if (d && typeof d.bpm === 'number') {

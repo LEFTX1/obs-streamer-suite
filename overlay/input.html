@@ -787,6 +787,8 @@
   }
 
   var liveBpm = 0;
+  var liveMidBpm = 92;
+  var liveHighBpm = 105;
   var liveStale = true;
   var wsConn = null;
   var saveTimer = null;
@@ -985,9 +987,14 @@
     var root = document.documentElement;
     var activeAccent = cfg.accent;
     var glowStrength = cfg.glow;
-    if (cfg.bpmSync && !liveStale && liveBpm >= 130) {
-      activeAccent = '#ff3b6b';
-      glowStrength = Math.min(100, glowStrength + 25);
+    if (cfg.bpmSync && !liveStale && liveBpm > 0) {
+      if (liveBpm >= liveHighBpm) {
+        activeAccent = '#ff3b6b';
+        glowStrength = Math.min(100, glowStrength + 25);
+      } else if (liveBpm >= liveMidBpm) {
+        activeAccent = '#e879f9';
+        glowStrength = Math.min(100, glowStrength + 12);
+      }
     }
     root.style.setProperty('--accent', activeAccent);
     root.style.setProperty('--press-bg', cfg.pressBg);
@@ -1212,6 +1219,12 @@
           }
           if (d.type === 'input_config' && d.config) return applyExternalConfig(d.config);
           if (d.type === 'input_status' && d.status) return applyStatus(d.status);
+          if (d.type === 'style' && d.style) {
+            if (typeof d.style.midBpm === 'number') liveMidBpm = d.style.midBpm;
+            if (typeof d.style.highBpm === 'number') liveHighBpm = d.style.highBpm;
+            if (cfg.bpmSync) applyThemeVars();
+            return;
+          }
           if (typeof d.bpm === 'number') {
             liveBpm = d.bpm;
             liveStale = d.stale === true || d.bpm <= 0;

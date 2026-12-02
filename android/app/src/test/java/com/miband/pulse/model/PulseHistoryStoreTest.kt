@@ -21,7 +21,7 @@ class PulseHistoryStoreTest {
         // Calm phase -> Mid -> Overdrive spike 162 -> Calm return -> Latest calm sample
         store1.append(t0 + 0L, 74)
         store1.append(t0 + 5_000L, 78)
-        store1.append(t0 + 12_000L, 116)
+        store1.append(t0 + 12_000L, 98)
         store1.append(t0 + 22_000L, 154)
         store1.append(t0 + 24_000L, 162)
         store1.append(t0 + 36_000L, 84)
@@ -45,7 +45,7 @@ class PulseHistoryStoreTest {
         val events = PulseHistoryStore.extractTimelineEvents(reloaded)
         assertTrue(events.any { it.kind == "START" && it.bpm == 74 })
         assertTrue(events.any { it.kind == "PEAK" && it.bpm == 162 })
-        assertTrue(events.any { it.kind == "TIER_MID" && it.bpm == 116 })
+        assertTrue(events.any { it.kind == "TIER_MID" && it.bpm == 98 })
         assertTrue(events.any { it.kind == "TIER_HIGH" && it.bpm == 154 })
         assertTrue(events.any { it.kind == "TIER_LOW" && it.bpm == 84 })
         assertTrue(events.any { it.kind == "LATEST" && it.bpm == 86 })
@@ -57,16 +57,16 @@ class PulseHistoryStoreTest {
         assertEquals(7L, parsed.obj("summary")?.num("count", -1L))
         assertEquals(162L, parsed.obj("summary")?.num("maxBpm", -1L))
 
-        // Hysteresis prevents 98 <-> 101 boundary oscillation spam & detects >30s RESUME gap
+        // Hysteresis prevents 89 <-> 93 boundary oscillation spam & detects >30s RESUME gap
         val noisy = listOf(
-            HeartRateHistoryPoint(t0, 96),
-            HeartRateHistoryPoint(t0 + 10_000L, 101),
-            HeartRateHistoryPoint(t0 + 20_000L, 98),
-            HeartRateHistoryPoint(t0 + 30_000L, 101),
+            HeartRateHistoryPoint(t0, 89),
+            HeartRateHistoryPoint(t0 + 10_000L, 93),
+            HeartRateHistoryPoint(t0 + 20_000L, 90),
+            HeartRateHistoryPoint(t0 + 30_000L, 93),
             HeartRateHistoryPoint(t0 + 75_000L, 118)
         )
         val noisyEvents = PulseHistoryStore.extractTimelineEvents(noisy)
-        assertTrue("Single-frame 98..101 wobble should not spam transitions", noisyEvents.none { it.kind == "TIER_MID" })
+        assertTrue("Single-frame 89..93 wobble should not spam transitions", noisyEvents.none { it.kind == "TIER_MID" })
         assertTrue("Gap > 30s should emit RESUME", noisyEvents.any { it.kind == "RESUME" })
 
         // Peak-preserving downsampling

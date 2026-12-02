@@ -953,9 +953,9 @@
           <div id="hr-bar-high" style="width:0%;background:#ff4655"></div>
         </div>
         <div class="hist-ratio-labels">
-          <span id="hr-lbl-low" style="color:#38bdf8">冷静 &lt;100: 0%</span>
-          <span id="hr-lbl-mid" style="color:#e879f9">对枪 100-134: 0%</span>
-          <span id="hr-lbl-high" style="color:#ff4655">爆表 135+: 0%</span>
+          <span id="hr-lbl-low" style="color:#38bdf8">冷静 &lt;92: 0%</span>
+          <span id="hr-lbl-mid" style="color:#e879f9">对枪 92-104: 0%</span>
+          <span id="hr-lbl-high" style="color:#ff4655">爆表 105+: 0%</span>
         </div>
       </div>
 
@@ -1002,9 +1002,15 @@
     </div>
     <div class="p-tier-row">
       <button type="button" class="tier-preview-btn" data-preview-bpm="78">睡觉 78</button>
-      <button type="button" class="tier-preview-btn" data-preview-bpm="118">发呆 118</button>
-      <button type="button" class="tier-preview-btn" data-preview-bpm="155">惊吓 155</button>
+      <button type="button" class="tier-preview-btn" data-preview-bpm="98">发呆 98</button>
+      <button type="button" class="tier-preview-btn" data-preview-bpm="118">惊吓 118</button>
     </div>
+
+    <div class="p-title">三挡心率阈值 (联动形态/变色/时间线)</div>
+    <div class="p-row"><span>对枪升温阈值 (Mid)</span><span id="lbl-mid-bpm">92 BPM</span></div>
+    <input type="range" id="cfg-mid-bpm" min="70" max="135" value="92" />
+    <div class="p-row"><span>高能爆表阈值 (High)</span><span id="lbl-high-bpm">105 BPM</span></div>
+    <input type="range" id="cfg-high-bpm" min="80" max="180" value="105" />
 
     <div class="p-title">外观微调 (纯矢量无损缩放)</div>
     <div class="p-row"><label><input type="checkbox" id="cfg-fit" checked /> OBS 自动矢量铺满红框 (?obs=1 生效)</label></div>
@@ -1060,6 +1066,8 @@
     bgAlpha: -1, // -1 means follow theme default
     zoneColor: true,
     customColor: '#ff3b6b',
+    midBpm: 92,
+    highBpm: 105,
     showHeart: true,
     showEcg: true,
     showUnit: true,
@@ -1140,10 +1148,17 @@
   var currentAppliedU = 68;
   var lastStaleFit = null;
 
+  function getTierThresholds() {
+    var midTh = clamp(Number(settings.midBpm) || 92, 70, 135);
+    var highTh = Math.max(midTh + 5, clamp(Number(settings.highBpm) || 105, 80, 180));
+    return { mid: midTh, high: highTh };
+  }
+
   function tierForBpm(bpm, stale) {
     if (stale || !bpm || bpm <= 0) return 'low';
-    if (bpm >= 135) return 'high';
-    if (bpm >= 100) return 'mid';
+    var th = getTierThresholds();
+    if (bpm >= th.high) return 'high';
+    if (bpm >= th.mid) return 'mid';
     return 'low';
   }
 
@@ -1251,6 +1266,8 @@
 
   function applySnapshot(data) {
     if (!data || typeof data !== 'object') return;
+    if (data.type && data.type !== 'hr' && data.type !== 'heartrate' && data.type !== 'snapshot') return;
+    if (typeof data.bpm !== 'number' && typeof data.heart_rate !== 'number' && typeof data.stale !== 'boolean') return;
     if (typeof data.seq === 'number') {
       state.lastSeq = data.seq;
     }
@@ -1297,6 +1314,8 @@
     if (typeof remote.bgAlpha === 'number' && !params.get('bg')) settings.bgAlpha = clamp(remote.bgAlpha, -1, 95);
     if (typeof remote.zoneColor === 'boolean' && params.get('zone') !== '0') settings.zoneColor = remote.zoneColor;
     if (typeof remote.customColor === 'string' && !params.get('color')) settings.customColor = remote.customColor;
+    if (typeof remote.midBpm === 'number') settings.midBpm = clamp(remote.midBpm, 70, 135);
+    if (typeof remote.highBpm === 'number') settings.highBpm = Math.max(settings.midBpm + 5, clamp(remote.highBpm, 80, 180));
     if (typeof remote.showHeart === 'boolean' && params.get('heart') !== '0') settings.showHeart = remote.showHeart;
     if (typeof remote.showEcg === 'boolean' && params.get('ecg') !== '0') settings.showEcg = remote.showEcg;
     if (typeof remote.showUnit === 'boolean' && params.get('unit') !== '0') settings.showUnit = remote.showUnit;
@@ -1320,6 +1339,8 @@
           bgAlpha: settings.bgAlpha,
           zoneColor: settings.zoneColor,
           customColor: settings.customColor,
+          midBpm: getTierThresholds().mid,
+          highBpm: getTierThresholds().high,
           showHeart: settings.showHeart,
           showEcg: settings.showEcg,
           showUnit: settings.showUnit,
@@ -1489,14 +1510,14 @@
     if (location.protocol === 'http:' || location.protocol === 'https:') {
       var wsProto = location.protocol === 'https:' ? 'wss://' : 'ws://';
       return {
-        wsUrl: params.get('ws') || (wsProto + location.host + '/ws'),
+        wsUrl: params.get('ws') || (wsProto + location.host + '/ws?role=pulse'),
         sseUrl: '/events',
         pollUrl: '/heartrate',
         jsonpUrl: '/heartrate.js'
       };
     }
     return {
-      wsUrl: params.get('ws') || 'ws://127.0.0.1:3030/ws',
+      wsUrl: params.get('ws') || 'ws://127.0.0.1:3030/ws?role=pulse',
       sseUrl: 'http://127.0.0.1:3030/events',
       pollUrl: 'http://127.0.0.1:3030/heartrate',
       jsonpUrl: 'http://127.0.0.1:3030/heartrate.js'
@@ -1578,9 +1599,13 @@
       if (gen !== transportGen) return;
       try {
         var msg = JSON.parse(ev.data);
-        if (msg && msg.type === 'style' && msg.style) {
+        if (!msg || typeof msg !== 'object') return;
+        if (msg.type === 'style' && msg.style) {
           applyRemoteStyle(msg.style);
-        } else {
+        } else if (
+          (!msg.type || msg.type === 'hr' || msg.type === 'heartrate' || msg.type === 'snapshot') &&
+          (typeof msg.bpm === 'number' || typeof msg.heart_rate === 'number' || typeof msg.stale === 'boolean')
+        ) {
           applySnapshot(msg);
         }
       } catch (e) {}
@@ -1701,6 +1726,8 @@
   var cfgBg = document.getElementById('cfg-bg');
   var cfgZone = document.getElementById('cfg-zone');
   var cfgColor = document.getElementById('cfg-color');
+  var cfgMidBpm = document.getElementById('cfg-mid-bpm');
+  var cfgHighBpm = document.getElementById('cfg-high-bpm');
   var cfgHeart = document.getElementById('cfg-heart');
   var cfgEcg = document.getElementById('cfg-ecg');
   var cfgUnit = document.getElementById('cfg-unit');
@@ -1721,6 +1748,11 @@
     document.getElementById('lbl-bg').textContent = bgVal + '%';
     cfgZone.checked = settings.zoneColor;
     cfgColor.value = settings.customColor;
+    var th = getTierThresholds();
+    cfgMidBpm.value = th.mid;
+    document.getElementById('lbl-mid-bpm').textContent = th.mid + ' BPM';
+    cfgHighBpm.value = th.high;
+    document.getElementById('lbl-high-bpm').textContent = th.high + ' BPM';
     cfgHeart.checked = settings.showHeart;
     cfgEcg.checked = settings.showEcg;
     cfgUnit.checked = settings.showUnit;
@@ -1777,6 +1809,24 @@
   });
   cfgColor.addEventListener('input', function () {
     settings.customColor = cfgColor.value; applyThemeAndStyles(); saveSettings(); pushStyleSync();
+  });
+  cfgMidBpm.addEventListener('input', function () {
+    settings.midBpm = clamp(parseInt(cfgMidBpm.value, 10) || 92, 70, 135);
+    if ((Number(settings.highBpm) || 105) < settings.midBpm + 5) {
+      settings.highBpm = Math.min(180, settings.midBpm + 5);
+    }
+    syncPanelInputs();
+    syncTierVisuals(state.bpm, state.stale);
+    saveSettings();
+    pushStyleSync();
+  });
+  cfgHighBpm.addEventListener('input', function () {
+    var midVal = clamp(Number(settings.midBpm) || 92, 70, 135);
+    settings.highBpm = Math.max(midVal + 5, clamp(parseInt(cfgHighBpm.value, 10) || 105, 80, 180));
+    syncPanelInputs();
+    syncTierVisuals(state.bpm, state.stale);
+    saveSettings();
+    pushStyleSync();
   });
   cfgHeart.addEventListener('change', function () {
     settings.showHeart = cfgHeart.checked; applyThemeAndStyles(); saveSettings(); pushStyleSync();
@@ -1938,20 +1988,23 @@
   }
 
   function tierColorHex(bpm) {
-    if (bpm >= 135) return '#ff4655';
-    if (bpm >= 100) return '#e879f9';
+    var th = getTierThresholds();
+    if (bpm >= th.high) return '#ff4655';
+    if (bpm >= th.mid) return '#e879f9';
     return '#38bdf8';
   }
 
   function tierLabelText(bpm) {
-    if (bpm >= 135) return '高能爆表';
-    if (bpm >= 100) return '对枪升温';
+    var th = getTierThresholds();
+    if (bpm >= th.high) return '高能爆表';
+    if (bpm >= th.mid) return '对枪升温';
     return '冷静';
   }
 
   function tierKeyOf(bpm) {
-    if (bpm >= 135) return 'high';
-    if (bpm >= 100) return 'mid';
+    var th = getTierThresholds();
+    if (bpm >= th.high) return 'high';
+    if (bpm >= th.mid) return 'mid';
     return 'low';
   }
 
@@ -1980,11 +2033,12 @@
       };
     }
     var minB = 999, minT = 0, maxB = -1, maxT = 0, sum = 0, low = 0, mid = 0, high = 0;
+    var th = getTierThresholds();
     pts.forEach(function (p) {
       sum += p.bpm;
       if (p.bpm < minB) { minB = p.bpm; minT = p.ts; }
       if (p.bpm > maxB) { maxB = p.bpm; maxT = p.ts; }
-      if (p.bpm >= 135) high++; else if (p.bpm >= 100) mid++; else low++;
+      if (p.bpm >= th.high) high++; else if (p.bpm >= th.mid) mid++; else low++;
     });
     var lowPct = Math.round((low * 100) / pts.length);
     var midPct = Math.round((mid * 100) / pts.length);
@@ -2112,10 +2166,11 @@
       out.push('<text x="' + tx + '" y="' + (H - 5) + '" fill="#64748b" font-size="10" font-family="monospace" text-anchor="' + anchor + '">' + fmtTime(tickTs) + '</text>');
     }
 
-    [100, 135].forEach(function (th) {
+    var thNow = getTierThresholds();
+    [thNow.mid, thNow.high].forEach(function (th) {
       if (th >= minB && th <= maxB) {
         var yy = yOf(th).toFixed(1);
-        var c = th === 135 ? 'rgba(255,70,85,0.45)' : 'rgba(56,189,248,0.35)';
+        var c = th === thNow.high ? 'rgba(255,70,85,0.45)' : 'rgba(56,189,248,0.35)';
         out.push('<line x1="' + PL + '" y1="' + yy + '" x2="' + (W - PR) + '" y2="' + yy + '" stroke="' + c + '" stroke-width="1" stroke-dasharray="5 5"/>');
         out.push('<text x="4" y="' + (Number(yy) + 3) + '" fill="' + c + '" font-size="10" font-family="monospace">' + th + '</text>');
       }
@@ -2268,9 +2323,10 @@
     document.getElementById('hr-bar-low').style.width = (s.lowPct || 0) + '%';
     document.getElementById('hr-bar-mid').style.width = (s.midPct || 0) + '%';
     document.getElementById('hr-bar-high').style.width = (s.highPct || 0) + '%';
-    document.getElementById('hr-lbl-low').textContent = '冷静 <100: ' + (s.lowPct || 0) + '%';
-    document.getElementById('hr-lbl-mid').textContent = '对枪 100-134: ' + (s.midPct || 0) + '%';
-    document.getElementById('hr-lbl-high').textContent = '爆表 135+: ' + (s.highPct || 0) + '%';
+    var thLbl = getTierThresholds();
+    document.getElementById('hr-lbl-low').textContent = '冷静 <' + thLbl.mid + ': ' + (s.lowPct || 0) + '%';
+    document.getElementById('hr-lbl-mid').textContent = '对枪 ' + thLbl.mid + '-' + (thLbl.high - 1) + ': ' + (s.midPct || 0) + '%';
+    document.getElementById('hr-lbl-high').textContent = '爆表 ' + thLbl.high + '+: ' + (s.highPct || 0) + '%';
 
     var winLabel = HIST_RANGE_LABELS[histRange] || '全部';
     if (s.count > 0) {

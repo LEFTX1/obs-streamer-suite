@@ -49,10 +49,10 @@ class PulseHistoryStore(
 
         private fun crossesWithHysteresis(bpm: Int, curTier: HeartRateTier, targetTier: HeartRateTier): Boolean = when {
             curTier == targetTier -> false
-            curTier == HeartRateTier.LOW && targetTier == HeartRateTier.MID -> bpm >= 103
-            curTier == HeartRateTier.MID && targetTier == HeartRateTier.LOW -> bpm <= 96
-            targetTier == HeartRateTier.HIGH -> bpm >= 136
-            curTier == HeartRateTier.HIGH -> bpm <= 131
+            curTier == HeartRateTier.LOW && targetTier == HeartRateTier.MID -> bpm >= HeartRateTier.MID_THRESHOLD_BPM + 2
+            curTier == HeartRateTier.MID && targetTier == HeartRateTier.LOW -> bpm <= HeartRateTier.MID_THRESHOLD_BPM - 3
+            targetTier == HeartRateTier.HIGH -> bpm >= HeartRateTier.HIGH_THRESHOLD_BPM + 1
+            curTier == HeartRateTier.HIGH -> bpm <= HeartRateTier.HIGH_THRESHOLD_BPM - 3
             else -> true
         }
 

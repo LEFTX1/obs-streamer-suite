@@ -188,9 +188,12 @@ enum class HeartRateTier {
     HIGH;
 
     companion object {
+        const val MID_THRESHOLD_BPM = 92
+        const val HIGH_THRESHOLD_BPM = 105
+
         fun fromBpm(bpm: Int): HeartRateTier = when {
-            bpm >= 135 -> HIGH
-            bpm >= 100 -> MID
+            bpm >= HIGH_THRESHOLD_BPM -> HIGH
+            bpm >= MID_THRESHOLD_BPM -> MID
             else -> LOW
         }
     }

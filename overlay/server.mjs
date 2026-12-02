@@ -15,6 +15,7 @@ const RAWINPUT_AGENT_BIN = path.join(__dirname, "bin", "rawinput-agent.exe");
 const HISTORY_DIR = process.env.HISTORY_DIR ? path.resolve(process.env.HISTORY_DIR) : path.join(__dirname, "data");
 const HISTORY_FILE = path.join(HISTORY_DIR, "pulse-history.csv");
 const CAM_CONFIG_FILE = path.join(HISTORY_DIR, "cam-config.json");
+const STYLE_CONFIG_FILE = path.join(HISTORY_DIR, "style-config.json");
 const MAX_HISTORY_POINTS = 30000;
 const RELEASE_APK_PATH = path.resolve(__dirname, "../android/app/build/outputs/apk/release/app-release.apk");
 const DEBUG_APK_PATH = path.resolve(__dirname, "../android/app/build/outputs/apk/debug/app-debug.apk");
@@ -82,8 +83,10 @@ function appendHistorySample(ts, bpm) {
 }
 
 function tierOfBpm(bpm) {
-  if (bpm >= 135) return "high";
-  if (bpm >= 100) return "mid";
+  const highTh = currentStyle?.highBpm ?? 105;
+  const midTh = currentStyle?.midBpm ?? 92;
+  if (bpm >= highTh) return "high";
+  if (bpm >= midTh) return "mid";
   return "low";
 }
 
@@ -188,10 +191,12 @@ function queryHistoryPayload(rangeKey = "all", maxOutputPoints = 420, endMsParam
 
   function crossesWithHysteresis(bpm, curTier, targetTier) {
     if (targetTier === curTier) return false;
-    if (curTier === "low" && targetTier === "mid") return bpm >= 103;
-    if (curTier === "mid" && targetTier === "low") return bpm <= 96;
-    if (targetTier === "high") return bpm >= 136;
-    if (curTier === "high") return bpm <= 131;
+    const midTh = currentStyle?.midBpm ?? 92;
+    const highTh = currentStyle?.highBpm ?? 105;
+    if (curTier === "low" && targetTier === "mid") return bpm >= midTh + 2;
+    if (curTier === "mid" && targetTier === "low") return bpm <= midTh - 3;
+    if (targetTier === "high") return bpm >= highTh + 1;
+    if (curTier === "high") return bpm <= highTh - 3;
     return true;
   }
 
@@ -293,6 +298,8 @@ let currentStyle = {
   bgAlpha: -1,
   zoneColor: true,
   customColor: "#ff3b6b",
+  midBpm: 92,
+  highBpm: 105,
   showHeart: true,
   showEcg: true,
   showUnit: true,
@@ -492,6 +499,9 @@ function sanitizeStyle(input) {
   const fontSize = Number.isFinite(Number(s.fontSize)) ? Math.max(36, Math.min(140, Math.round(Number(s.fontSize)))) : currentStyle.fontSize;
   const bgAlpha = Number.isFinite(Number(s.bgAlpha)) ? Math.max(-1, Math.min(95, Math.round(Number(s.bgAlpha)))) : currentStyle.bgAlpha;
   const customColor = typeof s.customColor === "string" && /^#[0-9a-fA-F]{6}$/.test(s.customColor) ? s.customColor : currentStyle.customColor;
+  const midBpm = Number.isFinite(Number(s.midBpm)) ? Math.max(70, Math.min(135, Math.round(Number(s.midBpm)))) : currentStyle.midBpm;
+  const rawHigh = Number.isFinite(Number(s.highBpm)) ? Math.max(80, Math.min(180, Math.round(Number(s.highBpm)))) : currentStyle.highBpm;
+  const highBpm = Math.max(midBpm + 5, rawHigh);
   return {
     theme,
     scale,
@@ -499,12 +509,36 @@ function sanitizeStyle(input) {
     bgAlpha,
     zoneColor: typeof s.zoneColor === "boolean" ? s.zoneColor : currentStyle.zoneColor,
     customColor,
+    midBpm,
+    highBpm,
     showHeart: typeof s.showHeart === "boolean" ? s.showHeart : currentStyle.showHeart,
     showEcg: typeof s.showEcg === "boolean" ? s.showEcg : currentStyle.showEcg,
     showUnit: typeof s.showUnit === "boolean" ? s.showUnit : currentStyle.showUnit,
     showMeta: typeof s.showMeta === "boolean" ? s.showMeta : currentStyle.showMeta
   };
 }
+
+function loadPersistedStyle() {
+  try {
+    if (!fs.existsSync(STYLE_CONFIG_FILE)) return;
+    const raw = JSON.parse(fs.readFileSync(STYLE_CONFIG_FILE, "utf8"));
+    const clean = sanitizeStyle(raw);
+    if (clean) currentStyle = clean;
+  } catch (err) {
+    console.warn(`[STYLE-CFG] Load failed: ${err.message}`);
+  }
+}
+
+function savePersistedStyle() {
+  try {
+    fs.mkdirSync(HISTORY_DIR, { recursive: true });
+    fs.writeFileSync(STYLE_CONFIG_FILE, JSON.stringify(currentStyle, null, 2), "utf8");
+  } catch (err) {
+    console.warn(`[STYLE-CFG] Save failed: ${err.message}`);
+  }
+}
+
+loadPersistedStyle();
 
 function broadcastSnapshot() {
   const json = JSON.stringify(current);
@@ -540,16 +574,18 @@ function broadcastStyle(excludeSocket = null) {
 function broadcastCamConfig(excludeSocket = null) {
   const frame = encodeWsText(JSON.stringify({ type: "cam_config", config: currentCamConfig }));
   for (const sock of wsViewers) {
-    if (sock === excludeSocket) continue;
+    if (sock === excludeSocket || sock._wsRole === "pulse") continue;
     if (!sock.destroyed) sock.write(frame);
     else wsViewers.delete(sock);
   }
 }
 
 function broadcastViewerJson(obj, excludeSocket = null) {
+  const isInputFrame = obj && typeof obj.type === "string" && obj.type.startsWith("input_");
   const frame = encodeWsText(JSON.stringify(obj));
   for (const sock of wsViewers) {
     if (sock === excludeSocket) continue;
+    if (isInputFrame && (sock._wsRole === "pulse" || sock._wsRole === "cam")) continue;
     if (!sock.destroyed) sock.write(frame);
     else wsViewers.delete(sock);
   }
@@ -604,7 +640,7 @@ function setMockEnabled(enabled, fixedBpm = null) {
     return;
   }
   const emit = () => {
-    const bpm = fixedBpm ?? Math.round(92 + 24 * Math.sin(mockTick * 0.25) + 10 * Math.cos(mockTick * 0.09));
+    const bpm = fixedBpm ?? Math.round(94 + 20 * Math.sin(mockTick * 0.25) + 6 * Math.cos(mockTick * 0.09));
     mockTick++;
     applyIncomingSnapshot({
       bpm,
@@ -799,6 +835,7 @@ const server = http.createServer(async (req, res) => {
       const next = sanitizeStyle(body);
       if (next) {
         currentStyle = next;
+        savePersistedStyle();
         broadcastStyle();
       }
     }
@@ -975,6 +1012,7 @@ server.on("upgrade", (req, socket) => {
             const next = sanitizeStyle(msg.style);
             if (next) {
               currentStyle = next;
+              savePersistedStyle();
               broadcastStyle(socket);
             }
           } else if (msg.type === "snapshot" && msg.data) {
@@ -1002,12 +1040,18 @@ server.on("upgrade", (req, socket) => {
     return;
   }
 
+  const wsRole = url.searchParams.get("role") || "all";
+  socket._wsRole = wsRole;
   wsViewers.add(socket);
   socket.write(encodeWsText(JSON.stringify(current)));
   socket.write(encodeWsText(JSON.stringify({ type: "style", style: currentStyle })));
-  socket.write(encodeWsText(JSON.stringify({ type: "cam_config", config: currentCamConfig })));
-  for (const frameObj of inputHub.getInitialWsFrames()) {
-    socket.write(encodeWsText(JSON.stringify(frameObj)));
+  if (wsRole !== "pulse") {
+    socket.write(encodeWsText(JSON.stringify({ type: "cam_config", config: currentCamConfig })));
+  }
+  if (wsRole !== "pulse" && wsRole !== "cam") {
+    for (const frameObj of inputHub.getInitialWsFrames()) {
+      socket.write(encodeWsText(JSON.stringify(frameObj)));
+    }
   }
   const reader = createWsReader(
     (text) => {
@@ -1017,6 +1061,7 @@ server.on("upgrade", (req, socket) => {
           const next = sanitizeStyle(msg.style);
           if (next) {
             currentStyle = next;
+            savePersistedStyle();
             broadcastStyle(socket);
           }
         } else if (msg.type === "cam_config" && msg.config) {

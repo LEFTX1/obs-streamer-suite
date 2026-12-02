@@ -273,6 +273,8 @@ test("unified overlay server integrates /, /cam, /input, /ws-input, and /api/inp
     const health = await healthRes.json();
 
     assert.ok(rootHtml.includes('id="input-btn"'));
+    assert.ok(rootHtml.includes("msg.type === 'hr'"));
+    assert.ok(rootHtml.includes("/ws?role=pulse"));
     assert.ok(inputHtml.includes("window.__INPUT_CONFIG__="));
     assert.ok(inputHtml.includes("html.obs-clean"));
     assert.ok(!inputHtml.includes("body.obs-clean html"));
@@ -286,6 +288,7 @@ test("unified overlay server integrates /, /cam, /input, /ws-input, and /api/inp
     assert.equal(health.port, port);
 
     const viewer = await connectTestWs(port, "/ws");
+    const pulseViewer = await connectTestWs(port, "/ws?role=pulse");
     const agent = await connectTestWs(port, "/ws-input");
     try {
       await viewer.waitFor((m) => m.type === "input_config");
@@ -321,8 +324,43 @@ test("unified overlay server integrates /, /cam, /input, /ws-input, and /api/inp
 
       const persisted = JSON.parse(fs.readFileSync(path.join(tmpDir, "input-config.json"), "utf8"));
       assert.equal(persisted.layout, "ow-combat");
+
+      const initStyle = await (await fetch(`${base}/api/style`)).json();
+      assert.equal(initStyle.midBpm, 92);
+      assert.equal(initStyle.highBpm, 105);
+
+      const postStyle = await (
+        await fetch(`${base}/api/style`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ midBpm: 90, highBpm: 91 }),
+        })
+      ).json();
+      assert.equal(postStyle.midBpm, 90);
+      assert.equal(postStyle.highBpm, 95);
+
+      const styleBroadcast = await viewer.waitFor(
+        (m) => m.type === "style" && m.style?.midBpm === 90
+      );
+      assert.equal(styleBroadcast.style.highBpm, 95);
+
+      await fetch(`${base}/api/push`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ bpm: 100, connected: true, stale: false }),
+      });
+      const hist = await (await fetch(`${base}/api/history?range=all`)).json();
+      assert.equal(hist.summary.highPct, 100);
+      await pulseViewer.waitFor((m) => m.bpm === 100 && m.stale === false);
+      const pulseSeenTypes = pulseViewer.messages.map((m) => m && m.type).filter(Boolean);
+      assert.ok(pulseSeenTypes.includes("style"));
+      assert.ok(
+        !pulseSeenTypes.some((t) => t.startsWith("input_") || t === "cam_config"),
+        `pulse viewer should ignore input/cam frames, saw: ${pulseSeenTypes.join(",")}`
+      );
     } finally {
       agent.close();
+      pulseViewer.close();
       viewer.close();
     }
   } finally {
