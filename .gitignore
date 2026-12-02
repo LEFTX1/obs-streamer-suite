@@ -1,0 +1,44 @@
+# Signing secrets & machine-local configs (NEVER commit)
+android/keystore/
+android/keystore.properties
+android/local.properties
+*.jks
+*.keystore
+
+# Android & Gradle build outputs
+android/.gradle/
+android/.kotlin/
+android/build/
+android/app/build/
+android/.idea/
+*.apk
+*.aab
+*.iml
+.idea/
+
+# Native C++ build outputs & compiled binaries (distributed via Releases or local build)
+native/**/build/
+overlay/bin/*.exe
+*.exe
+*.obj
+*.o
+*.pdb
+*.lib
+*.exp
+*.ilk
+
+# Runtime local user data & logs (NEVER commit user pulse history or presets)
+overlay/data/
+data/
+logs/
+*.log
+
+# Python, Node & OS caches
+__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+.ruff_cache/
+node_modules/
+.DS_Store
+Thumbs.db

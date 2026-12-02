@@ -1,0 +1,314 @@
+import assert from "node:assert/strict";
+import { spawn } from "node:child_process";
+import crypto from "node:crypto";
+import fs from "node:fs";
+import net from "node:net";
+import os from "node:os";
+import path from "node:path";
+import test from "node:test";
+import { fileURLToPath } from "node:url";
+
+import {
+  DEFAULT_INPUT_CONFIG,
+  createInputHub,
+  sanitizeInputConfig,
+} from "../overlay/lib/input-hub.mjs";
+
+const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+
+function connectTestWs(port, pathname) {
+  return new Promise((resolve, reject) => {
+    const socket = net.createConnection({ host: "127.0.0.1", port }, () => {
+      const key = crypto.randomBytes(16).toString("base64");
+      socket.write(
+        `GET ${pathname} HTTP/1.1\r\n` +
+          `Host: 127.0.0.1:${port}\r\n` +
+          "Upgrade: websocket\r\n" +
+          "Connection: Upgrade\r\n" +
+          `Sec-WebSocket-Key: ${key}\r\n` +
+          "Sec-WebSocket-Version: 13\r\n\r\n"
+      );
+    });
+
+    let handshakeDone = false;
+    let buf = Buffer.alloc(0);
+    const messages = [];
+    const waiters = [];
+
+    function dispatch(text) {
+      let parsed = text;
+      try {
+        parsed = JSON.parse(text);
+      } catch {}
+      messages.push(parsed);
+      for (let i = waiters.length - 1; i >= 0; i--) {
+        if (waiters[i].pred(parsed)) {
+          const w = waiters.splice(i, 1)[0];
+          clearTimeout(w.timer);
+          w.resolve(parsed);
+        }
+      }
+    }
+
+    function drainFrames() {
+      while (buf.length >= 2) {
+        const len7 = buf[1] & 0x7f;
+        let offset = 2;
+        let len = len7;
+        if (len7 === 126) {
+          if (buf.length < 4) return;
+          len = buf.readUInt16BE(2);
+          offset = 4;
+        } else if (len7 === 127) {
+          if (buf.length < 10) return;
+          len = Number(buf.readBigUInt64BE(2));
+          offset = 10;
+        }
+        if (buf.length < offset + len) return;
+        const opcode = buf[0] & 0x0f;
+        const payload = buf.subarray(offset, offset + len);
+        buf = buf.subarray(offset + len);
+        if (opcode === 0x1) dispatch(payload.toString("utf8"));
+      }
+    }
+
+    socket.on("data", (chunk) => {
+      buf = Buffer.concat([buf, chunk]);
+      if (!handshakeDone) {
+        const hdrEnd = buf.indexOf("\r\n\r\n");
+        if (hdrEnd === -1) return;
+        const hdr = buf.subarray(0, hdrEnd).toString("utf8");
+        buf = buf.subarray(hdrEnd + 4);
+        if (!hdr.includes("101")) {
+          reject(new Error(`WS handshake failed: ${hdr}`));
+          return;
+        }
+        handshakeDone = true;
+        drainFrames();
+        resolve({
+          socket,
+          messages,
+          sendJson(obj) {
+            const payload = Buffer.from(JSON.stringify(obj), "utf8");
+            const mask = crypto.randomBytes(4);
+            const hdrBuf =
+              payload.length <= 125
+                ? Buffer.from([0x81, 0x80 | payload.length])
+                : (() => {
+                    const b = Buffer.alloc(4);
+                    b[0] = 0x81;
+                    b[1] = 0x80 | 126;
+                    b.writeUInt16BE(payload.length, 2);
+                    return b;
+                  })();
+            const masked = Buffer.alloc(payload.length);
+            for (let i = 0; i < payload.length; i++) {
+              masked[i] = payload[i] ^ mask[i % 4];
+            }
+            socket.write(Buffer.concat([hdrBuf, mask, masked]));
+          },
+          waitFor(pred, timeoutMs = 3000) {
+            for (const m of messages) {
+              if (pred(m)) return Promise.resolve(m);
+            }
+            return new Promise((res, rej) => {
+              const timer = setTimeout(() => {
+                rej(new Error("Timed out waiting for WS message"));
+              }, timeoutMs);
+              waiters.push({ pred, resolve: res, timer });
+            });
+          },
+          close() {
+            try {
+              socket.destroy();
+            } catch {}
+          },
+        });
+      } else {
+        drainFrames();
+      }
+    });
+
+    socket.on("error", reject);
+  });
+}
+
+test("sanitizeInputConfig clamps ranges and validates themes/layouts", () => {
+  const clean = sanitizeInputConfig(
+    {
+      layout: "ow-combat",
+      theme: "neon-purple",
+      accent: "#abc123",
+      pressBg: "not-a-color",
+      scale: 999,
+      slant: -10,
+      borderWidth: 2.4,
+      glow: 150,
+      idleOpacity: 5,
+      fadeMs: 900,
+      showMouse: false,
+      bpmSync: true,
+      editorId: "inp-test-client",
+    },
+    DEFAULT_INPUT_CONFIG
+  );
+
+  assert.equal(clean.layout, "ow-combat");
+  assert.equal(clean.theme, "neon-purple");
+  assert.equal(clean.accent, "#abc123");
+  assert.equal(clean.pressBg, DEFAULT_INPUT_CONFIG.pressBg);
+  assert.equal(clean.scale, 200);
+  assert.equal(clean.slant, 0);
+  assert.equal(clean.borderWidth, 2.5);
+  assert.equal(clean.glow, 100);
+  assert.equal(clean.idleOpacity, 20);
+  assert.equal(clean.fadeMs, 350);
+  assert.equal(clean.showMouse, false);
+  assert.equal(clean.bpmSync, true);
+  assert.equal(clean.editorId, "inp-test-client");
+});
+
+test("createInputHub tracks active keys, APM, and desktop isolation warning", () => {
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "obs-suite-hub-"));
+  const emitted = [];
+  try {
+    const hub = createInputHub({
+      historyDir: tmpDir,
+      agentBinaryPath: path.join(tmpDir, "missing.exe"),
+      broadcastViewerJson: (obj) => emitted.push(obj),
+      autoSpawnAgent: false,
+    });
+
+    hub.handleAgentPayload(
+      {
+        type: "agent_hello",
+        pid: 4321,
+        winsta: "WinSta0",
+        desktop: "exebox-isolated",
+        elevated: false,
+        registered: true,
+        regErr: 0,
+      },
+      "ws-agent"
+    );
+
+    let snap = hub.getStatusSnapshot();
+    assert.equal(snap.agentConnected, true);
+    assert.ok(snap.desktopWarning.includes("exebox-isolated"));
+
+    hub.handleAgentPayload({ type: "input_event", kind: "key", code: "W", down: true }, "ws-agent");
+    hub.handleAgentPayload({ type: "input_event", kind: "key", code: "W", down: true }, "ws-agent");
+    hub.handleAgentPayload({ type: "input_event", kind: "mouse", code: "MOUSE1", down: true }, "ws-agent");
+
+    snap = hub.getStatusSnapshot();
+    assert.deepEqual(snap.activeCodes.sort(), ["MOUSE1", "W"]);
+    assert.equal(snap.apm, 2);
+
+    hub.handleAgentPayload({ type: "input_event", kind: "key", code: "W", down: false }, "ws-agent");
+    hub.handleAgentPayload({ type: "clear_all" }, "ws-agent");
+    assert.deepEqual(hub.getStatusSnapshot().activeCodes, []);
+    hub.stop();
+  } finally {
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+});
+
+test("unified overlay server integrates /, /cam, /input, /ws-input, and /api/input-*", async () => {
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "obs-suite-srv-"));
+  const proc = spawn(process.execPath, [path.join(REPO_ROOT, "overlay", "server.mjs")], {
+    cwd: REPO_ROOT,
+    env: {
+      ...process.env,
+      PORT: "0",
+      HISTORY_DIR: tmpDir,
+      DISABLE_UDP_DISCOVERY: "1",
+      AUTO_SPAWN_INPUT_AGENT: "0",
+    },
+    stdio: ["ignore", "pipe", "pipe"],
+  });
+
+  try {
+    const port = await new Promise((resolve, reject) => {
+      let stdout = "";
+      const timer = setTimeout(() => reject(new Error(`Server boot timeout. out=${stdout}`)), 6000);
+      proc.stdout.setEncoding("utf8");
+      proc.stdout.on("data", (chunk) => {
+        stdout += chunk;
+        const m = stdout.match(/running on port (\d+)/);
+        if (m) {
+          clearTimeout(timer);
+          resolve(Number(m[1]));
+        }
+      });
+      proc.stderr.on("data", (d) => {
+        stdout += d.toString("utf8");
+      });
+    });
+
+    const base = `http://127.0.0.1:${port}`;
+    const [rootRes, camRes, inputRes, healthRes] = await Promise.all([
+      fetch(`${base}/`),
+      fetch(`${base}/cam`),
+      fetch(`${base}/input`),
+      fetch(`${base}/api/health`),
+    ]);
+
+    assert.equal(rootRes.status, 200);
+    assert.equal(camRes.status, 200);
+    assert.equal(inputRes.status, 200);
+    assert.equal(healthRes.status, 200);
+
+    const rootHtml = await rootRes.text();
+    const inputHtml = await inputRes.text();
+    const health = await healthRes.json();
+
+    assert.ok(rootHtml.includes('id="input-btn"'));
+    assert.ok(inputHtml.includes("window.__INPUT_CONFIG__="));
+    assert.equal(health.ok, true);
+    assert.equal(health.port, port);
+
+    const viewer = await connectTestWs(port, "/ws");
+    const agent = await connectTestWs(port, "/ws-input");
+    try {
+      await viewer.waitFor((m) => m.type === "input_config");
+      agent.sendJson({
+        type: "agent_hello",
+        pid: 8888,
+        winsta: "WinSta0",
+        desktop: "Default",
+        elevated: true,
+        registered: true,
+        regErr: 0,
+      });
+      const stMsg = await viewer.waitFor(
+        (m) => m.type === "input_status" && m.status?.pid === 8888
+      );
+      assert.equal(stMsg.status.desktopWarning, "");
+
+      agent.sendJson({ type: "input_event", kind: "key", code: "Q", down: true, ts: Date.now() });
+      const evMsg = await viewer.waitFor((m) => m.type === "input_event" && m.code === "Q");
+      assert.equal(evMsg.down, true);
+
+      const postCfg = await fetch(`${base}/api/input-config`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ layout: "ow-combat", theme: "val-cyan", slant: 14, editorId: "e2e" }),
+      });
+      assert.equal(postCfg.status, 200);
+      const cfgBroadcast = await viewer.waitFor(
+        (m) => m.type === "input_config" && m.config?.layout === "ow-combat"
+      );
+      assert.equal(cfgBroadcast.config.slant, 14);
+      assert.equal(cfgBroadcast.config.editorId, "e2e");
+
+      const persisted = JSON.parse(fs.readFileSync(path.join(tmpDir, "input-config.json"), "utf8"));
+      assert.equal(persisted.layout, "ow-combat");
+    } finally {
+      agent.close();
+      viewer.close();
+    }
+  } finally {
+    proc.kill();
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+});

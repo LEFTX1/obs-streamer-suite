@@ -1,0 +1,64 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+
+    <!-- Deep obsidian backdrop -->
+    <path android:pathData="M0,0 H108 V108 H0 Z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:type="linear"
+                android:startX="12"
+                android:startY="6"
+                android:endX="96"
+                android:endY="102">
+                <item android:offset="0.0" android:color="#FF0E1422" />
+                <item android:offset="0.55" android:color="#FF080B12" />
+                <item android:offset="1.0" android:color="#FF120B17" />
+            </gradient>
+        </aapt:attr>
+    </path>
+
+    <!-- Bottom-left crimson ambient aura -->
+    <path android:pathData="M0,0 H108 V108 H0 Z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:type="radial"
+                android:centerX="36"
+                android:centerY="72"
+                android:gradientRadius="56">
+                <item android:offset="0.0" android:color="#52FF2E63" />
+                <item android:offset="0.55" android:color="#1AFF2E63" />
+                <item android:offset="1.0" android:color="#00FF2E63" />
+            </gradient>
+        </aapt:attr>
+    </path>
+
+    <!-- Top-right cyan broadcast aura -->
+    <path android:pathData="M0,0 H108 V108 H0 Z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:type="radial"
+                android:centerX="76"
+                android:centerY="32"
+                android:gradientRadius="52">
+                <item android:offset="0.0" android:color="#4738BDF8" />
+                <item android:offset="0.55" android:color="#1438BDF8" />
+                <item android:offset="1.0" android:color="#0038BDF8" />
+            </gradient>
+        </aapt:attr>
+    </path>
+
+    <!-- Subtle radar telemetry circles -->
+    <path
+        android:pathData="M54,14 A40,40 0 1,1 53.99,14 Z"
+        android:strokeWidth="0.9"
+        android:strokeColor="#1AFFFFFF" />
+    <path
+        android:pathData="M54,23 A31,31 0 1,1 53.99,23 Z"
+        android:strokeWidth="0.9"
+        android:strokeColor="#1438BDF8" />
+</vector>

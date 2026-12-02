@@ -1,0 +1,1147 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>键鼠实时映射工作台 · OBS Streamer Suite</title>
+<!--INPUT_CONFIG-->
+<style>
+  :root {
+    --bg-dark: #070910;
+    --panel-bg: rgba(15, 19, 32, 0.94);
+    --border-subtle: rgba(148, 163, 184, 0.16);
+    --accent: #38bdf8;
+    --press-bg: #38bdf8;
+    --press-fg: #07101d;
+    --idle-bg: rgba(10, 14, 24, 0.22);
+    --idle-fg: #f8fafc;
+    --border-w: 2px;
+    --slant: 10deg;
+    --idle-op: 0.9;
+    --glow-alpha: 0.72;
+    --fade-ms: 90ms;
+    --ui-scale: 1;
+  }
+
+  * { box-sizing: border-box; }
+
+  html, body {
+    margin: 0;
+    padding: 0;
+    width: 100%;
+    height: 100%;
+    overflow: hidden;
+    background: radial-gradient(circle at 22% 18%, #10172b 0%, #070910 68%);
+    color: #e2e8f0;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "PingFang SC", "Microsoft YaHei", sans-serif;
+    user-select: none;
+  }
+
+  body.obs-clean,
+  body.obs-clean html {
+    background: transparent !important;
+  }
+
+  #workbench {
+    width: 100%;
+    height: 100%;
+    display: flex;
+    flex-direction: column;
+  }
+
+  body.obs-clean #topbar,
+  body.obs-clean #sidebar,
+  body.obs-clean #stage-banner {
+    display: none !important;
+  }
+
+  #topbar {
+    height: 54px;
+    flex-shrink: 0;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 0 16px;
+    background: rgba(11, 15, 26, 0.94);
+    border-bottom: 1px solid var(--border-subtle);
+    gap: 12px;
+  }
+
+  .brand {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-width: 0;
+  }
+
+  .brand-badge {
+    width: 28px;
+    height: 28px;
+    border-radius: 8px;
+    background: linear-gradient(135deg, #38bdf8, #818cf8);
+    display: grid;
+    place-items: center;
+    font-size: 14px;
+    font-weight: 900;
+    color: #06101f;
+    flex-shrink: 0;
+  }
+
+  .brand-title {
+    font-size: 14px;
+    font-weight: 800;
+    color: #f8fafc;
+    white-space: nowrap;
+  }
+
+  .brand-sub {
+    font-size: 11px;
+    color: #94a3b8;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .top-actions {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-shrink: 0;
+  }
+
+  .tb-btn {
+    height: 32px;
+    padding: 0 12px;
+    border-radius: 8px;
+    border: 1px solid rgba(148, 163, 184, 0.25);
+    background: rgba(30, 41, 59, 0.72);
+    color: #e2e8f0;
+    font-size: 12px;
+    font-weight: 700;
+    text-decoration: none;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    transition: border-color 0.16s, background 0.16s, transform 0.12s;
+  }
+
+  .tb-btn:hover {
+    border-color: rgba(56, 189, 248, 0.65);
+    background: rgba(30, 41, 59, 0.96);
+  }
+
+  .tb-btn.primary {
+    background: linear-gradient(135deg, #0284c7, #38bdf8);
+    border-color: transparent;
+    color: #06101d;
+  }
+
+  #main-split {
+    flex: 1;
+    display: flex;
+    min-height: 0;
+  }
+
+  #stage {
+    flex: 1;
+    position: relative;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    overflow: hidden;
+    padding: 28px;
+    background-image:
+      linear-gradient(45deg, rgba(255, 255, 255, 0.025) 25%, transparent 25%),
+      linear-gradient(-45deg, rgba(255, 255, 255, 0.025) 25%, transparent 25%),
+      linear-gradient(45deg, transparent 75%, rgba(255, 255, 255, 0.025) 75%),
+      linear-gradient(-45deg, transparent 75%, rgba(255, 255, 255, 0.025) 75%);
+    background-size: 28px 28px;
+    background-position: 0 0, 0 14px, 14px -14px, -14px 0;
+  }
+
+  body.obs-clean #stage {
+    background: transparent !important;
+    background-image: none !important;
+    padding: 24px;
+    align-items: flex-start;
+    justify-content: flex-start;
+  }
+
+  #stage-banner {
+    position: absolute;
+    left: 16px;
+    right: 16px;
+    bottom: 14px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 8px 14px;
+    border-radius: 10px;
+    background: rgba(11, 16, 28, 0.88);
+    border: 1px solid rgba(148, 163, 184, 0.2);
+    font-size: 12px;
+    color: #cbd5e1;
+    backdrop-filter: blur(8px);
+  }
+
+  .status-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    font-weight: 700;
+  }
+
+  .status-dot {
+    width: 9px;
+    height: 9px;
+    border-radius: 50%;
+    background: #64748b;
+    flex-shrink: 0;
+  }
+
+  .status-dot.live {
+    background: #22c55e;
+    box-shadow: 0 0 8px rgba(34, 197, 94, 0.8);
+  }
+
+  .status-dot.warn {
+    background: #f59e0b;
+    box-shadow: 0 0 8px rgba(245, 158, 11, 0.8);
+  }
+
+  #overlay-scale-wrap {
+    transform: scale(var(--ui-scale));
+    transform-origin: center center;
+    display: inline-flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 10px;
+  }
+
+  body.obs-clean #overlay-scale-wrap {
+    transform-origin: top left;
+  }
+
+  #overlay-cluster {
+    display: inline-flex;
+    align-items: center;
+    gap: 32px;
+    opacity: var(--idle-op);
+    transition: opacity 0.2s ease;
+  }
+
+  /* Theme presets */
+  .theme-cyber-outline {
+    --idle-bg: rgba(8, 12, 22, 0.16);
+    --idle-fg: #f8fafc;
+  }
+  .theme-neon-purple {
+    --idle-bg: rgba(24, 12, 42, 0.54);
+    --idle-fg: #f3e8ff;
+  }
+  .theme-yt-red {
+    --idle-bg: rgba(28, 10, 16, 0.56);
+    --idle-fg: #ffe4e6;
+  }
+  .theme-val-cyan {
+    --idle-bg: rgba(8, 22, 34, 0.52);
+    --idle-fg: #e0f2fe;
+  }
+  .theme-glass-dark {
+    --idle-bg: rgba(15, 23, 42, 0.72);
+    --idle-fg: #e2e8f0;
+  }
+
+  /* Keyboard rows */
+  #kbd-cluster {
+    display: flex;
+    flex-direction: column;
+    gap: 7px;
+  }
+
+  .kbd-row {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+  }
+
+  .key-spacer {
+    height: 46px;
+    flex-shrink: 0;
+  }
+
+  .key-cap {
+    position: relative;
+    height: 46px;
+    min-width: 50px;
+    padding: 0 10px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    border: var(--border-w) solid var(--idle-fg);
+    background: var(--idle-bg);
+    color: var(--idle-fg);
+    border-radius: 5px;
+    font-size: 15px;
+    font-weight: 800;
+    font-style: italic;
+    letter-spacing: 0.4px;
+    transform: skewX(calc(var(--slant) * -1)) translateZ(0);
+    transition:
+      background var(--fade-ms) ease,
+      color var(--fade-ms) ease,
+      border-color var(--fade-ms) ease,
+      box-shadow var(--fade-ms) ease,
+      transform 70ms ease;
+    box-shadow: 0 0 0 rgba(0, 0, 0, 0);
+  }
+
+  .theme-neon-purple .key-cap,
+  .theme-yt-red .key-cap,
+  .theme-val-cyan .key-cap {
+    border-color: color-mix(in srgb, var(--accent) 72%, #ffffff 28%);
+  }
+
+  .key-cap.w-md { min-width: 72px; font-size: 12px; }
+  .key-cap.w-lg { min-width: 84px; font-size: 12px; }
+  .key-cap.w-space { min-width: 158px; font-size: 11px; letter-spacing: 2px; }
+
+  .key-cap.active {
+    background: var(--press-bg) !important;
+    color: var(--press-fg) !important;
+    border-color: #ffffff !important;
+    transform: skewX(calc(var(--slant) * -1)) scale(0.94);
+    box-shadow:
+      0 0 18px color-mix(in srgb, var(--press-bg) calc(var(--glow-alpha) * 100%), transparent),
+      inset 0 0 10px rgba(255, 255, 255, 0.4);
+  }
+
+  /* Mouse cluster */
+  #mouse-wrap {
+    display: inline-flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 8px;
+  }
+
+  #mouse-wrap.hidden {
+    display: none;
+  }
+
+  #mouse-svg {
+    width: 108px;
+    height: 152px;
+    overflow: visible;
+    filter: drop-shadow(0 0 6px rgba(0, 0, 0, 0.4));
+  }
+
+  .m-part {
+    fill: var(--idle-bg);
+    stroke: var(--idle-fg);
+    stroke-width: var(--border-w);
+    transition: fill var(--fade-ms) ease, stroke var(--fade-ms) ease, filter var(--fade-ms) ease;
+  }
+
+  .theme-neon-purple .m-part,
+  .theme-yt-red .m-part,
+  .theme-val-cyan .m-part {
+    stroke: color-mix(in srgb, var(--accent) 72%, #ffffff 28%);
+  }
+
+  .m-part.active {
+    fill: var(--press-bg) !important;
+    stroke: #ffffff !important;
+    filter: drop-shadow(0 0 10px var(--press-bg));
+  }
+
+  .wheel-dir {
+    opacity: 0.15;
+    fill: var(--press-fg);
+    transition: opacity 90ms ease;
+  }
+
+  .wheel-dir.active {
+    opacity: 1;
+    fill: #ffffff;
+  }
+
+  #mouse-vector-dot {
+    fill: var(--press-bg);
+    opacity: 0;
+    transition: opacity 140ms ease;
+  }
+
+  #mouse-vector-dot.moving {
+    opacity: 0.92;
+  }
+
+  #apm-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 10px;
+    padding: 4px 10px;
+    border-radius: 999px;
+    background: rgba(8, 12, 22, 0.72);
+    border: 1px solid color-mix(in srgb, var(--accent) 55%, rgba(255, 255, 255, 0.2));
+    color: #f8fafc;
+    font-size: 11px;
+    font-weight: 800;
+    letter-spacing: 0.5px;
+  }
+
+  #apm-pill.hidden {
+    display: none;
+  }
+
+  #apm-pill b {
+    color: var(--accent);
+    font-variant-numeric: tabular-nums;
+  }
+
+  /* Sidebar controls */
+  #sidebar {
+    width: 344px;
+    flex-shrink: 0;
+    background: var(--panel-bg);
+    border-left: 1px solid var(--border-subtle);
+    overflow-y: auto;
+    padding: 14px 16px 28px;
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+  }
+
+  .sec {
+    display: flex;
+    flex-direction: column;
+    gap: 9px;
+    padding-bottom: 14px;
+    border-bottom: 1px solid rgba(148, 163, 184, 0.12);
+  }
+
+  .sec-title {
+    font-size: 12px;
+    font-weight: 800;
+    color: #94a3b8;
+    text-transform: uppercase;
+    letter-spacing: 0.6px;
+  }
+
+  .chip-grid {
+    display: grid;
+    grid-template-columns: repeat(2, 1fr);
+    gap: 7px;
+  }
+
+  .chip {
+    padding: 8px 10px;
+    border-radius: 8px;
+    border: 1px solid rgba(148, 163, 184, 0.22);
+    background: rgba(30, 41, 59, 0.48);
+    color: #cbd5e1;
+    font-size: 12px;
+    font-weight: 700;
+    cursor: pointer;
+    text-align: center;
+    transition: border-color 0.15s, background 0.15s, color 0.15s;
+  }
+
+  .chip.active {
+    border-color: #38bdf8;
+    background: rgba(14, 165, 233, 0.22);
+    color: #f0f9ff;
+  }
+
+  .ctrl-row {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+  }
+
+  .ctrl-label {
+    display: flex;
+    justify-content: space-between;
+    font-size: 12px;
+    color: #cbd5e1;
+    font-weight: 600;
+  }
+
+  .ctrl-val {
+    color: #38bdf8;
+    font-variant-numeric: tabular-nums;
+  }
+
+  input[type="range"] {
+    width: 100%;
+    accent-color: #38bdf8;
+    cursor: pointer;
+  }
+
+  .color-pair {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 8px;
+  }
+
+  .color-item {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    font-size: 11px;
+    color: #94a3b8;
+  }
+
+  .color-item input[type="color"] {
+    width: 100%;
+    height: 30px;
+    border: 1px solid rgba(148, 163, 184, 0.25);
+    border-radius: 6px;
+    background: transparent;
+    cursor: pointer;
+    padding: 2px;
+  }
+
+  .toggle-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    font-size: 12px;
+    color: #e2e8f0;
+    padding: 3px 0;
+    cursor: pointer;
+  }
+
+  .hint-box {
+    border-radius: 8px;
+    padding: 10px 12px;
+    background: rgba(15, 23, 42, 0.72);
+    border: 1px solid rgba(56, 189, 248, 0.24);
+    font-size: 11.5px;
+    line-height: 1.55;
+    color: #94a3b8;
+  }
+
+  .hint-box code {
+    color: #bae6fd;
+    background: rgba(30, 41, 59, 0.8);
+    padding: 1px 5px;
+    border-radius: 4px;
+  }
+
+  #toast {
+    position: fixed;
+    left: 50%;
+    bottom: 62px;
+    transform: translateX(-50%);
+    padding: 8px 16px;
+    border-radius: 999px;
+    background: rgba(15, 23, 42, 0.96);
+    border: 1px solid rgba(56, 189, 248, 0.55);
+    color: #e0f2fe;
+    font-size: 12px;
+    font-weight: 700;
+    z-index: 90;
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.18s ease;
+  }
+
+  #toast.show { opacity: 1; }
+
+  @media (max-width: 900px) {
+    #main-split { flex-direction: column; }
+    #sidebar { width: 100%; border-left: none; border-top: 1px solid var(--border-subtle); max-height: 46%; }
+  }
+</style>
+</head>
+<body>
+  <div id="workbench">
+    <header id="topbar">
+      <div class="brand">
+        <div class="brand-badge">⌨</div>
+        <div>
+          <div class="brand-title">原生 Raw Input 键鼠实时映射 · MIT 自研版</div>
+          <div class="brand-sub">基于标准 Windows RegisterRawInputDevices + 浏览器透明源 · OBS 联动 <code>/input?obs=1</code></div>
+        </div>
+      </div>
+      <div class="top-actions">
+        <a class="tb-btn" href="/">💓 心率叠加</a>
+        <a class="tb-btn" href="/cam">📷 摄像头框</a>
+        <button type="button" class="tb-btn" id="btn-test-burst">⚡ 模拟连按测试</button>
+        <button type="button" class="tb-btn primary" id="btn-copy-obs">📋 复制 OBS 透明链接</button>
+      </div>
+    </header>
+
+    <div id="main-split">
+      <main id="stage">
+        <div id="overlay-scale-wrap">
+          <div id="overlay-cluster" class="theme-cyber-outline">
+            <div id="kbd-cluster"></div>
+            <div id="mouse-wrap">
+              <svg id="mouse-svg" viewBox="0 0 110 156" xmlns="http://www.w3.org/2000/svg">
+                <!-- Left thumb side buttons (M5 upper, M4 lower) -->
+                <path class="m-part" data-code="MOUSE5" d="M 10,56 L 18,56 L 18,80 L 10,80 Q 6,80 6,76 L 6,60 Q 6,56 10,56 Z" />
+                <path class="m-part" data-code="MOUSE4" d="M 10,85 L 18,85 L 18,108 L 10,108 Q 6,108 6,104 L 6,89 Q 6,85 10,85 Z" />
+                <!-- Left Mouse Button (MOUSE1) -->
+                <path class="m-part" data-code="MOUSE1" d="M 22,56 L 24,18 Q 25,6 38,6 L 51,6 L 51,56 Z" />
+                <!-- Right Mouse Button (MOUSE2) -->
+                <path class="m-part" data-code="MOUSE2" d="M 63,6 L 76,6 Q 89,6 90,18 L 92,56 L 63,56 Z" />
+                <!-- Scroll wheel / MMB (MOUSE3) -->
+                <rect class="m-part" data-code="MOUSE3" x="52" y="14" width="10" height="34" rx="5" />
+                <polygon id="wheel-up-tri" class="wheel-dir" points="57,17 53.5,23 60.5,23" />
+                <polygon id="wheel-down-tri" class="wheel-dir" points="57,45 53.5,39 60.5,39" />
+                <!-- Mouse lower body -->
+                <path class="m-part" data-code="MOUSE_BODY" d="M 22,61 L 92,61 L 88,136 Q 87,148 74,148 L 40,148 Q 27,148 26,136 Z" />
+                <!-- Mouse move speed vector indicator inside body -->
+                <circle id="mouse-move-ring" cx="57" cy="104" r="16" fill="none" stroke="rgba(255,255,255,0.14)" stroke-width="1.5" />
+                <circle id="mouse-vector-dot" cx="57" cy="104" r="5" />
+              </svg>
+            </div>
+          </div>
+
+          <div id="apm-pill">
+            <span>KPS <b id="val-kps">0</b></span>
+            <span>·</span>
+            <span>APM <b id="val-apm">0</b></span>
+          </div>
+        </div>
+
+        <div id="stage-banner">
+          <div class="status-badge">
+            <span class="status-dot" id="agent-dot"></span>
+            <span id="agent-status-text">正在检测原生键鼠采集代理状态...</span>
+          </div>
+          <div id="banner-hint" style="color:#94a3b8;font-size:11px;">提示：焦点在本页时可直接按键盘预览亮灯</div>
+        </div>
+      </main>
+
+      <aside id="sidebar">
+        <div class="sec">
+          <div class="sec-title">按键布局预设</div>
+          <div class="chip-grid" id="layout-grid">
+            <button type="button" class="chip active" data-layout="wasd-minimal">极简 FPS (斜切)</button>
+            <button type="button" class="chip" data-layout="ow-combat">竞技全技能</button>
+            <button type="button" class="chip" data-layout="moba-skill">MOBA / 动作</button>
+            <button type="button" class="chip" data-layout="compact-keys">纯键盘精简</button>
+          </div>
+        </div>
+
+        <div class="sec">
+          <div class="sec-title">皮肤主题</div>
+          <div class="chip-grid" id="theme-grid">
+            <button type="button" class="chip active" data-theme="cyber-outline">白框极简斜切</button>
+            <button type="button" class="chip" data-theme="neon-purple">暮蝶霓虹紫</button>
+            <button type="button" class="chip" data-theme="yt-red">热血电竞红</button>
+            <button type="button" class="chip" data-theme="val-cyan">赛博冰蓝</button>
+            <button type="button" class="chip" data-theme="glass-dark">暗黑磨砂玻璃</button>
+          </div>
+        </div>
+
+        <div class="sec">
+          <div class="sec-title">发光配色</div>
+          <div class="color-pair">
+            <label class="color-item">强调色
+              <input type="color" id="cfg-accent" value="#38bdf8" />
+            </label>
+            <label class="color-item">按下底色
+              <input type="color" id="cfg-press-bg" value="#38bdf8" />
+            </label>
+            <label class="color-item">按下字色
+              <input type="color" id="cfg-press-fg" value="#ffffff" />
+            </label>
+          </div>
+        </div>
+
+        <div class="sec">
+          <div class="sec-title">几何尺寸与动效</div>
+          <div class="ctrl-row">
+            <div class="ctrl-label"><span>等比缩放</span><span class="ctrl-val" id="lbl-scale">100%</span></div>
+            <input type="range" id="cfg-scale" min="50" max="200" step="5" value="100" />
+          </div>
+          <div class="ctrl-row">
+            <div class="ctrl-label"><span>斜切倾角</span><span class="ctrl-val" id="lbl-slant">10°</span></div>
+            <input type="range" id="cfg-slant" min="0" max="18" step="1" value="10" />
+          </div>
+          <div class="ctrl-row">
+            <div class="ctrl-label"><span>描边粗细</span><span class="ctrl-val" id="lbl-border">2 px</span></div>
+            <input type="range" id="cfg-border" min="1" max="6" step="0.5" value="2" />
+          </div>
+          <div class="ctrl-row">
+            <div class="ctrl-label"><span>霓虹发光强度</span><span class="ctrl-val" id="lbl-glow">75</span></div>
+            <input type="range" id="cfg-glow" min="0" max="100" step="5" value="75" />
+          </div>
+          <div class="ctrl-row">
+            <div class="ctrl-label"><span>未按下透明度</span><span class="ctrl-val" id="lbl-opacity">88%</span></div>
+            <input type="range" id="cfg-opacity" min="20" max="100" step="2" value="88" />
+          </div>
+          <div class="ctrl-row">
+            <div class="ctrl-label"><span>松手淡出残影</span><span class="ctrl-val" id="lbl-fade">90 ms</span></div>
+            <input type="range" id="cfg-fade" min="0" max="350" step="10" value="90" />
+          </div>
+        </div>
+
+        <div class="sec">
+          <div class="sec-title">功能开关</div>
+          <label class="toggle-row">
+            <span>显示鼠标 + 侧键 + 滚轮</span>
+            <input type="checkbox" id="cfg-mouse" checked />
+          </label>
+          <label class="toggle-row">
+            <span>显示鼠标晃动速度感应点</span>
+            <input type="checkbox" id="cfg-move" checked />
+          </label>
+          <label class="toggle-row">
+            <span>显示实时 KPS / APM</span>
+            <input type="checkbox" id="cfg-apm" checked />
+          </label>
+          <label class="toggle-row">
+            <span>高心率时强化按键发光 (手环联动)</span>
+            <input type="checkbox" id="cfg-bpm-sync" />
+          </label>
+        </div>
+
+        <div class="hint-box">
+          <b>OBS 用法与免驱说明</b><br />
+          1. 点击右上角<b>「复制 OBS 透明链接」</b>（<code>/input?obs=1</code>），添加到 OBS 浏览器源即可实现<b>背景全透明</b>并随网页实时改皮肤/斜切/大小。<br />
+          2. 底层采用标准 Windows Raw Input（非低级钩子），若服务在后台隔离桌面启动导致未收键，在常规桌面双击套件目录 <code>start-suite.bat</code> 即可正常采集游戏键鼠。
+        </div>
+      </aside>
+    </div>
+  </div>
+
+  <div id="toast"></div>
+
+<script>
+(function () {
+  var params = new URLSearchParams(location.search);
+  var isObs = params.get('obs') === '1' || params.get('clean') === '1';
+  if (isObs) document.body.classList.add('obs-clean');
+
+  var DEFAULTS = {
+    layout: 'wasd-minimal',
+    theme: 'cyber-outline',
+    accent: '#38bdf8',
+    pressColor: '#ffffff',
+    pressBg: '#38bdf8',
+    scale: 100,
+    slant: 10,
+    borderWidth: 2,
+    glow: 75,
+    idleOpacity: 88,
+    showMouse: true,
+    showMove: true,
+    showApm: true,
+    bpmSync: false,
+    fadeMs: 90,
+    editorId: '',
+    userEdited: false,
+    updatedAt: 0
+  };
+
+  var LAYOUTS = {
+    'wasd-minimal': [
+      [{ spacer: 42 }, { code: 'Q', label: 'Q' }, { code: 'W', label: 'W' }, { code: 'E', label: 'E' }],
+      [{ code: 'LSHIFT', label: 'SHIFT', cls: 'w-md' }, { code: 'A', label: 'A' }, { code: 'S', label: 'S' }, { code: 'D', label: 'D' }],
+      [{ code: 'LCTRL', label: 'CTRL', cls: 'w-md' }, { code: 'SPACE', label: 'SPACE', cls: 'w-space' }]
+    ],
+    'ow-combat': [
+      [{ code: '1', label: '1' }, { code: '2', label: '2' }, { code: '3', label: '3' }, { code: 'C', label: 'C' }, { code: 'V', label: 'V' }],
+      [{ code: 'TAB', label: 'TAB', cls: 'w-md' }, { code: 'Q', label: 'Q' }, { code: 'W', label: 'W' }, { code: 'E', label: 'E' }, { code: 'R', label: 'R' }],
+      [{ code: 'LSHIFT', label: 'SHIFT', cls: 'w-md' }, { code: 'A', label: 'A' }, { code: 'S', label: 'S' }, { code: 'D', label: 'D' }, { code: 'F', label: 'F' }],
+      [{ code: 'LCTRL', label: 'CTRL', cls: 'w-md' }, { code: 'LALT', label: 'ALT', cls: 'w-md' }, { code: 'SPACE', label: 'SPACE', cls: 'w-space' }]
+    ],
+    'moba-skill': [
+      [{ code: '1', label: '1' }, { code: '2', label: '2' }, { code: '3', label: '3' }, { code: '4', label: '4' }],
+      [{ code: 'Q', label: 'Q' }, { code: 'W', label: 'W' }, { code: 'E', label: 'E' }, { code: 'R', label: 'R' }],
+      [{ code: 'LSHIFT', label: 'SHIFT', cls: 'w-md' }, { code: 'D', label: 'D' }, { code: 'F', label: 'F' }, { code: 'SPACE', label: 'SPACE', cls: 'w-lg' }]
+    ],
+    'compact-keys': [
+      [{ spacer: 42 }, { code: 'Q', label: 'Q' }, { code: 'W', label: 'W' }, { code: 'E', label: 'E' }],
+      [{ code: 'LSHIFT', label: 'SHIFT', cls: 'w-md' }, { code: 'A', label: 'A' }, { code: 'S', label: 'S' }, { code: 'D', label: 'D' }],
+      [{ code: 'LCTRL', label: 'CTRL', cls: 'w-md' }, { code: 'SPACE', label: 'SPACE', cls: 'w-space' }]
+    ]
+  };
+
+  var CLIENT_ID = 'inp-' + Math.random().toString(36).slice(2, 10);
+  var cfg = Object.assign({}, DEFAULTS);
+  if (window.__INPUT_CONFIG__ && typeof window.__INPUT_CONFIG__ === 'object') {
+    Object.assign(cfg, window.__INPUT_CONFIG__);
+  }
+
+  var liveBpm = 0;
+  var liveStale = true;
+  var wsConn = null;
+  var saveTimer = null;
+  var lastUpdatedAt = cfg.updatedAt || 0;
+  var wheelTimers = {};
+  var moveResetTimer = null;
+
+  var clusterEl = document.getElementById('overlay-cluster');
+  var kbdEl = document.getElementById('kbd-cluster');
+  var mouseWrapEl = document.getElementById('mouse-wrap');
+  var apmPillEl = document.getElementById('apm-pill');
+  var kpsValEl = document.getElementById('val-kps');
+  var apmValEl = document.getElementById('val-apm');
+  var dotEl = document.getElementById('agent-dot');
+  var statusTxtEl = document.getElementById('agent-status-text');
+  var moveDotEl = document.getElementById('mouse-vector-dot');
+  var moveRingEl = document.getElementById('mouse-move-ring');
+  var toastEl = document.getElementById('toast');
+  var toastTimer = null;
+
+  function showToast(msg) {
+    toastEl.textContent = msg;
+    toastEl.classList.add('show');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(function () { toastEl.classList.remove('show'); }, 2600);
+  }
+
+  function renderKeyboardLayout() {
+    var rows = LAYOUTS[cfg.layout] || LAYOUTS['wasd-minimal'];
+    var html = '';
+    for (var i = 0; i < rows.length; i++) {
+      html += '<div class="kbd-row">';
+      var row = rows[i];
+      for (var j = 0; j < row.length; j++) {
+        var cell = row[j];
+        if (cell.spacer) {
+          html += '<div class="key-spacer" style="width:' + cell.spacer + 'px"></div>';
+        } else {
+          var extra = cell.cls ? ' ' + cell.cls : '';
+          html += '<div class="key-cap' + extra + '" data-code="' + cell.code + '">' + cell.label + '</div>';
+        }
+      }
+      html += '</div>';
+    }
+    kbdEl.innerHTML = html;
+  }
+
+  function applyThemeVars() {
+    var root = document.documentElement;
+    var activeAccent = cfg.accent;
+    var activeGlow = cfg.glow / 100;
+    if (cfg.bpmSync && !liveStale && liveBpm >= 130) {
+      activeAccent = '#ff3b6b';
+      activeGlow = Math.min(1, activeGlow + 0.25);
+    }
+    root.style.setProperty('--accent', activeAccent);
+    root.style.setProperty('--press-bg', cfg.pressBg);
+    root.style.setProperty('--press-fg', cfg.pressColor);
+    root.style.setProperty('--ui-scale', (cfg.scale / 100).toFixed(2));
+    root.style.setProperty('--slant', cfg.slant + 'deg');
+    root.style.setProperty('--border-w', cfg.borderWidth + 'px');
+    root.style.setProperty('--glow-alpha', activeGlow.toFixed(2));
+    root.style.setProperty('--idle-op', (cfg.idleOpacity / 100).toFixed(2));
+    root.style.setProperty('--fade-ms', cfg.fadeMs + 'ms');
+
+    clusterEl.className = 'theme-' + cfg.theme;
+    var hideMouse = (cfg.layout === 'compact-keys') || !cfg.showMouse;
+    mouseWrapEl.classList.toggle('hidden', hideMouse);
+    apmPillEl.classList.toggle('hidden', !cfg.showApm);
+    moveRingEl.style.display = cfg.showMove ? '' : 'none';
+    if (!cfg.showMove) moveDotEl.classList.remove('moving');
+  }
+
+  function syncSidebarInputs() {
+    if (isObs) return;
+    document.querySelectorAll('#layout-grid .chip').forEach(function (b) {
+      b.classList.toggle('active', b.getAttribute('data-layout') === cfg.layout);
+    });
+    document.querySelectorAll('#theme-grid .chip').forEach(function (b) {
+      b.classList.toggle('active', b.getAttribute('data-theme') === cfg.theme);
+    });
+    document.getElementById('cfg-accent').value = cfg.accent;
+    document.getElementById('cfg-press-bg').value = cfg.pressBg;
+    document.getElementById('cfg-press-fg').value = cfg.pressColor;
+    document.getElementById('cfg-scale').value = cfg.scale;
+    document.getElementById('lbl-scale').textContent = cfg.scale + '%';
+    document.getElementById('cfg-slant').value = cfg.slant;
+    document.getElementById('lbl-slant').textContent = cfg.slant + '°';
+    document.getElementById('cfg-border').value = cfg.borderWidth;
+    document.getElementById('lbl-border').textContent = cfg.borderWidth + ' px';
+    document.getElementById('cfg-glow').value = cfg.glow;
+    document.getElementById('lbl-glow').textContent = cfg.glow;
+    document.getElementById('cfg-opacity').value = cfg.idleOpacity;
+    document.getElementById('lbl-opacity').textContent = cfg.idleOpacity + '%';
+    document.getElementById('cfg-fade').value = cfg.fadeMs;
+    document.getElementById('lbl-fade').textContent = cfg.fadeMs + ' ms';
+    document.getElementById('cfg-mouse').checked = !!cfg.showMouse;
+    document.getElementById('cfg-move').checked = !!cfg.showMove;
+    document.getElementById('cfg-apm').checked = !!cfg.showApm;
+    document.getElementById('cfg-bpm-sync').checked = !!cfg.bpmSync;
+  }
+
+  function setCodeActive(code, active) {
+    document.querySelectorAll('[data-code="' + code + '"]').forEach(function (el) {
+      el.classList.toggle('active', !!active);
+    });
+  }
+
+  function pulseWheel(dirCode) {
+    var tri = document.getElementById(dirCode === 'WHEEL_UP' ? 'wheel-up-tri' : 'wheel-down-tri');
+    var mmb = document.querySelector('#mouse-svg [data-code="MOUSE3"]');
+    if (tri) {
+      tri.classList.add('active');
+      clearTimeout(wheelTimers[dirCode]);
+      wheelTimers[dirCode] = setTimeout(function () { tri.classList.remove('active'); }, 150);
+    }
+    if (mmb) {
+      mmb.classList.add('active');
+      clearTimeout(wheelTimers.mmb);
+      wheelTimers.mmb = setTimeout(function () { mmb.classList.remove('active'); }, 120);
+    }
+  }
+
+  function handleInputEvent(ev) {
+    if (!ev || typeof ev.code !== 'string') return;
+    if (ev.kind === 'wheel' || ev.code === 'WHEEL_UP' || ev.code === 'WHEEL_DOWN') {
+      pulseWheel(ev.code);
+    } else {
+      setCodeActive(ev.code, !!ev.down);
+    }
+    if (typeof ev.kps === 'number') kpsValEl.textContent = String(ev.kps);
+    if (typeof ev.apm === 'number') apmValEl.textContent = String(ev.apm);
+  }
+
+  function handleMouseMove(ev) {
+    if (!cfg.showMove || !ev) return;
+    var dx = Math.max(-14, Math.min(14, (Number(ev.dx) || 0) * 0.45));
+    var dy = Math.max(-14, Math.min(14, (Number(ev.dy) || 0) * 0.45));
+    moveDotEl.setAttribute('cx', (57 + dx).toFixed(1));
+    moveDotEl.setAttribute('cy', (104 + dy).toFixed(1));
+    moveDotEl.classList.add('moving');
+    clearTimeout(moveResetTimer);
+    moveResetTimer = setTimeout(function () {
+      moveDotEl.setAttribute('cx', '57');
+      moveDotEl.setAttribute('cy', '104');
+      moveDotEl.classList.remove('moving');
+    }, 160);
+  }
+
+  function applyStatus(st) {
+    if (!st || typeof st !== 'object') return;
+    if (typeof st.kps === 'number') kpsValEl.textContent = String(st.kps);
+    if (typeof st.apm === 'number') apmValEl.textContent = String(st.apm);
+    if (Array.isArray(st.activeCodes)) {
+      document.querySelectorAll('[data-code].active').forEach(function (el) { el.classList.remove('active'); });
+      st.activeCodes.forEach(function (c) { setCodeActive(c, true); });
+    }
+    if (isObs) return;
+    dotEl.className = 'status-dot';
+    if (st.desktopWarning) {
+      dotEl.classList.add('warn');
+      statusTxtEl.textContent = st.desktopWarning;
+    } else if (st.agentConnected && st.registered) {
+      dotEl.classList.add('live');
+      statusTxtEl.textContent = '🟢 Raw Input 采集在线 (' + (st.desktop || 'Default') + ') · 已采集 ' + (st.eventCount || 0) + ' 次事件';
+    } else if (st.agentConnected) {
+      dotEl.classList.add('live');
+      statusTxtEl.textContent = '🟢 代理已连接 (' + (st.mode || 'ws') + ') · 事件数 ' + (st.eventCount || 0);
+    } else {
+      statusTxtEl.textContent = '⚪ 未检测到桌面 Raw Input 代理（可运行 start-suite.bat，或直接点击右上角测试/按键预览）';
+    }
+  }
+
+  function pushConfig(immediate) {
+    if (isObs) return;
+    var payload = Object.assign({}, cfg, { editorId: CLIENT_ID });
+    if (wsConn && wsConn.readyState === 1) {
+      try { wsConn.send(JSON.stringify({ type: 'input_config', config: payload })); } catch (e) {}
+    }
+    if (immediate) {
+      clearTimeout(saveTimer);
+      fetch('/api/input-config', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload)
+      }).catch(function () {});
+    } else {
+      clearTimeout(saveTimer);
+      saveTimer = setTimeout(function () {
+        fetch('/api/input-config', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload)
+        }).catch(function () {});
+      }, 70);
+    }
+  }
+
+  function applyExternalConfig(incoming) {
+    if (!incoming || typeof incoming !== 'object') return;
+    if (!isObs && incoming.editorId && incoming.editorId === CLIENT_ID) return;
+    if (incoming.updatedAt && incoming.updatedAt < lastUpdatedAt) return;
+    lastUpdatedAt = incoming.updatedAt || Date.now();
+    var layoutChanged = incoming.layout && incoming.layout !== cfg.layout;
+    Object.assign(cfg, incoming);
+    if (layoutChanged) renderKeyboardLayout();
+    applyThemeVars();
+    syncSidebarInputs();
+  }
+
+  function startWs() {
+    if (location.protocol !== 'http:' && location.protocol !== 'https:') return;
+    try {
+      var wsProto = location.protocol === 'https:' ? 'wss://' : 'ws://';
+      var ws = new WebSocket(wsProto + location.host + '/ws');
+      wsConn = ws;
+      ws.onmessage = function (ev) {
+        try {
+          var d = JSON.parse(ev.data);
+          if (d.type === 'input_event') return handleInputEvent(d);
+          if (d.type === 'input_move') return handleMouseMove(d);
+          if (d.type === 'input_clear') {
+            document.querySelectorAll('[data-code].active').forEach(function (el) { el.classList.remove('active'); });
+            return;
+          }
+          if (d.type === 'input_config' && d.config) return applyExternalConfig(d.config);
+          if (d.type === 'input_status' && d.status) return applyStatus(d.status);
+          if (typeof d.bpm === 'number') {
+            liveBpm = d.bpm;
+            liveStale = d.stale === true || d.bpm <= 0;
+            if (cfg.bpmSync) applyThemeVars();
+          }
+        } catch (e) {}
+      };
+      ws.onclose = function () {
+        if (wsConn === ws) wsConn = null;
+        setTimeout(startWs, 2000);
+      };
+      ws.onerror = function () { try { ws.close(); } catch (e) {} };
+    } catch (e) {}
+  }
+
+  if (!isObs) {
+    document.querySelectorAll('#layout-grid .chip').forEach(function (btn) {
+      btn.addEventListener('click', function () {
+        cfg.layout = btn.getAttribute('data-layout');
+        renderKeyboardLayout();
+        applyThemeVars();
+        syncSidebarInputs();
+        pushConfig(true);
+      });
+    });
+    document.querySelectorAll('#theme-grid .chip').forEach(function (btn) {
+      btn.addEventListener('click', function () {
+        var t = btn.getAttribute('data-theme');
+        cfg.theme = t;
+        var presets = {
+          'cyber-outline': { accent: '#38bdf8', pressBg: '#38bdf8', pressColor: '#06101f' },
+          'neon-purple': { accent: '#c084fc', pressBg: '#a855f7', pressColor: '#ffffff' },
+          'yt-red': { accent: '#ff2e55', pressBg: '#ff0033', pressColor: '#ffffff' },
+          'val-cyan': { accent: '#22d3ee', pressBg: '#06b6d4', pressColor: '#04121d' },
+          'glass-dark': { accent: '#94a3b8', pressBg: '#f8fafc', pressColor: '#0f172a' }
+        };
+        if (presets[t]) Object.assign(cfg, presets[t]);
+        applyThemeVars();
+        syncSidebarInputs();
+        pushConfig(true);
+      });
+    });
+
+    function bindRange(id, prop, valId, suffix) {
+      document.getElementById(id).addEventListener('input', function () {
+        cfg[prop] = Number(this.value);
+        document.getElementById(valId).textContent = cfg[prop] + suffix;
+        applyThemeVars();
+        pushConfig(false);
+      });
+    }
+    bindRange('cfg-scale', 'scale', 'lbl-scale', '%');
+    bindRange('cfg-slant', 'slant', 'lbl-slant', '°');
+    bindRange('cfg-border', 'borderWidth', 'lbl-border', ' px');
+    bindRange('cfg-glow', 'glow', 'lbl-glow', '');
+    bindRange('cfg-opacity', 'idleOpacity', 'lbl-opacity', '%');
+    bindRange('cfg-fade', 'fadeMs', 'lbl-fade', ' ms');
+
+    document.getElementById('cfg-accent').addEventListener('input', function () { cfg.accent = this.value; applyThemeVars(); pushConfig(false); });
+    document.getElementById('cfg-press-bg').addEventListener('input', function () { cfg.pressBg = this.value; applyThemeVars(); pushConfig(false); });
+    document.getElementById('cfg-press-fg').addEventListener('input', function () { cfg.pressColor = this.value; applyThemeVars(); pushConfig(false); });
+
+    document.getElementById('cfg-mouse').addEventListener('change', function () { cfg.showMouse = this.checked; applyThemeVars(); pushConfig(true); });
+    document.getElementById('cfg-move').addEventListener('change', function () { cfg.showMove = this.checked; applyThemeVars(); pushConfig(true); });
+    document.getElementById('cfg-apm').addEventListener('change', function () { cfg.showApm = this.checked; applyThemeVars(); pushConfig(true); });
+    document.getElementById('cfg-bpm-sync').addEventListener('change', function () { cfg.bpmSync = this.checked; applyThemeVars(); pushConfig(true); });
+
+    document.getElementById('btn-copy-obs').addEventListener('click', function () {
+      pushConfig(true);
+      var url = location.href.split('?')[0] + '?obs=1';
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(url).then(function () {
+          showToast('已复制 OBS 透明联动链接（/input?obs=1）');
+        }).catch(function () { showToast(url); });
+      } else {
+        showToast(url);
+      }
+    });
+
+    document.getElementById('btn-test-burst').addEventListener('click', function () {
+      var seq = [
+        ['W', 'key', true, 0],
+        ['Q', 'key', true, 70],
+        ['LSHIFT', 'key', true, 130],
+        ['MOUSE1', 'mouse', true, 190],
+        ['MOUSE4', 'mouse', true, 250],
+        ['WHEEL_UP', 'wheel', true, 310],
+        ['SPACE', 'key', true, 370],
+        ['Q', 'key', false, 440],
+        ['MOUSE1', 'mouse', false, 500],
+        ['MOUSE4', 'mouse', false, 550],
+        ['LSHIFT', 'key', false, 600],
+        ['SPACE', 'key', false, 650],
+        ['W', 'key', false, 700]
+      ];
+      seq.forEach(function (step) {
+        setTimeout(function () {
+          var ev = { type: 'input_event', code: step[0], kind: step[1], down: step[2] };
+          if (wsConn && wsConn.readyState === 1) {
+            try { wsConn.send(JSON.stringify(ev)); } catch (e) {}
+          } else {
+            handleInputEvent(ev);
+          }
+        }, step[3]);
+      });
+      showToast('正在回放技能连招测试序列（OBS 源同步亮灯）');
+    });
+
+    // Workbench browser-focus keyboard preview fallback (never runs in ?obs=1)
+    function mapDomCode(e) {
+      if (e.code && e.code.indexOf('Key') === 0) return e.code.slice(3);
+      if (e.code && e.code.indexOf('Digit') === 0) return e.code.slice(5);
+      var table = {
+        ShiftLeft: 'LSHIFT', ControlLeft: 'LCTRL', AltLeft: 'LALT',
+        Space: 'SPACE', Tab: 'TAB'
+      };
+      return table[e.code] || null;
+    }
+    window.addEventListener('keydown', function (e) {
+      if (e.target && (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA')) return;
+      var code = mapDomCode(e);
+      if (code) setCodeActive(code, true);
+    });
+    window.addEventListener('keyup', function (e) {
+      var code = mapDomCode(e);
+      if (code) setCodeActive(code, false);
+    });
+  } else {
+    setInterval(function () {
+      if (!wsConn || wsConn.readyState !== 1) {
+        fetch('/api/input-config', { cache: 'no-store' })
+          .then(function (r) { return r.ok ? r.json() : null; })
+          .then(function (d) { if (d) applyExternalConfig(d); })
+          .catch(function () {});
+      }
+    }, 3000);
+  }
+
+  renderKeyboardLayout();
+  applyThemeVars();
+  syncSidebarInputs();
+  if (window.__INPUT_STATUS__) applyStatus(window.__INPUT_STATUS__);
+  startWs();
+})();
+</script>
+</body>
+</html>

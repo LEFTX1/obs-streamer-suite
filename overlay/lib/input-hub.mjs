@@ -1,0 +1,396 @@
+import fs from "node:fs";
+import path from "node:path";
+import { spawn } from "node:child_process";
+
+export const VALID_INPUT_LAYOUTS = new Set([
+  "wasd-minimal",
+  "ow-combat",
+  "moba-skill",
+  "compact-keys",
+]);
+
+export const VALID_INPUT_THEMES = new Set([
+  "cyber-outline",
+  "neon-purple",
+  "yt-red",
+  "val-cyan",
+  "glass-dark",
+]);
+
+export const DEFAULT_INPUT_CONFIG = {
+  layout: "wasd-minimal",
+  theme: "cyber-outline",
+  accent: "#38bdf8",
+  pressColor: "#ffffff",
+  pressBg: "#38bdf8",
+  scale: 100,
+  slant: 10,
+  borderWidth: 2,
+  glow: 75,
+  idleOpacity: 88,
+  showMouse: true,
+  showMove: true,
+  showApm: true,
+  bpmSync: false,
+  fadeMs: 90,
+  editorId: "",
+  userEdited: false,
+  updatedAt: 0,
+};
+
+function clampNum(v, min, max, fallback) {
+  const n = Number(v);
+  if (!Number.isFinite(n)) return fallback;
+  return Math.max(min, Math.min(max, n));
+}
+
+function isHexColor(s) {
+  return typeof s === "string" && /^#[0-9a-fA-F]{6}$/.test(s);
+}
+
+export function sanitizeInputConfig(raw, current = DEFAULT_INPUT_CONFIG) {
+  if (!raw || typeof raw !== "object") return null;
+  const src = raw.type === "input_config" && raw.config ? raw.config : raw;
+  return {
+    layout: VALID_INPUT_LAYOUTS.has(src.layout) ? src.layout : current.layout,
+    theme: VALID_INPUT_THEMES.has(src.theme) ? src.theme : current.theme,
+    accent: isHexColor(src.accent) ? src.accent : current.accent,
+    pressColor: isHexColor(src.pressColor) ? src.pressColor : current.pressColor,
+    pressBg: isHexColor(src.pressBg) ? src.pressBg : current.pressBg,
+    scale: Math.round(clampNum(src.scale, 50, 200, current.scale)),
+    slant: Math.round(clampNum(src.slant, 0, 18, current.slant)),
+    borderWidth: Math.round(clampNum(src.borderWidth, 1, 6, current.borderWidth) * 2) / 2,
+    glow: Math.round(clampNum(src.glow, 0, 100, current.glow)),
+    idleOpacity: Math.round(clampNum(src.idleOpacity, 20, 100, current.idleOpacity)),
+    showMouse: typeof src.showMouse === "boolean" ? src.showMouse : current.showMouse,
+    showMove: typeof src.showMove === "boolean" ? src.showMove : current.showMove,
+    showApm: typeof src.showApm === "boolean" ? src.showApm : current.showApm,
+    bpmSync: typeof src.bpmSync === "boolean" ? src.bpmSync : current.bpmSync,
+    fadeMs: Math.round(clampNum(src.fadeMs, 0, 350, current.fadeMs)),
+    editorId: typeof src.editorId === "string" ? src.editorId.slice(0, 32) : "",
+    userEdited: true,
+    updatedAt: Date.now(),
+  };
+}
+
+export function createInputHub({
+  historyDir,
+  agentBinaryPath,
+  broadcastViewerJson,
+  autoSpawnAgent = false,
+}) {
+  const configFile = path.join(historyDir, "input-config.json");
+  let config = { ...DEFAULT_INPUT_CONFIG };
+
+  try {
+    if (fs.existsSync(configFile)) {
+      const parsed = JSON.parse(fs.readFileSync(configFile, "utf8"));
+      const clean = sanitizeInputConfig(parsed, DEFAULT_INPUT_CONFIG);
+      if (clean) {
+        clean.userEdited = parsed.userEdited !== false;
+        clean.updatedAt = typeof parsed.updatedAt === "number" ? parsed.updatedAt : Date.now();
+        config = clean;
+      }
+    }
+  } catch (err) {
+    console.warn(`[INPUT-CFG] Load failed: ${err.message}`);
+  }
+
+  function saveConfig() {
+    try {
+      fs.mkdirSync(historyDir, { recursive: true });
+      fs.writeFileSync(configFile, JSON.stringify(config, null, 2), "utf8");
+    } catch (err) {
+      console.warn(`[INPUT-CFG] Save failed: ${err.message}`);
+    }
+  }
+
+  const activeKeys = new Map();
+  const simulatedKeyTimers = new Map();
+  const pressTimestamps = [];
+  const wsAgentSockets = new Set();
+  let childProc = null;
+  let stopped = false;
+
+  const status = {
+    agentConnected: false,
+    mode: "none",
+    pid: null,
+    winsta: "",
+    desktop: "",
+    elevated: false,
+    registered: false,
+    regErr: 0,
+    eventCount: 0,
+    lastEventTs: 0,
+    lastHelloTs: 0,
+    lastMoveTs: 0,
+    desktopWarning: "",
+    kps: 0,
+    apm: 0,
+  };
+
+  function pruneMetrics(now = Date.now()) {
+    const oneSecAgo = now - 1000;
+    const oneMinAgo = now - 60000;
+    while (pressTimestamps.length > 0 && pressTimestamps[0] < oneMinAgo) {
+      pressTimestamps.shift();
+    }
+    let recentSec = 0;
+    for (let i = pressTimestamps.length - 1; i >= 0; i--) {
+      if (pressTimestamps[i] >= oneSecAgo) recentSec++;
+      else break;
+    }
+    status.kps = recentSec;
+    status.apm = pressTimestamps.length;
+  }
+
+  function refreshDesktopWarning() {
+    if (status.desktop && status.desktop.toLowerCase() !== "default") {
+      status.desktopWarning =
+        `当前代理运行在隔离桌面 (${status.winsta}\\${status.desktop})，无法直接接收主桌面键鼠。请从常规桌面双击 start-suite.bat 启动桌面代理。`;
+    } else if (status.agentConnected && !status.registered) {
+      status.desktopWarning = `Raw Input 注册失败 (Win32 err=${status.regErr})`;
+    } else {
+      status.desktopWarning = "";
+    }
+  }
+
+  function getStatusSnapshot() {
+    pruneMetrics();
+    return {
+      ...status,
+      activeCodes: [...activeKeys.keys()],
+      binaryPresent: Boolean(agentBinaryPath && fs.existsSync(agentBinaryPath)),
+    };
+  }
+
+  function emitViewer(obj, excludeSocket = null) {
+    if (typeof broadcastViewerJson === "function") {
+      broadcastViewerJson(obj, excludeSocket);
+    }
+  }
+
+  function handleAgentPayload(msg, modeLabel = "ws-agent") {
+    if (!msg || typeof msg !== "object") return false;
+    const now = Date.now();
+
+    if (msg.type === "agent_hello") {
+      status.agentConnected = true;
+      status.mode = modeLabel;
+      status.pid = typeof msg.pid === "number" ? msg.pid : null;
+      status.winsta = typeof msg.winsta === "string" ? msg.winsta : "";
+      status.desktop = typeof msg.desktop === "string" ? msg.desktop : "";
+      status.elevated = Boolean(msg.elevated);
+      status.registered = Boolean(msg.registered);
+      status.regErr = Number(msg.regErr || 0);
+      status.lastHelloTs = now;
+      refreshDesktopWarning();
+      emitViewer({ type: "input_status", status: getStatusSnapshot() });
+      return true;
+    }
+
+    if (msg.type === "input_event" && typeof msg.code === "string" && msg.code) {
+      const code = msg.code.slice(0, 24);
+      const kind = typeof msg.kind === "string" ? msg.kind : "key";
+      const down = Boolean(msg.down);
+      const delta = typeof msg.delta === "number" ? msg.delta : 0;
+
+      if (kind === "wheel") {
+        pressTimestamps.push(now);
+      } else if (down) {
+        if (!activeKeys.has(code)) {
+          pressTimestamps.push(now);
+        }
+        activeKeys.set(code, now);
+        if (simulatedKeyTimers.has(code)) {
+          clearTimeout(simulatedKeyTimers.get(code));
+          simulatedKeyTimers.delete(code);
+        }
+        if (modeLabel === "ws-test") {
+          const timer = setTimeout(() => {
+            simulatedKeyTimers.delete(code);
+            if (activeKeys.has(code)) {
+              activeKeys.delete(code);
+              emitViewer({ type: "input_event", kind, code, down: false, ts: Date.now() });
+            }
+          }, 2500);
+          if (typeof timer.unref === "function") timer.unref();
+          simulatedKeyTimers.set(code, timer);
+        }
+      } else {
+        if (simulatedKeyTimers.has(code)) {
+          clearTimeout(simulatedKeyTimers.get(code));
+          simulatedKeyTimers.delete(code);
+        }
+        activeKeys.delete(code);
+      }
+
+      status.eventCount += 1;
+      status.lastEventTs = now;
+      if (modeLabel !== "http-test" && !status.agentConnected) {
+        status.agentConnected = true;
+        status.mode = modeLabel;
+      }
+      pruneMetrics(now);
+      emitViewer({
+        type: "input_event",
+        kind,
+        code,
+        down,
+        delta,
+        kps: status.kps,
+        apm: status.apm,
+        ts: now,
+      });
+      return true;
+    }
+
+    if (msg.type === "input_move") {
+      const dx = clampNum(msg.dx, -2000, 2000, 0);
+      const dy = clampNum(msg.dy, -2000, 2000, 0);
+      if (dx === 0 && dy === 0) return false;
+      status.lastMoveTs = now;
+      status.eventCount += 1;
+      status.lastEventTs = now;
+      emitViewer({
+        type: "input_move",
+        dx,
+        dy,
+        ts: now,
+      });
+      return true;
+    }
+
+    if (msg.type === "clear_all") {
+      for (const timer of simulatedKeyTimers.values()) clearTimeout(timer);
+      simulatedKeyTimers.clear();
+      activeKeys.clear();
+      emitViewer({ type: "input_clear", ts: now });
+      return true;
+    }
+
+    return false;
+  }
+
+  function updateConfig(raw, excludeSocket = null) {
+    const clean = sanitizeInputConfig(raw, config);
+    if (!clean) return null;
+    config = clean;
+    saveConfig();
+    emitViewer({ type: "input_config", config }, excludeSocket);
+    return config;
+  }
+
+  function handleAgentSocketDisconnected(sock) {
+    wsAgentSockets.delete(sock);
+    if (wsAgentSockets.size === 0 && !childProc) {
+      status.agentConnected = false;
+      status.mode = "none";
+      activeKeys.clear();
+      emitViewer({ type: "input_clear", ts: Date.now() });
+      emitViewer({ type: "input_status", status: getStatusSnapshot() });
+    }
+  }
+
+  function attachAgentSocket(sock, createWsReader) {
+    wsAgentSockets.add(sock);
+    status.agentConnected = true;
+    status.mode = "ws-agent";
+    const reader = createWsReader(
+      (text) => {
+        try {
+          const parsed = JSON.parse(text);
+          handleAgentPayload(parsed, "ws-agent");
+        } catch {}
+      },
+      () => handleAgentSocketDisconnected(sock)
+    );
+    sock.on("data", (chunk) => reader.push(chunk, sock));
+    sock.on("close", () => handleAgentSocketDisconnected(sock));
+    sock.on("error", () => handleAgentSocketDisconnected(sock));
+  }
+
+  function startChildAgentIfEnabled() {
+    if (stopped || !autoSpawnAgent || process.platform !== "win32") return false;
+    if (!agentBinaryPath || !fs.existsSync(agentBinaryPath) || childProc) return false;
+
+    const proc = spawn(agentBinaryPath, ["--stdout", "--allow-multiple"], {
+      windowsHide: true,
+      stdio: ["ignore", "pipe", "pipe"],
+    });
+    childProc = proc;
+    let buf = "";
+
+    proc.stdout.setEncoding("utf8");
+    proc.stdout.on("data", (chunk) => {
+      buf += chunk;
+      let idx = buf.indexOf("\n");
+      while (idx !== -1) {
+        const line = buf.slice(0, idx).trim();
+        buf = buf.slice(idx + 1);
+        if (line) {
+          try {
+            const obj = JSON.parse(line);
+            if (wsAgentSockets.size === 0 || obj.type !== "agent_hello") {
+              handleAgentPayload(obj, "child-stdout");
+            }
+          } catch {}
+        }
+        idx = buf.indexOf("\n");
+      }
+    });
+
+    proc.stderr.setEncoding("utf8");
+    proc.stderr.on("data", (chunk) => {
+      const msg = chunk.trim();
+      if (msg) console.warn(`[INPUT-AGENT] ${msg}`);
+    });
+
+    proc.on("exit", (code) => {
+      if (childProc === proc) childProc = null;
+      if (wsAgentSockets.size === 0) {
+        status.agentConnected = false;
+        status.mode = "none";
+        activeKeys.clear();
+        emitViewer({ type: "input_status", status: getStatusSnapshot() });
+      }
+      if (!stopped && code !== 0) {
+        console.warn(`[INPUT-AGENT] exited with code ${code}`);
+      }
+    });
+    return true;
+  }
+
+  function stop() {
+    stopped = true;
+    for (const timer of simulatedKeyTimers.values()) clearTimeout(timer);
+    simulatedKeyTimers.clear();
+    for (const sock of wsAgentSockets) {
+      try {
+        sock.destroy();
+      } catch {}
+    }
+    wsAgentSockets.clear();
+    if (childProc) {
+      try {
+        childProc.kill();
+      } catch {}
+      childProc = null;
+    }
+  }
+
+  return {
+    getConfig: () => config,
+    updateConfig,
+    getStatusSnapshot,
+    handleAgentPayload,
+    attachAgentSocket,
+    startChildAgentIfEnabled,
+    getInitialWsFrames: () => [
+      { type: "input_config", config },
+      { type: "input_status", status: getStatusSnapshot() },
+    ],
+    stop,
+  };
+}

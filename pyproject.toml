@@ -1,0 +1,18 @@
+[project]
+name = "obs-streamer-suite"
+version = "1.0.0"
+description = "Open-source MIT OBS streamer overlay suite: MiBand 9 Pro heart rate, camera frame, and native Windows Raw Input key/mouse visualizer."
+readme = "README.md"
+requires-python = ">=3.10"
+license = { text = "MIT" }
+
+[tool.ruff]
+target-version = "py310"
+line-length = 120
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "W"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-q"

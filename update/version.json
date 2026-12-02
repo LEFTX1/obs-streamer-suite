@@ -1,0 +1,47 @@
+{
+  "versionCode": 7,
+  "versionName": "1.3.2",
+  "forceUpdate": false,
+  "sha256": "ebcf40bf1f7dd1b6679f6de8adbe66efacacd0d3f93688b83da8d90364e3a3cc",
+  "sizeBytes": 8339096,
+  "repoUrl": "https://github.com/LEFTX1/miband-obs-live",
+  "changelog": "1. 重绘 155+ 高心率「激萌大眼惊吓」暮蝶立绘，三态立绘统一按爱心底端对齐，切换心率档位时卡通与爱心坐标完全固定、仅向右延伸推展\n2. 全面修复网页端与手机端时间线 Bug：10分钟/30分钟/1小时/6小时固定时间轴缩放+更早/回到最新翻页、防止自动刷新擦除锁定节点、断开间隙自动断线、高能防抖去噪、曲线点击/触屏拖动与事件类型筛选",
+  "releaseHistory": [
+    {
+      "versionCode": 7,
+      "versionName": "1.3.2",
+      "notes": "1. 重绘 155+ 高心率「激萌大眼惊吓」暮蝶立绘，三态立绘统一按爱心底端对齐，切换心率档位时卡通与爱心坐标完全固定、仅向右延伸推展\n2. 全面修复网页端与手机端时间线 Bug：10分钟/30分钟/1小时/6小时固定时间轴缩放+更早/回到最新翻页、防止自动刷新擦除锁定节点、断开间隙自动断线、高能防抖去噪、曲线点击/触屏拖动与事件类型筛选"
+    },
+    {
+      "versionCode": 6,
+      "versionName": "1.3.1",
+      "notes": "1. 重绘 Q 版大头「暮蝶(Clove)」抱爱心三形态激萌立绘：低心率「睡觉」、中心率「发呆」、高心率「激萌惊吓」（彻底告别惊悚表情，纯透明通道无绿边）\n2. 电脑端 OBS 网页与手机内置局域网网页同步升级为三态 WebP 动画立绘，匹配瓦罗兰特青蓝/紫粉/烈红能量条与心跳物理动效"
+    },
+    {
+      "versionCode": 5,
+      "versionName": "1.3.0",
+      "notes": "1. 新增 App 与电脑网页端本地持久化心率曲线存储（重启/重连不丢失，单帧落盘写入）\n2. 手机 App 新增「持续心率曲线 & 时间线」卡片及全屏交互查看器（低/中/高三色分段曲线、虚线阈值、触摸拖动查时刻心率、时间线事件一键定位与清空）\n3. 电脑网页端新增「📈 心率时间线」大屏（纯 SVG 交互曲线、鼠标悬停指针查帧、三态占比条、时间线明细、CSV 导出），且完全不影响 ?obs=1 直播画面"
+    },
+    {
+      "versionCode": 4,
+      "versionName": "1.2.1",
+      "notes": "1. 内置「无畏契约 × 暮蝶(Clove)」纯矢量三形态大头萌娃叠加页与三段能量条（去除冗杂文字）\n2. 彻底修复并发合流竞态跳帧：SharedFlow(replay=1) 单流严序直出，实现真·零丢帧传输\n3. 云端更新优先使用国内高稳镜像并自动跳过陈旧 CDN 缓存；放宽局域网 /24 自动搜寻超时适配 Clash 代理环境"
+    },
+    {
+      "versionCode": 3,
+      "versionName": "1.2.0",
+      "notes": "1. 全链路零丢帧心率队列：BLE 无合流 SharedFlow + HIGH 连接优先级 + 128帧断线重传环形缓冲 + WS分片重组与HTTP ?after=seq 续传\n2. 全面兼容手机/电脑 Clash 与 VPN 代理：自动过滤 198.18.* / 26.* 虚拟网卡，App 优先绑定物理 Wi-Fi 网卡 (wlan0) 并强制 Proxy.NO_PROXY 直连内网 3030\n3. 新增 UDP 3031 自动搜寻电脑中继与「自动搜寻」一键直连，配合 WakeLock/低延迟 WiFiLock 锁屏后台不断帧"
+    },
+    {
+      "versionCode": 2,
+      "versionName": "1.1.0",
+      "notes": "1. 新增提前或连接后再开启心率广播全兼容（GATT 缓存刷新 + onServiceChanged + 自动唤醒订阅 + 已配对/已连手环识别）\n2. 新增双向直连电脑 3030 推流与样式实时双向同步（绕过手机 VPN 阻挡）\n3. 接入多镜像云端自更新引擎（ghfast/gh-proxy/jsDelivr + SHA-256 校验与跨版本合并日志）"
+    }
+  ],
+  "apkMirrors": [
+    "https://gh-proxy.com/https://github.com/LEFTX1/miband-obs-live/releases/download/v1.3.2/MiBandPulse-v1.3.2-release.apk",
+    "https://ghfast.top/https://github.com/LEFTX1/miband-obs-live/releases/download/v1.3.2/MiBandPulse-v1.3.2-release.apk",
+    "https://github.com/LEFTX1/miband-obs-live/releases/download/v1.3.2/MiBandPulse-v1.3.2-release.apk"
+  ],
+  "fallbackPageUrl": "https://github.com/LEFTX1/miband-obs-live/releases"
+}

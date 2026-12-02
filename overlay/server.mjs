@@ -1,0 +1,1114 @@
+import http from "node:http";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import crypto from "node:crypto";
+import dgram from "node:dgram";
+import { fileURLToPath } from "node:url";
+import { createInputHub } from "./lib/input-hub.mjs";
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const HTML_PATH = path.join(__dirname, "index.html");
+const CAM_HTML_PATH = path.join(__dirname, "cam.html");
+const INPUT_HTML_PATH = path.join(__dirname, "input.html");
+const RAWINPUT_AGENT_BIN = path.join(__dirname, "bin", "rawinput-agent.exe");
+const HISTORY_DIR = process.env.HISTORY_DIR ? path.resolve(process.env.HISTORY_DIR) : path.join(__dirname, "data");
+const HISTORY_FILE = path.join(HISTORY_DIR, "pulse-history.csv");
+const CAM_CONFIG_FILE = path.join(HISTORY_DIR, "cam-config.json");
+const MAX_HISTORY_POINTS = 30000;
+const RELEASE_APK_PATH = path.resolve(__dirname, "../android/app/build/outputs/apk/release/app-release.apk");
+const DEBUG_APK_PATH = path.resolve(__dirname, "../android/app/build/outputs/apk/debug/app-debug.apk");
+const PORT = process.env.PORT !== undefined && process.env.PORT !== "" ? Number(process.env.PORT) : 3030;
+const AUTO_SPAWN_INPUT_AGENT = process.env.AUTO_SPAWN_INPUT_AGENT !== "0";
+const DISABLE_UDP_DISCOVERY = process.env.DISABLE_UDP_DISCOVERY === "1";
+const DEMO_ON_START = process.argv.includes("--demo") || process.env.DEMO === "1";
+
+let historyPoints = [];
+let pendingHistoryRows = [];
+let historyFlushTimer = null;
+
+function loadPersistedHistory() {
+  try {
+    if (!fs.existsSync(HISTORY_FILE)) return;
+    const raw = fs.readFileSync(HISTORY_FILE, "utf8");
+    const lines = raw.split(/\r?\n/);
+    const loaded = [];
+    for (const line of lines) {
+      const trimmed = line.trim();
+      if (!trimmed) continue;
+      const comma = trimmed.indexOf(",");
+      if (comma <= 0) continue;
+      const ts = Number(trimmed.slice(0, comma));
+      const bpm = Number(trimmed.slice(comma + 1));
+      if (Number.isFinite(ts) && ts > 0 && Number.isFinite(bpm) && bpm >= 20 && bpm <= 260) {
+        loaded.push({ ts, bpm });
+      }
+    }
+    historyPoints = loaded.length > MAX_HISTORY_POINTS ? loaded.slice(loaded.length - MAX_HISTORY_POINTS) : loaded;
+    console.log(`[HISTORY] Loaded ${historyPoints.length} persisted samples from ${HISTORY_FILE}`);
+  } catch (err) {
+    console.warn(`[HISTORY WARN] failed to load: ${err.message}`);
+  }
+}
+
+function flushPersistedHistory() {
+  if (pendingHistoryRows.length === 0) return;
+  const rows = pendingHistoryRows.splice(0, pendingHistoryRows.length);
+  try {
+    fs.mkdirSync(HISTORY_DIR, { recursive: true });
+    if (historyPoints.length >= MAX_HISTORY_POINTS) {
+      const allText = historyPoints.map((p) => `${p.ts},${p.bpm}\n`).join("");
+      fs.writeFileSync(HISTORY_FILE, allText, "utf8");
+    } else {
+      const chunk = rows.map((p) => `${p.ts},${p.bpm}\n`).join("");
+      fs.appendFileSync(HISTORY_FILE, chunk, "utf8");
+    }
+  } catch (err) {
+    console.warn(`[HISTORY WARN] flush failed: ${err.message}`);
+  }
+}
+
+function appendHistorySample(ts, bpm) {
+  if (!Number.isFinite(ts) || ts <= 0 || !Number.isFinite(bpm) || bpm <= 0) return;
+  const pt = { ts, bpm };
+  historyPoints.push(pt);
+  pendingHistoryRows.push(pt);
+  if (historyPoints.length > MAX_HISTORY_POINTS) {
+    historyPoints.splice(0, historyPoints.length - MAX_HISTORY_POINTS);
+  }
+  if (pendingHistoryRows.length >= 1) {
+    flushPersistedHistory();
+  }
+}
+
+function tierOfBpm(bpm) {
+  if (bpm >= 135) return "high";
+  if (bpm >= 100) return "mid";
+  return "low";
+}
+
+function queryHistoryPayload(rangeKey = "all", maxOutputPoints = 420, endMsParam = null) {
+  const nowMs = Date.now();
+  const normalizedRange = String(rangeKey || "all").trim().toLowerCase();
+  const rangeMap = { "10m": 10 * 60000, "30m": 30 * 60000, "1h": 60 * 60000, "6h": 6 * 60 * 60000 };
+  const windowMs = rangeMap[normalizedRange] || null;
+  const totalCount = historyPoints.length;
+  const earliestTs = totalCount > 0 ? historyPoints[0].ts : 0;
+  const latestTs = totalCount > 0 ? historyPoints[totalCount - 1].ts : 0;
+
+  let windowEnd = nowMs;
+  let windowStart = earliestTs;
+  let filtered;
+  if (windowMs) {
+    const reqEnd = Number.isFinite(endMsParam) && endMsParam > 0 ? Math.min(endMsParam, nowMs) : nowMs;
+    windowEnd = reqEnd;
+    windowStart = reqEnd - windowMs;
+    filtered = historyPoints.filter((p) => p.ts >= windowStart && p.ts <= windowEnd);
+  } else {
+    filtered = historyPoints.slice();
+    windowStart = earliestTs;
+    windowEnd = latestTs;
+  }
+
+  if (filtered.length === 0) {
+    return {
+      ok: true,
+      range: normalizedRange,
+      totalCount,
+      earliestTs,
+      latestTs,
+      windowStart,
+      windowEnd,
+      summary: { count: 0, minBpm: 0, minTs: 0, maxBpm: 0, maxTs: 0, avgBpm: 0, firstTs: 0, lastTs: 0, lowPct: 0, midPct: 0, highPct: 0 },
+      points: [],
+      events: []
+    };
+  }
+
+  let minBpm = Infinity, minTs = 0, maxBpm = -Infinity, maxTs = 0, sum = 0;
+  let low = 0, mid = 0, high = 0;
+  for (const p of filtered) {
+    sum += p.bpm;
+    if (p.bpm < minBpm) { minBpm = p.bpm; minTs = p.ts; }
+    if (p.bpm > maxBpm) { maxBpm = p.bpm; maxTs = p.ts; }
+    const t = tierOfBpm(p.bpm);
+    if (t === "low") low++;
+    else if (t === "mid") mid++;
+    else high++;
+  }
+  const total = filtered.length;
+  const lowPct = Math.round((low * 100) / total);
+  const midPct = Math.round((mid * 100) / total);
+  const highPct = Math.max(0, 100 - lowPct - midPct);
+  const summary = {
+    count: total,
+    minBpm,
+    minTs,
+    maxBpm,
+    maxTs,
+    avgBpm: Math.round(sum / total),
+    firstTs: filtered[0].ts,
+    lastTs: filtered[total - 1].ts,
+    lowPct,
+    midPct,
+    highPct
+  };
+
+  let curve = filtered;
+  if (filtered.length > maxOutputPoints && maxOutputPoints >= 4) {
+    const bucketCount = Math.max(1, Math.floor(maxOutputPoints / 2));
+    curve = [];
+    for (let b = 0; b < bucketCount; b++) {
+      const start = Math.floor((b * total) / bucketCount);
+      const end = Math.min(total, Math.floor(((b + 1) * total) / bucketCount));
+      if (start >= end) continue;
+      let mn = filtered[start], mx = filtered[start];
+      for (let i = start + 1; i < end; i++) {
+        if (filtered[i].bpm < mn.bpm) mn = filtered[i];
+        if (filtered[i].bpm > mx.bpm) mx = filtered[i];
+      }
+      if (mn === mx || mn.ts === mx.ts) curve.push(mn);
+      else if (mn.ts < mx.ts) { curve.push(mn); curve.push(mx); }
+      else { curve.push(mx); curve.push(mn); }
+    }
+    const lastPt = filtered[total - 1];
+    if (curve.length === 0 || curve[curve.length - 1].ts !== lastPt.ts) curve.push(lastPt);
+  }
+
+  const events = [];
+  const firstPt = filtered[0];
+  events.push({ ts: firstPt.ts, bpm: firstPt.bpm, tier: tierOfBpm(firstPt.bpm), kind: "START", title: "开始采集" });
+  let prevTier = tierOfBpm(firstPt.bpm);
+  let pendingTier = null;
+  let pendingCount = 0;
+  let lastTransTs = firstPt.ts;
+  let lastCheckTs = firstPt.ts;
+  let addedPeak = firstPt.ts === summary.maxTs;
+  let addedMin = firstPt.ts === summary.minTs;
+
+  function crossesWithHysteresis(bpm, curTier, targetTier) {
+    if (targetTier === curTier) return false;
+    if (curTier === "low" && targetTier === "mid") return bpm >= 103;
+    if (curTier === "mid" && targetTier === "low") return bpm <= 96;
+    if (targetTier === "high") return bpm >= 136;
+    if (curTier === "high") return bpm <= 131;
+    return true;
+  }
+
+  for (let i = 1; i < filtered.length; i++) {
+    const prevPt = filtered[i - 1];
+    const p = filtered[i];
+    const t = tierOfBpm(p.bpm);
+    const gapMs = p.ts - prevPt.ts;
+
+    if (gapMs > 30000) {
+      events.push({ ts: p.ts, bpm: p.bpm, tier: t, kind: "RESUME", title: `中断 ${Math.round(gapMs / 1000)}s 后恢复采集` });
+      prevTier = t;
+      pendingTier = null;
+      pendingCount = 0;
+      lastCheckTs = p.ts;
+    }
+    if (!addedPeak && p.ts === summary.maxTs && summary.maxBpm > summary.minBpm) {
+      addedPeak = true;
+      events.push({ ts: p.ts, bpm: p.bpm, tier: t, kind: "PEAK", title: t === "high" ? "残局最高峰值" : "时段最高心率" });
+    }
+    if (!addedMin && p.ts === summary.minTs && summary.maxBpm > summary.minBpm) {
+      addedMin = true;
+      events.push({ ts: p.ts, bpm: p.bpm, tier: t, kind: "LOW", title: "最低平静点" });
+    }
+    if (t !== prevTier) {
+      if (t === pendingTier) pendingCount++;
+      else { pendingTier = t; pendingCount = 1; }
+      const confirmed = crossesWithHysteresis(p.bpm, prevTier, t) || pendingCount >= 2;
+      if (confirmed && p.ts - lastTransTs >= 10000) {
+        lastTransTs = p.ts;
+        lastCheckTs = p.ts;
+        const title = t === "high" ? "进入高能爆表" : (t === "mid" ? (prevTier === "low" ? "进入对枪升温" : "回落至对枪区") : "回落冷静区间");
+        events.push({ ts: p.ts, bpm: p.bpm, tier: t, kind: `TIER_${t.toUpperCase()}`, title });
+        prevTier = t;
+        pendingTier = null;
+        pendingCount = 0;
+      }
+    } else {
+      pendingTier = null;
+      pendingCount = 0;
+      if (p.ts - lastCheckTs >= 5 * 60000) {
+        lastCheckTs = p.ts;
+        events.push({ ts: p.ts, bpm: p.bpm, tier: t, kind: "TICK", title: "持续记录中" });
+      }
+    }
+  }
+  const tailPt = filtered[total - 1];
+  if (events[events.length - 1]?.ts !== tailPt.ts) {
+    events.push({ ts: tailPt.ts, bpm: tailPt.bpm, tier: tierOfBpm(tailPt.bpm), kind: "LATEST", title: "最新心率" });
+  }
+  events.sort((a, b) => b.ts - a.ts);
+
+  return {
+    ok: true,
+    range: normalizedRange,
+    totalCount,
+    earliestTs,
+    latestTs,
+    windowStart,
+    windowEnd,
+    summary,
+    points: curve,
+    events: events.slice(0, 60)
+  };
+}
+
+function shutdownGracefully() {
+  flushPersistedHistory();
+  if (typeof inputHub !== "undefined" && inputHub) {
+    inputHub.stop();
+  }
+  process.exit(0);
+}
+
+loadPersistedHistory();
+historyFlushTimer = setInterval(flushPersistedHistory, 2000);
+process.on("SIGINT", shutdownGracefully);
+process.on("SIGTERM", shutdownGracefully);
+
+let current = {
+  bpm: 0,
+  heart_rate: 0,
+  sensor_contact: null,
+  connected: false,
+  stale: true,
+  mock: false,
+  ble_state: "IDLE",
+  device: "等待手机反向推流...",
+  address: null,
+  rr_ms: [],
+  seq: 1,
+  ts: Date.now()
+};
+
+let currentStyle = {
+  theme: "neon",
+  scale: 100,
+  fontSize: 68,
+  bgAlpha: -1,
+  zoneColor: true,
+  customColor: "#ff3b6b",
+  showHeart: true,
+  showEcg: true,
+  showUnit: true,
+  showMeta: true
+};
+
+const VALID_THEMES = new Set(["neon", "ecg", "cyber", "glass", "ring", "pixel"]);
+
+const DEFAULT_CAM_CONFIG = {
+  preset: "yt-red",
+  w: 640,
+  h: 360,
+  corner: "chamfer",
+  thick: 6,
+  cornerSize: 18,
+  glow: 70,
+  c1: "#ff0033",
+  c2: "#ff4d6d",
+  showLive: true,
+  showBar: true,
+  showBrackets: true,
+  bpmSync: false,
+  lockRatio: false,
+  obsFit: "ratio",
+  tag: "GAMING LIVE",
+  userEdited: false,
+  updatedAt: 0
+};
+
+let currentCamConfig = { ...DEFAULT_CAM_CONFIG };
+
+function clampNum(v, min, max, fallback) {
+  const n = Number(v);
+  if (!Number.isFinite(n)) return fallback;
+  return Math.max(min, Math.min(max, n));
+}
+
+function sanitizeCamConfig(raw) {
+  if (!raw || typeof raw !== "object") return null;
+  const presets = new Set(["yt-red", "yt-gold", "val-clove", "minimal"]);
+  const corners = new Set(["chamfer", "round", "sharp"]);
+  const hexOk = (s) => typeof s === "string" && /^#[0-9a-fA-F]{6}$/.test(s);
+  return {
+    preset: presets.has(raw.preset) ? raw.preset : currentCamConfig.preset,
+    w: Math.round(clampNum(raw.w, 180, 1920, currentCamConfig.w)),
+    h: Math.round(clampNum(raw.h, 120, 1080, currentCamConfig.h)),
+    corner: corners.has(raw.corner) ? raw.corner : currentCamConfig.corner,
+    thick: Math.round(clampNum(raw.thick, 2, 36, currentCamConfig.thick) * 2) / 2,
+    cornerSize: Math.round(clampNum(raw.cornerSize, 4, 60, currentCamConfig.cornerSize)),
+    glow: Math.round(clampNum(raw.glow, 0, 100, currentCamConfig.glow)),
+    c1: hexOk(raw.c1) ? raw.c1 : currentCamConfig.c1,
+    c2: hexOk(raw.c2) ? raw.c2 : currentCamConfig.c2,
+    showLive: typeof raw.showLive === "boolean" ? raw.showLive : currentCamConfig.showLive,
+    showBar: typeof raw.showBar === "boolean" ? raw.showBar : currentCamConfig.showBar,
+    showBrackets: typeof raw.showBrackets === "boolean" ? raw.showBrackets : currentCamConfig.showBrackets,
+    bpmSync: typeof raw.bpmSync === "boolean" ? raw.bpmSync : currentCamConfig.bpmSync,
+    lockRatio: typeof raw.lockRatio === "boolean" ? raw.lockRatio : currentCamConfig.lockRatio,
+    obsFit: raw.obsFit === "fill" ? "fill" : (raw.obsFit === "ratio" ? "ratio" : currentCamConfig.obsFit),
+    tag: typeof raw.tag === "string" ? raw.tag.slice(0, 24) : currentCamConfig.tag,
+    editorId: typeof raw.editorId === "string" ? raw.editorId.slice(0, 32) : "",
+    userEdited: true,
+    updatedAt: Date.now()
+  };
+}
+
+function loadCamConfig() {
+  try {
+    if (!fs.existsSync(CAM_CONFIG_FILE)) return;
+    const raw = JSON.parse(fs.readFileSync(CAM_CONFIG_FILE, "utf8"));
+    const sanitized = sanitizeCamConfig(raw);
+    if (sanitized) {
+      sanitized.userEdited = raw.userEdited !== false;
+      sanitized.updatedAt = typeof raw.updatedAt === "number" ? raw.updatedAt : Date.now();
+      currentCamConfig = sanitized;
+    }
+  } catch (err) {
+    console.warn(`[CAM-CFG] Load failed: ${err.message}`);
+  }
+}
+
+function saveCamConfig() {
+  try {
+    fs.mkdirSync(HISTORY_DIR, { recursive: true });
+    fs.writeFileSync(CAM_CONFIG_FILE, JSON.stringify(currentCamConfig, null, 2), "utf8");
+  } catch (err) {
+    console.warn(`[CAM-CFG] Save failed: ${err.message}`);
+  }
+}
+
+loadCamConfig();
+
+const wsViewers = new Set();
+const wsPhoneRelays = new Set();
+const sseClients = new Set();
+const waitResolvers = new Set();
+
+function encodeWsFrame(opcode, payloadBuf) {
+  const payload = Buffer.isBuffer(payloadBuf) ? payloadBuf : Buffer.from(String(payloadBuf), "utf8");
+  const len = payload.length;
+  let header;
+  if (len <= 125) {
+    header = Buffer.from([0x80 | (opcode & 0x0f), len]);
+  } else if (len <= 65535) {
+    header = Buffer.alloc(4);
+    header[0] = 0x80 | (opcode & 0x0f);
+    header[1] = 126;
+    header.writeUInt16BE(len, 2);
+  } else {
+    throw new Error("Payload too large");
+  }
+  return Buffer.concat([header, payload]);
+}
+
+function encodeWsText(text) {
+  return encodeWsFrame(0x1, Buffer.from(text, "utf8"));
+}
+
+function createWsReader(onMessage, onClose) {
+  let buf = Buffer.alloc(0);
+  let fragChunks = [];
+  let fragOpcode = 0;
+  return {
+    push(chunk, sock) {
+      buf = Buffer.concat([buf, chunk]);
+      while (buf.length >= 2) {
+        const b0 = buf[0];
+        const b1 = buf[1];
+        const fin = (b0 & 0x80) !== 0;
+        const opcode = b0 & 0x0f;
+        const masked = (b1 & 0x80) !== 0;
+        let len = b1 & 0x7f;
+        let offset = 2;
+        if (len === 126) {
+          if (buf.length < 4) return;
+          len = buf.readUInt16BE(2);
+          offset = 4;
+        } else if (len === 127) {
+          if (buf.length < 10) return;
+          len = Number(buf.readBigUInt64BE(2));
+          offset = 10;
+        }
+        const maskLen = masked ? 4 : 0;
+        if (buf.length < offset + maskLen + len) return;
+
+        let payload = buf.subarray(offset + maskLen, offset + maskLen + len);
+        if (masked) {
+          const mask = buf.subarray(offset, offset + 4);
+          const unmasked = Buffer.alloc(len);
+          for (let i = 0; i < len; i++) {
+            unmasked[i] = payload[i] ^ mask[i % 4];
+          }
+          payload = unmasked;
+        }
+        buf = buf.subarray(offset + maskLen + len);
+
+        if (opcode === 0x8) {
+          try { sock.write(encodeWsFrame(0x8, Buffer.alloc(0))); } catch {}
+          sock.end();
+          onClose();
+          return;
+        }
+        if (opcode === 0x9) {
+          try { sock.write(encodeWsFrame(0xa, payload)); } catch {}
+          continue;
+        }
+        if (opcode === 0xa) {
+          continue;
+        }
+        if (opcode === 0x1 || opcode === 0x2) {
+          if (fin) {
+            fragChunks = [];
+            fragOpcode = 0;
+            onMessage(payload.toString("utf8"));
+          } else {
+            fragOpcode = opcode;
+            fragChunks = [payload];
+          }
+        } else if (opcode === 0x0 && fragOpcode !== 0) {
+          fragChunks.push(payload);
+          if (fin) {
+            const full = Buffer.concat(fragChunks);
+            fragChunks = [];
+            fragOpcode = 0;
+            onMessage(full.toString("utf8"));
+          }
+        }
+      }
+    }
+  };
+}
+
+function sanitizeStyle(input) {
+  if (!input || typeof input !== "object") return null;
+  const s = input.type === "style" && input.style ? input.style : input;
+  const theme = VALID_THEMES.has(s.theme) ? s.theme : currentStyle.theme;
+  const scale = Number.isFinite(Number(s.scale)) ? Math.max(50, Math.min(200, Math.round(Number(s.scale)))) : currentStyle.scale;
+  const fontSize = Number.isFinite(Number(s.fontSize)) ? Math.max(36, Math.min(140, Math.round(Number(s.fontSize)))) : currentStyle.fontSize;
+  const bgAlpha = Number.isFinite(Number(s.bgAlpha)) ? Math.max(-1, Math.min(95, Math.round(Number(s.bgAlpha)))) : currentStyle.bgAlpha;
+  const customColor = typeof s.customColor === "string" && /^#[0-9a-fA-F]{6}$/.test(s.customColor) ? s.customColor : currentStyle.customColor;
+  return {
+    theme,
+    scale,
+    fontSize,
+    bgAlpha,
+    zoneColor: typeof s.zoneColor === "boolean" ? s.zoneColor : currentStyle.zoneColor,
+    customColor,
+    showHeart: typeof s.showHeart === "boolean" ? s.showHeart : currentStyle.showHeart,
+    showEcg: typeof s.showEcg === "boolean" ? s.showEcg : currentStyle.showEcg,
+    showUnit: typeof s.showUnit === "boolean" ? s.showUnit : currentStyle.showUnit,
+    showMeta: typeof s.showMeta === "boolean" ? s.showMeta : currentStyle.showMeta
+  };
+}
+
+function broadcastSnapshot() {
+  const json = JSON.stringify(current);
+  const frame = encodeWsText(json);
+  for (const sock of wsViewers) {
+    if (!sock.destroyed) sock.write(frame);
+    else wsViewers.delete(sock);
+  }
+  const sseFrame = `data: ${json}\n\n`;
+  for (const res of sseClients) {
+    if (!res.destroyed && !res.writableEnded) res.write(sseFrame);
+    else sseClients.delete(res);
+  }
+  for (const resolve of [...waitResolvers]) {
+    resolve(current);
+  }
+}
+
+function broadcastStyle(excludeSocket = null) {
+  const frame = encodeWsText(JSON.stringify({ type: "style", style: currentStyle }));
+  for (const sock of wsViewers) {
+    if (sock === excludeSocket) continue;
+    if (!sock.destroyed) sock.write(frame);
+    else wsViewers.delete(sock);
+  }
+  for (const sock of wsPhoneRelays) {
+    if (sock === excludeSocket) continue;
+    if (!sock.destroyed) sock.write(frame);
+    else wsPhoneRelays.delete(sock);
+  }
+}
+
+function broadcastCamConfig(excludeSocket = null) {
+  const frame = encodeWsText(JSON.stringify({ type: "cam_config", config: currentCamConfig }));
+  for (const sock of wsViewers) {
+    if (sock === excludeSocket) continue;
+    if (!sock.destroyed) sock.write(frame);
+    else wsViewers.delete(sock);
+  }
+}
+
+function broadcastViewerJson(obj, excludeSocket = null) {
+  const frame = encodeWsText(JSON.stringify(obj));
+  for (const sock of wsViewers) {
+    if (sock === excludeSocket) continue;
+    if (!sock.destroyed) sock.write(frame);
+    else wsViewers.delete(sock);
+  }
+}
+
+const inputHub = createInputHub({
+  historyDir: HISTORY_DIR,
+  agentBinaryPath: RAWINPUT_AGENT_BIN,
+  broadcastViewerJson,
+  autoSpawnAgent: AUTO_SPAWN_INPUT_AGENT,
+});
+
+function applyIncomingSnapshot(data) {
+  if (!data || typeof data !== "object") return;
+  const bpm = typeof data.bpm === "number" ? data.bpm : (typeof data.heart_rate === "number" ? data.heart_rate : 0);
+  current = {
+    ...current,
+    ...data,
+    bpm,
+    heart_rate: bpm,
+    seq: current.seq + 1,
+    ts: Date.now()
+  };
+  if (!current.mock && !current.stale && bpm > 0) {
+    appendHistorySample(current.ts, bpm);
+  }
+  broadcastSnapshot();
+}
+
+let mockTimer = null;
+let mockTick = 0;
+function setMockEnabled(enabled, fixedBpm = null) {
+  if (mockTimer) {
+    clearInterval(mockTimer);
+    mockTimer = null;
+  }
+  if (!enabled) {
+    if (current.mock) {
+      current = {
+        ...current,
+        bpm: 0,
+        heart_rate: 0,
+        connected: false,
+        stale: true,
+        mock: false,
+        device: "等待手机反向推流...",
+        seq: current.seq + 1,
+        ts: Date.now()
+      };
+      broadcastSnapshot();
+    }
+    return;
+  }
+  const emit = () => {
+    const bpm = fixedBpm ?? Math.round(92 + 24 * Math.sin(mockTick * 0.25) + 10 * Math.cos(mockTick * 0.09));
+    mockTick++;
+    applyIncomingSnapshot({
+      bpm,
+      sensor_contact: true,
+      connected: true,
+      stale: false,
+      mock: true,
+      ble_state: "CONNECTED",
+      device: "本地演示模式",
+      rr_ms: [Math.round(60000 / Math.max(40, bpm))]
+    });
+  };
+  emit();
+  mockTimer = setInterval(emit, 1000);
+}
+
+if (DEMO_ON_START) {
+  setMockEnabled(true);
+}
+
+function readJsonBody(req) {
+  return new Promise((resolve) => {
+    const chunks = [];
+    let total = 0;
+    req.on("data", (c) => {
+      total += c.length;
+      if (total <= 65536) chunks.push(c);
+    });
+    req.on("end", () => {
+      try {
+        resolve(JSON.parse(Buffer.concat(chunks).toString("utf8") || "{}"));
+      } catch {
+        resolve(null);
+      }
+    });
+    req.on("error", () => resolve(null));
+  });
+}
+
+const server = http.createServer(async (req, res) => {
+  const url = new URL(req.url, `http://${req.headers.host || "127.0.0.1"}`);
+  res.setHeader("Access-Control-Allow-Origin", "*");
+  res.setHeader("Access-Control-Allow-Methods", "GET, POST, DELETE, OPTIONS");
+  res.setHeader("Access-Control-Allow-Headers", "Content-Type");
+
+  if (req.method === "OPTIONS") {
+    res.writeHead(204);
+    res.end();
+    return;
+  }
+
+  if (url.pathname === "/cam" || url.pathname === "/cam.html") {
+    if (!fs.existsSync(CAM_HTML_PATH)) {
+      res.writeHead(404, { "Content-Type": "text/plain; charset=utf-8" });
+      res.end("cam.html not found");
+      return;
+    }
+    res.writeHead(200, { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-cache, no-store, must-revalidate" });
+    if (req.method === "HEAD") {
+      res.end("");
+      return;
+    }
+    let html = fs.readFileSync(CAM_HTML_PATH, "utf8");
+    const camCfgScript = `<script>window.__CAM_CONFIG__=${JSON.stringify(currentCamConfig).replace(/</g, "\\u003c")};</script>`;
+    html = html.replace("<!--CAM_CONFIG-->", camCfgScript);
+    res.end(html);
+    return;
+  }
+
+  if (url.pathname === "/input" || url.pathname === "/input.html") {
+    if (!fs.existsSync(INPUT_HTML_PATH)) {
+      res.writeHead(404, { "Content-Type": "text/plain; charset=utf-8" });
+      res.end("input.html not found");
+      return;
+    }
+    res.writeHead(200, { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-cache, no-store, must-revalidate" });
+    if (req.method === "HEAD") {
+      res.end("");
+      return;
+    }
+    let html = fs.readFileSync(INPUT_HTML_PATH, "utf8");
+    const inputBoot =
+      `<script>window.__INPUT_CONFIG__=${JSON.stringify(inputHub.getConfig()).replace(/</g, "\\u003c")};` +
+      `window.__INPUT_STATUS__=${JSON.stringify(inputHub.getStatusSnapshot()).replace(/</g, "\\u003c")};</script>`;
+    html = html.replace("<!--INPUT_CONFIG-->", inputBoot);
+    res.end(html);
+    return;
+  }
+
+  if (url.pathname === "/" || url.pathname === "/obs" || url.pathname === "/index.html") {
+    let html = fs.readFileSync(HTML_PATH, "utf8");
+    const host = req.headers.host || `127.0.0.1:${PORT}`;
+    const cfg = `<script>window.__PULSE_CONFIG__={host:"${host}",wsUrl:"ws://${host}/ws",sseUrl:"/events",pollUrl:"/heartrate",jsonpUrl:"/heartrate.js",camUrl:"/cam",inputUrl:"/input"};</script>`;
+    html = html.replace("<!--PULSE_CONFIG-->", cfg);
+    res.writeHead(200, { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-cache, no-store, must-revalidate" });
+    res.end(html);
+    return;
+  }
+
+  if (url.pathname === "/heartrate" || url.pathname === "/api/hr") {
+    const wait = url.searchParams.get("wait");
+    const afterRaw = url.searchParams.get("after");
+    const afterSeq = afterRaw !== null ? Number(afterRaw) : NaN;
+    if (wait === "1" || wait === "true") {
+      if (Number.isFinite(afterSeq) && afterSeq >= 0 && current.seq > afterSeq) {
+        res.writeHead(200, { "Content-Type": "application/json; charset=utf-8" });
+        res.end(JSON.stringify(current));
+        return;
+      }
+      let settled = false;
+      let onUpdate = null;
+      const timer = setTimeout(() => {
+        if (settled) return;
+        settled = true;
+        if (onUpdate) waitResolvers.delete(onUpdate);
+        res.writeHead(200, { "Content-Type": "application/json; charset=utf-8" });
+        res.end(JSON.stringify(current));
+      }, 20000);
+      onUpdate = (snap) => {
+        if (settled) return;
+        if (Number.isFinite(afterSeq) && afterSeq >= 0 && snap.seq <= afterSeq) return;
+        settled = true;
+        clearTimeout(timer);
+        waitResolvers.delete(onUpdate);
+        res.writeHead(200, { "Content-Type": "application/json; charset=utf-8" });
+        res.end(JSON.stringify(snap));
+      };
+      waitResolvers.add(onUpdate);
+      req.on("close", () => {
+        settled = true;
+        clearTimeout(timer);
+        waitResolvers.delete(onUpdate);
+      });
+      return;
+    }
+    res.writeHead(200, { "Content-Type": "application/json; charset=utf-8" });
+    res.end(JSON.stringify(current));
+    return;
+  }
+
+  if (url.pathname === "/json") {
+    res.writeHead(200, { "Content-Type": "application/json; charset=utf-8" });
+    res.end(JSON.stringify({ bpm: current.bpm, measured_at: new Date(current.ts).toISOString() }));
+    return;
+  }
+
+  if (url.pathname === "/heartrate.js") {
+    const rawCb = url.searchParams.get("callback") || "";
+    const cb = /^[A-Za-z0-9_.]{1,64}$/.test(rawCb) ? rawCb : "__pulseJsonp";
+    res.writeHead(200, { "Content-Type": "application/javascript; charset=utf-8" });
+    res.end(`window["${cb}"]&&window["${cb}"](${JSON.stringify(current)});`);
+    return;
+  }
+
+  if (url.pathname === "/events") {
+    res.writeHead(200, {
+      "Content-Type": "text/event-stream; charset=utf-8",
+      "Cache-Control": "no-cache, no-store",
+      Connection: "keep-alive"
+    });
+    res.write(`data: ${JSON.stringify(current)}\n\n`);
+    sseClients.add(res);
+    const keepalive = setInterval(() => {
+      if (!res.destroyed && !res.writableEnded) res.write(": keepalive\n\n");
+    }, 8000);
+    req.on("close", () => {
+      clearInterval(keepalive);
+      sseClients.delete(res);
+    });
+    return;
+  }
+
+  if (url.pathname === "/api/push" && req.method === "POST") {
+    const body = await readJsonBody(req);
+    if (!body) {
+      res.writeHead(400, { "Content-Type": "application/json; charset=utf-8" });
+      res.end(JSON.stringify({ ok: false, error: "Invalid JSON" }));
+      return;
+    }
+    const snap = body.type === "snapshot" && body.data ? body.data : body;
+    console.log(`[HTTP PUSH] from ${req.socket.remoteAddress} bpm=${snap.bpm}`);
+    setMockEnabled(false);
+    applyIncomingSnapshot(snap);
+    res.writeHead(200, { "Content-Type": "application/json; charset=utf-8" });
+    res.end(JSON.stringify({ ok: true, seq: current.seq, style: currentStyle }));
+    return;
+  }
+
+  if (url.pathname === "/api/style") {
+    if (req.method === "POST") {
+      const body = await readJsonBody(req);
+      const next = sanitizeStyle(body);
+      if (next) {
+        currentStyle = next;
+        broadcastStyle();
+      }
+    }
+    res.writeHead(200, { "Content-Type": "application/json; charset=utf-8" });
+    res.end(JSON.stringify(currentStyle));
+    return;
+  }
+
+  if (url.pathname === "/api/cam-config") {
+    if (req.method === "POST") {
+      const body = await readJsonBody(req);
+      const next = sanitizeCamConfig(body);
+      if (next) {
+        currentCamConfig = next;
+        saveCamConfig();
+        broadcastCamConfig();
+      }
+    }
+    res.writeHead(200, { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" });
+    res.end(JSON.stringify(currentCamConfig));
+    return;
+  }
+
+  if (url.pathname === "/api/input-config") {
+    if (req.method === "POST") {
+      const body = await readJsonBody(req);
+      inputHub.updateConfig(body);
+    }
+    res.writeHead(200, { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" });
+    res.end(JSON.stringify(inputHub.getConfig()));
+    return;
+  }
+
+  if (url.pathname === "/api/input-status") {
+    res.writeHead(200, { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" });
+    res.end(JSON.stringify(inputHub.getStatusSnapshot()));
+    return;
+  }
+
+  if (url.pathname === "/api/input-event") {
+    if (req.method === "POST") {
+      const body = await readJsonBody(req);
+      let handled = false;
+      if (Array.isArray(body?.events)) {
+        for (const ev of body.events) {
+          handled = inputHub.handleAgentPayload(ev, "http") || handled;
+        }
+      } else {
+        handled = inputHub.handleAgentPayload(body, "http");
+      }
+      res.writeHead(handled ? 200 : 400, { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" });
+      res.end(JSON.stringify({ ok: handled, status: inputHub.getStatusSnapshot() }));
+      return;
+    }
+    res.writeHead(405, { "Content-Type": "application/json; charset=utf-8" });
+    res.end(JSON.stringify({ ok: false, error: "Method Not Allowed" }));
+    return;
+  }
+
+  if (url.pathname === "/api/history") {
+    if (req.method === "DELETE") {
+      historyPoints = [];
+      pendingHistoryRows = [];
+      try { if (fs.existsSync(HISTORY_FILE)) fs.unlinkSync(HISTORY_FILE); } catch {}
+    }
+    const range = url.searchParams.get("range") || "all";
+    const endRaw = url.searchParams.get("end");
+    const endMs = endRaw ? Number(endRaw) : null;
+    res.writeHead(200, { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" });
+    res.end(JSON.stringify(queryHistoryPayload(range, 420, Number.isFinite(endMs) ? endMs : null)));
+    return;
+  }
+
+  if (url.pathname === "/api/history/clear") {
+    if (req.method === "POST" || req.method === "DELETE") {
+      historyPoints = [];
+      pendingHistoryRows = [];
+      try { if (fs.existsSync(HISTORY_FILE)) fs.unlinkSync(HISTORY_FILE); } catch {}
+    }
+    res.writeHead(200, { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" });
+    res.end(JSON.stringify({ ok: true }));
+    return;
+  }
+
+  if (url.pathname === "/api/mock") {
+    const enable = url.searchParams.get("enable");
+    const bpm = url.searchParams.get("bpm") ? Number(url.searchParams.get("bpm")) : null;
+    if (enable === "1" || enable === "true") setMockEnabled(true, Number.isFinite(bpm) ? bpm : null);
+    else if (enable === "0" || enable === "false") setMockEnabled(false);
+    else if (Number.isFinite(bpm)) setMockEnabled(true, bpm);
+    res.writeHead(200, { "Content-Type": "application/json; charset=utf-8" });
+    res.end(JSON.stringify(current));
+    return;
+  }
+
+  if (url.pathname === "/api/health") {
+    const actualPort = server.address()?.port || PORT;
+    const inputSnap = inputHub.getStatusSnapshot();
+    res.writeHead(200, { "Content-Type": "application/json; charset=utf-8" });
+    res.end(JSON.stringify({
+      ok: true,
+      port: actualPort,
+      viewers: wsViewers.size + sseClients.size,
+      phoneRelays: wsPhoneRelays.size,
+      bpm: current.bpm,
+      connected: current.connected,
+      mock: current.mock,
+      input: {
+        agentConnected: inputSnap.agentConnected,
+        mode: inputSnap.mode,
+        desktop: inputSnap.desktop,
+        eventCount: inputSnap.eventCount,
+        kps: inputSnap.kps,
+        apm: inputSnap.apm,
+      },
+    }));
+    return;
+  }
+
+  if (url.pathname === "/app-debug.apk" || url.pathname === "/download" || url.pathname === "/release.apk") {
+    const useRelease = fs.existsSync(RELEASE_APK_PATH) && url.pathname !== "/app-debug.apk";
+    const filePath = useRelease ? RELEASE_APK_PATH : (fs.existsSync(RELEASE_APK_PATH) ? RELEASE_APK_PATH : DEBUG_APK_PATH);
+    if (!fs.existsSync(filePath)) {
+      res.writeHead(404);
+      res.end("APK not built");
+      return;
+    }
+    console.log(`[APK DOWNLOAD] ${req.socket.remoteAddress} -> ${path.basename(filePath)}`);
+    const stat = fs.statSync(filePath);
+    const fname = path.basename(filePath).includes("release") ? "MiBandPulse-v1.3.0-release.apk" : "MiBandPulse-v1.3.0-debug.apk";
+    res.writeHead(200, {
+      "Content-Type": "application/vnd.android.package-archive",
+      "Content-Length": stat.size,
+      "Content-Disposition": `attachment; filename="${fname}"`,
+      "Cache-Control": "no-store"
+    });
+    fs.createReadStream(filePath).pipe(res);
+    return;
+  }
+
+  res.writeHead(404);
+  res.end("Not Found");
+});
+
+server.on("upgrade", (req, socket) => {
+  const key = req.headers["sec-websocket-key"];
+  if (!key) {
+    socket.destroy();
+    return;
+  }
+  const url = new URL(req.url, `http://${req.headers.host || "127.0.0.1"}`);
+  const accept = crypto
+    .createHash("sha1")
+    .update(key + "258EAFA5-E914-47DA-95CA-C5AB0DC85B11")
+    .digest("base64");
+  socket.write(
+    "HTTP/1.1 101 Switching Protocols\r\n" +
+      "Upgrade: websocket\r\n" +
+      "Connection: Upgrade\r\n" +
+      `Sec-WebSocket-Accept: ${accept}\r\n\r\n`
+  );
+  socket.setNoDelay(true);
+  socket.setKeepAlive(true, 5000);
+
+  if (url.pathname === "/ws-relay") {
+    wsPhoneRelays.add(socket);
+    console.log(`[WS-RELAY CONNECTED] phone=${socket.remoteAddress} total=${wsPhoneRelays.size}`);
+    socket.write(encodeWsText(JSON.stringify({ type: "style", style: currentStyle })));
+    const reader = createWsReader(
+      (text) => {
+        try {
+          const msg = JSON.parse(text);
+          if (msg.type === "style" && msg.style) {
+            const next = sanitizeStyle(msg.style);
+            if (next) {
+              currentStyle = next;
+              broadcastStyle(socket);
+            }
+          } else if (msg.type === "snapshot" && msg.data) {
+            setMockEnabled(false);
+            applyIncomingSnapshot(msg.data);
+          } else if (typeof msg.bpm === "number" || typeof msg.heart_rate === "number") {
+            setMockEnabled(false);
+            applyIncomingSnapshot(msg);
+          }
+        } catch {}
+      },
+      () => {
+        wsPhoneRelays.delete(socket);
+        console.log(`[WS-RELAY CLOSED] phone=${socket.remoteAddress} total=${wsPhoneRelays.size}`);
+      }
+    );
+    socket.on("data", (chunk) => reader.push(chunk, socket));
+    socket.on("close", () => wsPhoneRelays.delete(socket));
+    socket.on("error", () => wsPhoneRelays.delete(socket));
+    return;
+  }
+
+  if (url.pathname === "/ws-input") {
+    inputHub.attachAgentSocket(socket, createWsReader);
+    return;
+  }
+
+  wsViewers.add(socket);
+  socket.write(encodeWsText(JSON.stringify(current)));
+  socket.write(encodeWsText(JSON.stringify({ type: "style", style: currentStyle })));
+  socket.write(encodeWsText(JSON.stringify({ type: "cam_config", config: currentCamConfig })));
+  for (const frameObj of inputHub.getInitialWsFrames()) {
+    socket.write(encodeWsText(JSON.stringify(frameObj)));
+  }
+  const reader = createWsReader(
+    (text) => {
+      try {
+        const msg = JSON.parse(text);
+        if (msg.type === "style" && msg.style) {
+          const next = sanitizeStyle(msg.style);
+          if (next) {
+            currentStyle = next;
+            broadcastStyle(socket);
+          }
+        } else if (msg.type === "cam_config" && msg.config) {
+          const next = sanitizeCamConfig(msg.config);
+          if (next) {
+            currentCamConfig = next;
+            saveCamConfig();
+            broadcastCamConfig(socket);
+          }
+        } else if (msg.type === "input_config" && msg.config) {
+          inputHub.updateConfig(msg.config, socket);
+        } else if (msg.type === "input_event" || msg.type === "clear_all") {
+          inputHub.handleAgentPayload(msg, "ws-test");
+        } else if (msg.type === "command") {
+          const frame = encodeWsText(JSON.stringify(msg));
+          for (const p of wsPhoneRelays) {
+            if (!p.destroyed) p.write(frame);
+          }
+        }
+      } catch {}
+    },
+    () => wsViewers.delete(socket)
+  );
+  socket.on("data", (chunk) => reader.push(chunk, socket));
+  socket.on("close", () => wsViewers.delete(socket));
+  socket.on("error", () => wsViewers.delete(socket));
+});
+
+const IGNORED_IFACE_PATTERN = /(loopback|mihomo|clash|meta|wintun|wireguard|\btun\b|\btap\b|\bwg\d*\b|radmin|zerotier|tailscale|vethernet|hyper-v|wsl|vmware|vbox|virtualbox|bluetooth)/i;
+
+function isVirtualOrProxyIp(ip) {
+  if (!ip) return true;
+  if (ip.startsWith("127.") || ip.startsWith("169.254.")) return true;
+  // Clash / Mihomo fake-ip (198.18.0.0/15) & Radmin VPN (26.0.0.0/8)
+  if (ip.startsWith("198.18.") || ip.startsWith("198.19.") || ip.startsWith("26.")) return true;
+  if (/^100\.(6[4-9]|[7-9]\d|1[01]\d|12[0-7])\./.test(ip)) return true;
+  return false;
+}
+
+function listPhysicalLanIps() {
+  const ips = [];
+  const nets = os.networkInterfaces();
+  for (const name of Object.keys(nets)) {
+    if (IGNORED_IFACE_PATTERN.test(name)) continue;
+    for (const info of nets[name] || []) {
+      if (info.family === "IPv4" && !info.internal && !isVirtualOrProxyIp(info.address)) {
+        ips.push(info.address);
+      }
+    }
+  }
+  return ips;
+}
+
+function listLanIps() {
+  const out = [];
+  const nets = os.networkInterfaces();
+  for (const name of Object.keys(nets)) {
+    if (IGNORED_IFACE_PATTERN.test(name)) continue;
+    for (const info of nets[name] || []) {
+      if (info.family === "IPv4" && !info.internal && !isVirtualOrProxyIp(info.address)) {
+        out.push(`${name}: ${info.address}`);
+      }
+    }
+  }
+  return out;
+}
+
+const DISCOVERY_PORT = Number(process.env.DISCOVERY_PORT || 3031);
+if (!DISABLE_UDP_DISCOVERY) {
+  const udpServer = dgram.createSocket({ type: "udp4", reuseAddr: true });
+  udpServer.on("message", (msg, rinfo) => {
+    if (msg.toString("utf8").trim() === "MIBAND_DISCOVER") {
+      const activePort = server.address()?.port || PORT;
+      const payload = Buffer.from(JSON.stringify({ ok: true, port: activePort, ips: listPhysicalLanIps() }), "utf8");
+      udpServer.send(payload, rinfo.port, rinfo.address, () => {});
+    }
+  });
+  udpServer.on("error", (err) => {
+    console.warn(`[UDP DISCOVERY WARN] port=${DISCOVERY_PORT} ${err.message}`);
+  });
+  udpServer.bind(DISCOVERY_PORT, "0.0.0.0", () => {
+    console.log(`UDP Auto-Discovery listening on 0.0.0.0:${DISCOVERY_PORT} (for zero-config phone search)`);
+  });
+}
+
+inputHub.startChildAgentIfEnabled();
+
+server.listen(PORT, "0.0.0.0", () => {
+  const actualPort = server.address()?.port || PORT;
+  console.log(`OBS Streamer Suite Server running on port ${actualPort}`);
+  console.log(`  Pulse Overlay (OBS):  http://127.0.0.1:${actualPort}/?obs=1`);
+  console.log(`  Cam Frame     (OBS):  http://127.0.0.1:${actualPort}/cam?obs=1`);
+  console.log(`  Input Overlay (OBS):  http://127.0.0.1:${actualPort}/input?obs=1`);
+  console.log(`Local LAN IPs (enter in Phone App): ${listLanIps().join(" | ") || "127.0.0.1"}`);
+});

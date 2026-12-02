@@ -1,0 +1,83 @@
+name: CI
+
+on:
+  push:
+    branches: ["main"]
+  pull_request:
+    branches: ["main"]
+
+jobs:
+  python-node-and-codec:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+
+      - name: Compile and run portable Raw Input codec test
+        run: |
+          g++ -std=c++17 -Wall -Wextra -Werror -O2 native/rawinput-agent/tests/rawinput_codec_test.cpp -o /tmp/rawinput_codec_test
+          /tmp/rawinput_codec_test
+
+      - name: Node syntax and unit/integration checks
+        run: |
+          node --check overlay/lib/input-hub.mjs
+          node --check overlay/server.mjs
+          node --check overlay/preview-server.mjs
+          node --test tests/test_server_and_input.mjs
+
+      - name: Python repository hygiene and unit tests
+        run: |
+          python -m compileall -q scripts tests
+          python scripts/verify_repo.py
+          python -m unittest discover -s tests -v
+
+  windows-native-agent:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+
+      - uses: ilammy/msvc-dev-cmd@v1
+        with:
+          arch: x64
+
+      - name: Build MIT rawinput-agent.exe and run self-test
+        shell: pwsh
+        run: |
+          ./scripts/build_native.ps1 -RunSelfTest
+          node --test tests/test_server_and_input.mjs
+          New-Item -ItemType Directory -Force -Path native/rawinput-agent/build | Out-Null
+          cl /nologo /EHsc /O2 /W4 /std:c++17 /Fo:native/rawinput-agent/build/ /Fe:native/rawinput-agent/build/codec_test.exe native/rawinput-agent/tests/rawinput_codec_test.cpp
+          ./native/rawinput-agent/build/codec_test.exe
+
+      - name: Upload Windows binary artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: rawinput-agent-win64
+          path: overlay/bin/rawinput-agent.exe
+
+  android:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: "temurin"
+          java-version: "17"
+
+      - uses: gradle/actions/setup-gradle@v4
+
+      - name: Test, lint, and build debug APK
+        working-directory: android
+        run: ./gradlew testDebugUnitTest lintDebug assembleDebug --no-daemon
