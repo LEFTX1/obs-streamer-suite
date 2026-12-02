@@ -122,6 +122,8 @@ export function createInputHub({
   let pressHead = 0;
   const wsAgentSockets = new Set();
   let childProc = null;
+  let childRespawnTimer = null;
+  let consecutiveChildExits = 0;
   let stopped = false;
   let pendingMoveDx = 0;
   let pendingMoveDy = 0;
@@ -360,7 +362,12 @@ export function createInputHub({
   function startChildAgentIfEnabled() {
     if (stopped || !autoSpawnAgent || process.platform !== "win32") return false;
     if (!agentBinaryPath || !fs.existsSync(agentBinaryPath) || childProc) return false;
+    if (childRespawnTimer) {
+      clearTimeout(childRespawnTimer);
+      childRespawnTimer = null;
+    }
 
+    const spawnedAt = Date.now();
     const proc = spawn(agentBinaryPath, ["--stdout", "--allow-multiple"], {
       windowsHide: true,
       stdio: ["ignore", "pipe", "pipe"],
@@ -378,6 +385,9 @@ export function createInputHub({
         if (line) {
           try {
             const obj = JSON.parse(line);
+            if (obj.type === "agent_hello") {
+              consecutiveChildExits = 0;
+            }
             if (wsAgentSockets.size === 0 || obj.type !== "agent_hello") {
               handleAgentPayload(obj, "child-stdout");
             }
@@ -401,8 +411,18 @@ export function createInputHub({
         activeKeys.clear();
         emitViewer({ type: "input_status", status: getStatusSnapshot() });
       }
-      if (!stopped && code !== 0) {
-        console.warn(`[INPUT-AGENT] exited with code ${code}`);
+      if (!stopped && autoSpawnAgent) {
+        if (Date.now() - spawnedAt > 10000) {
+          consecutiveChildExits = 0;
+        }
+        consecutiveChildExits += 1;
+        const delayMs = Math.min(10000, 1000 * Math.pow(2, Math.min(3, consecutiveChildExits - 1)));
+        console.warn(`[INPUT-AGENT] exited with code ${code}; restarting in ${delayMs}ms`);
+        childRespawnTimer = setTimeout(() => {
+          childRespawnTimer = null;
+          startChildAgentIfEnabled();
+        }, delayMs);
+        if (typeof childRespawnTimer.unref === "function") childRespawnTimer.unref();
       }
     });
     return true;
@@ -410,6 +430,10 @@ export function createInputHub({
 
   function stop() {
     stopped = true;
+    if (childRespawnTimer) {
+      clearTimeout(childRespawnTimer);
+      childRespawnTimer = null;
+    }
     if (moveFlushTimer) {
       clearTimeout(moveFlushTimer);
       moveFlushTimer = null;

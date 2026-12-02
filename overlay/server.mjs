@@ -368,6 +368,7 @@ historyFlushTimer = setInterval(() => {
 if (typeof historyFlushTimer.unref === "function") historyFlushTimer.unref();
 process.on("SIGINT", shutdownGracefully);
 process.on("SIGTERM", shutdownGracefully);
+process.on("SIGBREAK", shutdownGracefully);
 
 let current = {
   bpm: 0,
@@ -1263,8 +1264,11 @@ function listLanIps() {
 }
 
 const DISCOVERY_PORT = Number(process.env.DISCOVERY_PORT || 3031);
-if (!DISABLE_UDP_DISCOVERY) {
-  const udpServer = dgram.createSocket({ type: "udp4", reuseAddr: true });
+let udpServer = null;
+
+function startUdpDiscovery() {
+  if (DISABLE_UDP_DISCOVERY || udpServer) return;
+  udpServer = dgram.createSocket({ type: "udp4", reuseAddr: true });
   udpServer.on("message", (msg, rinfo) => {
     if (msg.toString("utf8").trim() === "MIBAND_DISCOVER") {
       const activePort = server.address()?.port || PORT;
@@ -1280,9 +1284,27 @@ if (!DISABLE_UDP_DISCOVERY) {
   });
 }
 
-inputHub.startChildAgentIfEnabled();
+server.on("error", (err) => {
+  if (err && err.code === "EADDRINUSE") {
+    console.warn(`[SERVER] Port ${PORT} is already in use; assuming OBS Streamer Suite is already running.`);
+    clearInterval(historyFlushTimer);
+    if (typeof inputHub !== "undefined" && inputHub) {
+      inputHub.stop();
+    }
+    process.exit(0);
+  }
+  console.error(`[SERVER ERROR] ${err?.message || err}`);
+  clearInterval(historyFlushTimer);
+  flushPersistedHistorySync();
+  if (typeof inputHub !== "undefined" && inputHub) {
+    inputHub.stop();
+  }
+  process.exit(1);
+});
 
 server.listen(PORT, "0.0.0.0", () => {
+  startUdpDiscovery();
+  inputHub.startChildAgentIfEnabled();
   const actualPort = server.address()?.port || PORT;
   console.log(`OBS Streamer Suite Server running on port ${actualPort}`);
   console.log(`  Pulse Overlay (OBS):  http://127.0.0.1:${actualPort}/?obs=1`);

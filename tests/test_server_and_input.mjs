@@ -392,3 +392,47 @@ test("unified overlay server integrates /, /cam, /input, /ws-input, and /api/inp
     fs.rmSync(tmpDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   }
 });
+
+test("server exits gracefully (code 0) on EADDRINUSE without crash loop", async () => {
+  const occupied = net.createServer();
+  await new Promise((resolve) => occupied.listen(0, "0.0.0.0", resolve));
+  const { port } = occupied.address();
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "oss-eaddrinuse-"));
+
+  try {
+    const proc = spawn(process.execPath, [path.join(REPO_ROOT, "overlay", "server.mjs")], {
+      cwd: REPO_ROOT,
+      env: {
+        ...process.env,
+        PORT: String(port),
+        DISABLE_UDP_DISCOVERY: "1",
+        AUTO_SPAWN_INPUT_AGENT: "0",
+        HISTORY_DIR: tmpDir,
+      },
+      stdio: ["ignore", "pipe", "pipe"],
+    });
+
+    let stderr = "";
+    proc.stderr.setEncoding("utf8");
+    proc.stderr.on("data", (chunk) => {
+      stderr += chunk;
+    });
+
+    const exitCode = await new Promise((resolve, reject) => {
+      const timer = setTimeout(() => {
+        proc.kill();
+        reject(new Error("duplicate server did not exit on EADDRINUSE"));
+      }, 5000);
+      proc.once("exit", (code) => {
+        clearTimeout(timer);
+        resolve(code);
+      });
+    });
+
+    assert.equal(exitCode, 0);
+    assert.match(stderr, /EADDRINUSE|already in use/i);
+  } finally {
+    await new Promise((resolve) => occupied.close(() => resolve()));
+    fs.rmSync(tmpDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
+  }
+});
