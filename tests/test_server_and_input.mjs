@@ -144,11 +144,13 @@ test("sanitizeInputConfig clamps ranges and validates themes/layouts", () => {
       slant: -10,
       borderWidth: 2.4,
       glow: 150,
+      overallOpacity: 8,
       idleOpacity: -12,
       idleDelayMs: 25000,
       idleFill: 99,
       fadeMs: 900,
       showMouse: false,
+      moveSensitivity: 999,
       bpmSync: true,
       editorId: "inp-test-client",
     },
@@ -163,10 +165,12 @@ test("sanitizeInputConfig clamps ranges and validates themes/layouts", () => {
   assert.equal(clean.slant, 0);
   assert.equal(clean.borderWidth, 2.5);
   assert.equal(clean.glow, 100);
+  assert.equal(clean.overallOpacity, 15);
   assert.equal(clean.idleOpacity, 0);
   assert.equal(clean.idleDelayMs, 15000);
   assert.equal(clean.idleFill, 85);
   assert.equal(clean.fadeMs, 350);
+  assert.equal(clean.moveSensitivity, 300);
   assert.equal(clean.showMouse, false);
   assert.equal(clean.bpmSync, true);
   assert.equal(clean.editorId, "inp-test-client");

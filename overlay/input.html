@@ -227,6 +227,8 @@
     flex-direction: column;
     align-items: flex-start;
     gap: 8px;
+    opacity: var(--master-op, 1);
+    transition: opacity 0.15s ease;
   }
 
   .theme-cyber-outline {
@@ -650,6 +652,10 @@
             <input type="range" id="cfg-glow" min="0" max="100" step="5" value="75" />
           </div>
           <div class="ctrl-row">
+            <div class="ctrl-label"><span>整体透明度 (全局总控)</span><span class="ctrl-val" id="lbl-master-opacity">100%</span></div>
+            <input type="range" id="cfg-master-opacity" min="15" max="100" step="5" value="100" />
+          </div>
+          <div class="ctrl-row">
             <div class="ctrl-label"><span>单键闲置淡化透明度 (0=全隐身)</span><span class="ctrl-val" id="lbl-opacity">35%</span></div>
             <input type="range" id="cfg-opacity" min="0" max="100" step="2" value="35" />
           </div>
@@ -662,8 +668,12 @@
             <input type="range" id="cfg-fill" min="0" max="85" step="2" value="8" />
           </div>
           <div class="ctrl-row">
-            <div class="ctrl-label"><span>松手淡出残影</span><span class="ctrl-val" id="lbl-fade">80 ms</span></div>
-            <input type="range" id="cfg-fade" min="0" max="350" step="10" value="80" />
+            <div class="ctrl-label"><span>鼠标晃动感应灵敏度</span><span class="ctrl-val" id="lbl-move-sens">100%</span></div>
+            <input type="range" id="cfg-move-sens" min="20" max="300" step="10" value="100" />
+          </div>
+          <div class="ctrl-row">
+            <div class="ctrl-label"><span>松手淡出响应 (残影)</span><span class="ctrl-val" id="lbl-fade">75 ms</span></div>
+            <input type="range" id="cfg-fade" min="0" max="350" step="10" value="75" />
           </div>
         </div>
 
@@ -717,11 +727,13 @@
     slant: 10,
     borderWidth: 1.5,
     glow: 70,
+    overallOpacity: 100,
     idleOpacity: 35,
     idleDelayMs: 2000,
     idleFill: 8,
     showMouse: true,
     showMove: false,
+    moveSensitivity: 100,
     showApm: false,
     bpmSync: false,
     fadeMs: 75,
@@ -977,6 +989,7 @@
     root.style.setProperty('--press-fg', cfg.pressColor);
     root.style.setProperty('--border-w', String(cfg.borderWidth));
     root.style.setProperty('--glow-px', ((glowStrength / 100) * 16).toFixed(1) + 'px');
+    root.style.setProperty('--master-op', (Number(cfg.overallOpacity ?? 100) / 100).toFixed(2));
     root.style.setProperty('--idle-op', (cfg.idleOpacity / 100).toFixed(2));
     root.style.setProperty('--idle-fill', (Number(cfg.idleFill ?? 8) / 100).toFixed(2));
     root.style.setProperty('--fade-ms', cfg.fadeMs + 'ms');
@@ -1004,6 +1017,9 @@
     document.getElementById('lbl-border').textContent = cfg.borderWidth + ' px';
     document.getElementById('cfg-glow').value = cfg.glow;
     document.getElementById('lbl-glow').textContent = cfg.glow;
+    var masterOp = cfg.overallOpacity ?? 100;
+    document.getElementById('cfg-master-opacity').value = masterOp;
+    document.getElementById('lbl-master-opacity').textContent = masterOp + '%';
     document.getElementById('cfg-opacity').value = cfg.idleOpacity;
     document.getElementById('lbl-opacity').textContent = cfg.idleOpacity + '%';
     var delayMs = cfg.idleDelayMs ?? 2000;
@@ -1012,6 +1028,9 @@
     var fillVal = cfg.idleFill ?? 8;
     document.getElementById('cfg-fill').value = fillVal;
     document.getElementById('lbl-fill').textContent = fillVal + '%';
+    var moveSens = cfg.moveSensitivity ?? 100;
+    document.getElementById('cfg-move-sens').value = moveSens;
+    document.getElementById('lbl-move-sens').textContent = moveSens + '%';
     document.getElementById('cfg-fade').value = cfg.fadeMs;
     document.getElementById('lbl-fade').textContent = cfg.fadeMs + ' ms';
     document.getElementById('cfg-mouse').checked = !!cfg.showMouse;
@@ -1074,8 +1093,9 @@
     if (!cfg.showMove || !ev) return;
     var moveDotEl = document.getElementById('mouse-vector-dot');
     if (!moveDotEl) return;
-    var dx = Math.max(-11, Math.min(11, (Number(ev.dx) || 0) * 0.4));
-    var dy = Math.max(-11, Math.min(11, (Number(ev.dy) || 0) * 0.4));
+    var sensFactor = 0.4 * (Math.max(20, Math.min(300, Number(cfg.moveSensitivity ?? 100))) / 100);
+    var dx = Math.max(-11, Math.min(11, (Number(ev.dx) || 0) * sensFactor));
+    var dy = Math.max(-11, Math.min(11, (Number(ev.dy) || 0) * sensFactor));
     moveDotEl.setAttribute('cx', (57 + dx).toFixed(1));
     moveDotEl.setAttribute('cy', (116 + dy).toFixed(1));
     moveDotEl.classList.add('moving');
@@ -1238,6 +1258,7 @@
     bindRange('cfg-slant', 'slant', 'lbl-slant', '°', true);
     bindRange('cfg-border', 'borderWidth', 'lbl-border', ' px', false);
     bindRange('cfg-glow', 'glow', 'lbl-glow', '', false);
+    bindRange('cfg-master-opacity', 'overallOpacity', 'lbl-master-opacity', '%', false);
     bindRange('cfg-opacity', 'idleOpacity', 'lbl-opacity', '%', false);
     document.getElementById('cfg-idle-delay').addEventListener('input', function () {
       cfg.idleDelayMs = Number(this.value);
@@ -1246,6 +1267,7 @@
       pushConfig(false);
     });
     bindRange('cfg-fill', 'idleFill', 'lbl-fill', '%', false);
+    bindRange('cfg-move-sens', 'moveSensitivity', 'lbl-move-sens', '%', false);
     bindRange('cfg-fade', 'fadeMs', 'lbl-fade', ' ms', false);
 
     document.getElementById('btn-stealth-preset').addEventListener('click', function () {
@@ -1257,6 +1279,7 @@
         scale: 90,
         borderWidth: 1.5,
         glow: 65,
+        overallOpacity: 100,
         idleOpacity: 28,
         idleDelayMs: 2000,
         idleFill: 4,
