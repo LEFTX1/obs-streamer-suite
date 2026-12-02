@@ -372,7 +372,16 @@ test("unified overlay server integrates /, /cam, /input, /ws-input, and /api/inp
       viewer.close();
     }
   } finally {
-    proc.kill();
-    fs.rmSync(tmpDir, { recursive: true, force: true });
+    if (proc.exitCode === null && proc.signalCode === null) {
+      proc.kill();
+      await new Promise((resolve) => {
+        const timer = setTimeout(resolve, 2000);
+        proc.once("exit", () => {
+          clearTimeout(timer);
+          resolve();
+        });
+      });
+    }
+    fs.rmSync(tmpDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   }
 });
