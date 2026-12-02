@@ -291,6 +291,10 @@
     flex-shrink: 0;
   }
 
+  .key-spacer.w-mod {
+    width: calc(var(--ku) * 1.44);
+  }
+
   .key-cap {
     position: relative;
     height: var(--kh);
@@ -341,15 +345,15 @@
   }
 
   .key-cap.w-space {
-    width: calc(var(--ku) * 3.01 + var(--kg) * 2);
+    width: calc(var(--ku) * 3 + var(--kg) * 2);
   }
 
   .key-cap.w-space-ow {
-    width: calc(var(--ku) * 2.57 + var(--kg) * 1);
+    width: calc(var(--ku) * 2 + var(--kg) * 1);
   }
 
   .key-cap.w-space-moba {
-    width: calc(var(--ku) * 1.44);
+    width: calc(var(--ku) * 1.56 + var(--kg) * 0);
     font-size: 12px;
   }
 
@@ -810,23 +814,23 @@
 
   var LAYOUTS = {
     'wasd-minimal': [
-      [{ spacerPx: 'calc(var(--ku) * 0.65)' }, { code: 'Q', label: 'Q' }, { code: 'W', label: 'W' }, { code: 'E', label: 'E' }],
+      [{ spacerCls: 'w-mod' }, { code: 'Q', label: 'Q' }, { code: 'W', label: 'W' }, { code: 'E', label: 'E' }],
       [{ code: 'LSHIFT', label: 'SHIFT', cls: 'w-mod' }, { code: 'A', label: 'A' }, { code: 'S', label: 'S' }, { code: 'D', label: 'D' }],
       [{ code: 'LCTRL', label: 'CTRL', cls: 'w-mod' }, { code: 'SPACE', label: '', isSpace: true, cls: 'w-space' }]
     ],
     'ow-combat': [
-      [{ spacerPx: 'calc(var(--ku) * 0.25)' }, { code: '1', label: '1' }, { code: '2', label: '2' }, { code: '3', label: '3' }, { code: 'C', label: 'C' }, { code: 'V', label: 'V' }],
+      [{ spacerCls: 'w-mod' }, { code: '1', label: '1' }, { code: '2', label: '2' }, { code: '3', label: '3' }, { code: 'V', label: 'V' }],
       [{ code: 'TAB', label: 'TAB', cls: 'w-mod' }, { code: 'Q', label: 'Q' }, { code: 'W', label: 'W' }, { code: 'E', label: 'E' }, { code: 'R', label: 'R' }],
       [{ code: 'LSHIFT', label: 'SHIFT', cls: 'w-mod' }, { code: 'A', label: 'A' }, { code: 'S', label: 'S' }, { code: 'D', label: 'D' }, { code: 'F', label: 'F' }],
-      [{ code: 'LCTRL', label: 'CTRL', cls: 'w-mod' }, { code: 'LALT', label: 'ALT', cls: 'w-mod' }, { code: 'SPACE', label: '', isSpace: true, cls: 'w-space-ow' }]
+      [{ code: 'LCTRL', label: 'CTRL', cls: 'w-mod' }, { code: 'LALT', label: 'ALT' }, { code: 'SPACE', label: '', isSpace: true, cls: 'w-space-ow' }, { code: 'C', label: 'C' }]
     ],
     'moba-skill': [
-      [{ code: '1', label: '1' }, { code: '2', label: '2' }, { code: '3', label: '3' }, { code: '4', label: '4' }],
-      [{ code: 'Q', label: 'Q' }, { code: 'W', label: 'W' }, { code: 'E', label: 'E' }, { code: 'R', label: 'R' }],
-      [{ code: 'LSHIFT', label: 'SHIFT', cls: 'w-mod' }, { code: 'D', label: 'D' }, { code: 'F', label: 'F' }, { code: 'SPACE', label: '', isSpace: true, cls: 'w-space-moba' }]
+      [{ spacerCls: 'w-mod' }, { code: '1', label: '1' }, { code: '2', label: '2' }, { code: '3', label: '3' }, { code: '4', label: '4' }],
+      [{ spacerCls: 'w-mod' }, { code: 'Q', label: 'Q' }, { code: 'W', label: 'W' }, { code: 'E', label: 'E' }, { code: 'R', label: 'R' }],
+      [{ code: 'LSHIFT', label: 'SHIFT', cls: 'w-mod' }, { code: 'D', label: 'D' }, { code: 'F', label: 'F' }, { code: 'SPACE', label: '', isSpace: true, cls: 'w-space-ow' }]
     ],
     'compact-keys': [
-      [{ spacerPx: 'calc(var(--ku) * 0.65)' }, { code: 'Q', label: 'Q' }, { code: 'W', label: 'W' }, { code: 'E', label: 'E' }],
+      [{ spacerCls: 'w-mod' }, { code: 'Q', label: 'Q' }, { code: 'W', label: 'W' }, { code: 'E', label: 'E' }],
       [{ code: 'LSHIFT', label: 'SHIFT', cls: 'w-mod' }, { code: 'A', label: 'A' }, { code: 'S', label: 'S' }, { code: 'D', label: 'D' }],
       [{ code: 'LCTRL', label: 'CTRL', cls: 'w-mod' }, { code: 'SPACE', label: '', isSpace: true, cls: 'w-space' }]
     ]
@@ -876,7 +880,9 @@
       var row = rows[i];
       for (var j = 0; j < row.length; j++) {
         var cell = row[j];
-        if (cell.spacerPx) {
+        if (cell.spacerCls) {
+          html += '<div class="key-spacer ' + cell.spacerCls + '"></div>';
+        } else if (cell.spacerPx) {
           html += '<div class="key-spacer" style="width:' + cell.spacerPx + '"></div>';
         } else {
           var extra = cell.cls ? ' ' + cell.cls : '';
