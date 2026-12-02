@@ -262,13 +262,20 @@
 
   .v-key,
   .m-item {
+    opacity: 1;
+    transition: opacity 40ms ease;
+  }
+
+  .v-key.is-idle,
+  .m-item.is-idle {
     opacity: var(--idle-op);
-    transition: opacity var(--fade-ms) ease;
+    transition: opacity 360ms ease;
   }
 
   .v-key.active,
   .m-item.active {
     opacity: 1 !important;
+    transition: opacity 30ms ease;
   }
 
   .v-casing {
@@ -643,8 +650,12 @@
             <input type="range" id="cfg-glow" min="0" max="100" step="5" value="75" />
           </div>
           <div class="ctrl-row">
-            <div class="ctrl-label"><span>闲置淡化 (按下仍100%亮)</span><span class="ctrl-val" id="lbl-opacity">62%</span></div>
-            <input type="range" id="cfg-opacity" min="20" max="100" step="2" value="62" />
+            <div class="ctrl-label"><span>单键闲置淡化透明度 (0=全隐身)</span><span class="ctrl-val" id="lbl-opacity">35%</span></div>
+            <input type="range" id="cfg-opacity" min="0" max="100" step="2" value="35" />
+          </div>
+          <div class="ctrl-row">
+            <div class="ctrl-label"><span>单键闲置判定延时 (0=松手即淡)</span><span class="ctrl-val" id="lbl-idle-delay">2.0 秒</span></div>
+            <input type="range" id="cfg-idle-delay" min="0" max="10000" step="500" value="2000" />
           </div>
           <div class="ctrl-row">
             <div class="ctrl-label"><span>键内底色透明度 (0=全镂空)</span><span class="ctrl-val" id="lbl-fill">8%</span></div>
@@ -706,7 +717,8 @@
     slant: 10,
     borderWidth: 1.5,
     glow: 70,
-    idleOpacity: 62,
+    idleOpacity: 35,
+    idleDelayMs: 2000,
     idleFill: 8,
     showMouse: true,
     showMove: false,
@@ -765,6 +777,8 @@
   var wheelTimers = {};
   var moveResetTimer = null;
   var activeSet = new Set();
+  var lastUsedTs = new Map();
+  var idleTimers = new Map();
 
   var hudWrapEl = document.getElementById('hud-wrap');
   var hudSvgEl = document.getElementById('hud-svg');
@@ -795,6 +809,60 @@
     var brx = +(x + w - halfSkew).toFixed(2);
     var blx = +(x - halfSkew).toFixed(2);
     return 'M' + tlx + ',' + y + ' L' + trx + ',' + y + ' L' + brx + ',' + (y + h) + ' L' + blx + ',' + (y + h) + ' Z';
+  }
+
+  function isCodeIdleNow(code, now) {
+    if (activeSet.has(code)) return false;
+    var delay = Math.max(0, Number(cfg.idleDelayMs ?? 2000));
+    if (delay <= 0) return true;
+    var ts = lastUsedTs.get(code) || 0;
+    return !ts || (now - ts) >= delay;
+  }
+
+  function applyCodeIdleDom(code, idle) {
+    hudSvgEl.querySelectorAll('[data-code="' + code + '"]').forEach(function (el) {
+      el.classList.toggle('is-idle', !!idle);
+    });
+  }
+
+  function schedulePerKeyIdle(code) {
+    if (idleTimers.has(code)) {
+      clearTimeout(idleTimers.get(code));
+      idleTimers.delete(code);
+    }
+    if (activeSet.has(code)) {
+      applyCodeIdleDom(code, false);
+      return;
+    }
+    var delay = Math.max(0, Number(cfg.idleDelayMs ?? 2000));
+    var ts = lastUsedTs.get(code) || 0;
+    if (delay <= 0 || !ts) {
+      applyCodeIdleDom(code, true);
+      return;
+    }
+    var remaining = delay - (Date.now() - ts);
+    if (remaining <= 0) {
+      applyCodeIdleDom(code, true);
+      return;
+    }
+    applyCodeIdleDom(code, false);
+    idleTimers.set(code, setTimeout(function () {
+      idleTimers.delete(code);
+      if (!activeSet.has(code)) {
+        applyCodeIdleDom(code, true);
+      }
+    }, remaining));
+  }
+
+  function refreshAllIdleStates() {
+    var seen = new Set();
+    hudSvgEl.querySelectorAll('[data-code]').forEach(function (el) {
+      var c = el.getAttribute('data-code');
+      if (c && !seen.has(c)) {
+        seen.add(c);
+        schedulePerKeyIdle(c);
+      }
+    });
   }
 
   function renderHudSvg() {
@@ -831,6 +899,11 @@
     hudSvgEl.setAttribute('width', String(Math.round(vw * scaleFactor)));
     hudSvgEl.setAttribute('height', String(Math.round(vh * scaleFactor)));
 
+    var now = Date.now();
+    function keyIdleCls(code) {
+      return isCodeIdleNow(code, now) ? ' is-idle' : '';
+    }
+
     var parts = [];
     for (var r = 0; r < rows.length; r++) {
       var y = kbdY0 + r * (KH + KG);
@@ -847,7 +920,7 @@
         var cx = +(x + kw / 2).toFixed(2);
         var cy = +(y + KH / 2).toFixed(2);
         var activeCls = activeSet.has(cell.code) ? ' active' : '';
-        parts.push('<g class="v-key' + activeCls + '" data-code="' + escAttr(cell.code) + '">');
+        parts.push('<g class="v-key' + activeCls + keyIdleCls(cell.code) + '" data-code="' + escAttr(cell.code) + '">');
         parts.push('<path class="v-casing" d="' + d + '"/>');
         parts.push('<path class="v-shape" d="' + d + '"/>');
         if (cell.isSpace) {
@@ -874,22 +947,21 @@
       var activeM5 = activeSet.has('MOUSE5') ? ' active' : '';
 
       parts.push('<g id="mouse-group" transform="translate(' + mx + ',' + my + ') scale(' + mScale.toFixed(4) + ')">');
-      parts.push('<g class="m-item' + activeM5 + '" data-code="MOUSE5"><path class="v-casing" d="M 11,58 L 16,58 L 16,80 L 10,80 L 9,61 Z"/><path class="v-shape" d="M 11,58 L 16,58 L 16,80 L 10,80 L 9,61 Z"/></g>');
-      parts.push('<g class="m-item' + activeM4 + '" data-code="MOUSE4"><path class="v-casing" d="M 10,84 L 16,84 L 16,105 L 11,105 L 9,87 Z"/><path class="v-shape" d="M 10,84 L 16,84 L 16,105 L 11,105 L 9,87 Z"/></g>');
-      parts.push('<g class="m-item' + activeM1 + '" data-code="MOUSE1"><path class="v-casing" d="M 19,58 L 24,14 L 38,6 L 52,6 L 52,22 C 48,24 48,46 52,48 L 52,58 Z"/><path class="v-shape" d="M 19,58 L 24,14 L 38,6 L 52,6 L 52,22 C 48,24 48,46 52,48 L 52,58 Z"/></g>');
-      parts.push('<g class="m-item' + activeM2 + '" data-code="MOUSE2"><path class="v-casing" d="M 62,6 L 76,6 L 90,14 L 95,58 L 62,58 L 62,48 C 66,46 66,24 62,22 Z"/><path class="v-shape" d="M 62,6 L 76,6 L 90,14 L 95,58 L 62,58 L 62,48 C 66,46 66,24 62,22 Z"/></g>');
-      parts.push('<g class="m-item' + activeM3 + '" data-code="MOUSE3"><rect class="v-casing" x="52.5" y="19" width="9" height="29" rx="4.5"/><rect class="v-shape" x="52.5" y="19" width="9" height="29" rx="4.5"/></g>');
-      parts.push('<line class="m-seam" x1="57" y1="25" x2="57" y2="42"/>');
+      parts.push('<g class="m-item' + activeM5 + keyIdleCls('MOUSE5') + '" data-code="MOUSE5"><path class="v-casing" d="M 11,58 L 16,58 L 16,80 L 10,80 L 9,61 Z"/><path class="v-shape" d="M 11,58 L 16,58 L 16,80 L 10,80 L 9,61 Z"/></g>');
+      parts.push('<g class="m-item' + activeM4 + keyIdleCls('MOUSE4') + '" data-code="MOUSE4"><path class="v-casing" d="M 10,84 L 16,84 L 16,105 L 11,105 L 9,87 Z"/><path class="v-shape" d="M 10,84 L 16,84 L 16,105 L 11,105 L 9,87 Z"/></g>');
+      parts.push('<g class="m-item' + activeM1 + keyIdleCls('MOUSE1') + '" data-code="MOUSE1"><path class="v-casing" d="M 19,58 L 24,14 L 38,6 L 52,6 L 52,22 C 48,24 48,46 52,48 L 52,58 Z"/><path class="v-shape" d="M 19,58 L 24,14 L 38,6 L 52,6 L 52,22 C 48,24 48,46 52,48 L 52,58 Z"/></g>');
+      parts.push('<g class="m-item' + activeM2 + keyIdleCls('MOUSE2') + '" data-code="MOUSE2"><path class="v-casing" d="M 62,6 L 76,6 L 90,14 L 95,58 L 62,58 L 62,48 C 66,46 66,24 62,22 Z"/><path class="v-shape" d="M 62,6 L 76,6 L 90,14 L 95,58 L 62,58 L 62,48 C 66,46 66,24 62,22 Z"/></g>');
+      parts.push('<g class="m-item' + activeM3 + keyIdleCls('MOUSE3') + '" data-code="MOUSE3"><rect class="v-casing" x="52.5" y="19" width="9" height="29" rx="4.5"/><rect class="v-shape" x="52.5" y="19" width="9" height="29" rx="4.5"/><line class="m-seam" x1="57" y1="25" x2="57" y2="42"/></g>');
       parts.push('<polygon id="wheel-up-tri" class="wheel-dir" points="57,9 53,15 61,15"/>');
       parts.push('<polygon id="wheel-down-tri" class="wheel-dir" points="57,57 53,51 61,51"/>');
-      parts.push('<g class="m-item" data-code="MOUSE_BODY"><path class="v-casing" d="M 19,62 L 95,62 L 97,94 L 91,142 L 77,154 L 37,154 L 23,142 L 17,94 Z"/><path class="v-shape" d="M 19,62 L 95,62 L 97,94 L 91,142 L 77,154 L 37,154 L 23,142 L 17,94 Z"/></g>');
-      parts.push('<path class="m-seam" d="M 27,78 L 57,96 L 87,78"/>');
+      parts.push('<g class="m-item' + keyIdleCls('MOUSE_BODY') + '" data-code="MOUSE_BODY"><path class="v-casing" d="M 19,62 L 95,62 L 97,94 L 91,142 L 77,154 L 37,154 L 23,142 L 17,94 Z"/><path class="v-shape" d="M 19,62 L 95,62 L 97,94 L 91,142 L 77,154 L 37,154 L 23,142 L 17,94 Z"/><path class="m-seam" d="M 27,78 L 57,96 L 87,78"/></g>');
       parts.push('<circle id="mouse-move-ring" cx="57" cy="116" r="14" style="' + moveDisplay + '"/>');
       parts.push('<circle id="mouse-vector-dot" cx="57" cy="116" r="4"/>');
       parts.push('</g>');
     }
 
     hudSvgEl.innerHTML = parts.join('');
+    refreshAllIdleStates();
   }
 
   function applyThemeVars() {
@@ -934,6 +1006,9 @@
     document.getElementById('lbl-glow').textContent = cfg.glow;
     document.getElementById('cfg-opacity').value = cfg.idleOpacity;
     document.getElementById('lbl-opacity').textContent = cfg.idleOpacity + '%';
+    var delayMs = cfg.idleDelayMs ?? 2000;
+    document.getElementById('cfg-idle-delay').value = delayMs;
+    document.getElementById('lbl-idle-delay').textContent = delayMs <= 0 ? '0 秒 (松手即淡)' : (delayMs / 1000).toFixed(1) + ' 秒';
     var fillVal = cfg.idleFill ?? 8;
     document.getElementById('cfg-fill').value = fillVal;
     document.getElementById('lbl-fill').textContent = fillVal + '%';
@@ -945,17 +1020,32 @@
     document.getElementById('cfg-bpm-sync').checked = !!cfg.bpmSync;
   }
 
+  function wakeMouseBodyIfDelayed() {
+    if (Number(cfg.idleDelayMs ?? 2000) > 0) {
+      lastUsedTs.set('MOUSE_BODY', Date.now());
+      schedulePerKeyIdle('MOUSE_BODY');
+    }
+  }
+
   function setCodeActive(code, active) {
+    lastUsedTs.set(code, Date.now());
     if (active) activeSet.add(code);
     else activeSet.delete(code);
     hudSvgEl.querySelectorAll('[data-code="' + code + '"]').forEach(function (el) {
       el.classList.toggle('active', !!active);
     });
+    schedulePerKeyIdle(code);
+    if (code.indexOf('MOUSE') === 0 && code !== 'MOUSE_BODY') {
+      wakeMouseBodyIfDelayed();
+    }
   }
 
   function pulseWheel(dirCode) {
     var tri = document.getElementById(dirCode === 'WHEEL_UP' ? 'wheel-up-tri' : 'wheel-down-tri');
     var mmb = hudSvgEl.querySelector('[data-code="MOUSE3"]');
+    lastUsedTs.set('MOUSE3', Date.now());
+    schedulePerKeyIdle('MOUSE3');
+    wakeMouseBodyIfDelayed();
     if (tri) {
       tri.classList.add('active');
       clearTimeout(wheelTimers[dirCode]);
@@ -980,6 +1070,7 @@
   }
 
   function handleMouseMove(ev) {
+    wakeMouseBodyIfDelayed();
     if (!cfg.showMove || !ev) return;
     var moveDotEl = document.getElementById('mouse-vector-dot');
     if (!moveDotEl) return;
@@ -1070,6 +1161,7 @@
     Object.assign(cfg, incoming);
     applyThemeVars();
     if (geomChanged) renderHudSvg();
+    else refreshAllIdleStates();
     syncSidebarInputs();
   }
 
@@ -1147,6 +1239,12 @@
     bindRange('cfg-border', 'borderWidth', 'lbl-border', ' px', false);
     bindRange('cfg-glow', 'glow', 'lbl-glow', '', false);
     bindRange('cfg-opacity', 'idleOpacity', 'lbl-opacity', '%', false);
+    document.getElementById('cfg-idle-delay').addEventListener('input', function () {
+      cfg.idleDelayMs = Number(this.value);
+      document.getElementById('lbl-idle-delay').textContent = cfg.idleDelayMs <= 0 ? '0 秒 (松手即淡)' : (cfg.idleDelayMs / 1000).toFixed(1) + ' 秒';
+      refreshAllIdleStates();
+      pushConfig(false);
+    });
     bindRange('cfg-fill', 'idleFill', 'lbl-fill', '%', false);
     bindRange('cfg-fade', 'fadeMs', 'lbl-fade', ' ms', false);
 
@@ -1156,10 +1254,11 @@
         accent: '#38bdf8',
         pressBg: '#ffffff',
         pressColor: '#07101d',
-        scale: 85,
+        scale: 90,
         borderWidth: 1.5,
         glow: 65,
-        idleOpacity: 56,
+        idleOpacity: 28,
+        idleDelayMs: 2000,
         idleFill: 4,
         showMove: false,
         showApm: false
@@ -1168,7 +1267,7 @@
       renderHudSvg();
       syncSidebarInputs();
       pushConfig(true);
-      showToast('已切换防挡屏镂空模式（未按下半透，按下瞬间 100% 高亮）');
+      showToast('已切换单键颗粒度防挡模式（闲置键淡至 28%，最近按过的键保持清晰 2 秒）');
     });
 
     document.getElementById('cfg-accent').addEventListener('input', function () { cfg.accent = this.value; applyThemeVars(); pushConfig(false); });

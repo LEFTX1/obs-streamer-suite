@@ -144,7 +144,8 @@ test("sanitizeInputConfig clamps ranges and validates themes/layouts", () => {
       slant: -10,
       borderWidth: 2.4,
       glow: 150,
-      idleOpacity: 5,
+      idleOpacity: -12,
+      idleDelayMs: 25000,
       idleFill: 99,
       fadeMs: 900,
       showMouse: false,
@@ -162,7 +163,8 @@ test("sanitizeInputConfig clamps ranges and validates themes/layouts", () => {
   assert.equal(clean.slant, 0);
   assert.equal(clean.borderWidth, 2.5);
   assert.equal(clean.glow, 100);
-  assert.equal(clean.idleOpacity, 20);
+  assert.equal(clean.idleOpacity, 0);
+  assert.equal(clean.idleDelayMs, 15000);
   assert.equal(clean.idleFill, 85);
   assert.equal(clean.fadeMs, 350);
   assert.equal(clean.showMouse, false);
@@ -270,6 +272,8 @@ test("unified overlay server integrates /, /cam, /input, /ws-input, and /api/inp
     assert.ok(!inputHtml.includes("body.obs-clean html"));
     assert.ok(inputHtml.includes('id="hud-svg"'));
     assert.ok(inputHtml.includes("{ spacerW: W_MOD }"));
+    assert.ok(inputHtml.includes("cfg-idle-delay"));
+    assert.ok(inputHtml.includes(".v-key.is-idle"));
     const statusJson = await (await fetch(`${base}/api/input-status`)).json();
     assert.equal(typeof statusJson.agentBinaryPath, "string");
     assert.equal(health.ok, true);
