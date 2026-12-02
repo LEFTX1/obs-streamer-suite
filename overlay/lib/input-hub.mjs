@@ -122,6 +122,28 @@ export function createInputHub({
   const wsAgentSockets = new Set();
   let childProc = null;
   let stopped = false;
+  let pendingMoveDx = 0;
+  let pendingMoveDy = 0;
+  let moveFlushTimer = null;
+
+  function flushCoalescedMoves() {
+    if (moveFlushTimer) {
+      clearTimeout(moveFlushTimer);
+      moveFlushTimer = null;
+    }
+    if (pendingMoveDx !== 0 || pendingMoveDy !== 0) {
+      const dx = pendingMoveDx;
+      const dy = pendingMoveDy;
+      pendingMoveDx = 0;
+      pendingMoveDy = 0;
+      emitViewer({
+        type: "input_move",
+        dx,
+        dy,
+        ts: Date.now(),
+      });
+    }
+  }
 
   const status = {
     agentConnected: false,
@@ -265,18 +287,24 @@ export function createInputHub({
       status.lastMoveTs = now;
       status.eventCount += 1;
       status.lastEventTs = now;
-      emitViewer({
-        type: "input_move",
-        dx,
-        dy,
-        ts: now,
-      });
+      pendingMoveDx += dx;
+      pendingMoveDy += dy;
+      if (!moveFlushTimer) {
+        moveFlushTimer = setTimeout(flushCoalescedMoves, 16);
+        if (typeof moveFlushTimer.unref === "function") moveFlushTimer.unref();
+      }
       return true;
     }
 
     if (msg.type === "clear_all") {
       for (const timer of simulatedKeyTimers.values()) clearTimeout(timer);
       simulatedKeyTimers.clear();
+      pendingMoveDx = 0;
+      pendingMoveDy = 0;
+      if (moveFlushTimer) {
+        clearTimeout(moveFlushTimer);
+        moveFlushTimer = null;
+      }
       activeKeys.clear();
       emitViewer({ type: "input_clear", ts: now });
       return true;
@@ -376,6 +404,12 @@ export function createInputHub({
 
   function stop() {
     stopped = true;
+    if (moveFlushTimer) {
+      clearTimeout(moveFlushTimer);
+      moveFlushTimer = null;
+    }
+    pendingMoveDx = 0;
+    pendingMoveDy = 0;
     for (const timer of simulatedKeyTimers.values()) clearTimeout(timer);
     simulatedKeyTimers.clear();
     for (const sock of wsAgentSockets) {

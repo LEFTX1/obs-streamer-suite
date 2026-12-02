@@ -275,6 +275,8 @@ test("unified overlay server integrates /, /cam, /input, /ws-input, and /api/inp
     assert.ok(rootHtml.includes('id="input-btn"'));
     assert.ok(rootHtml.includes("msg.type === 'hr'"));
     assert.ok(rootHtml.includes("/ws?role=pulse"));
+    assert.ok(rootHtml.includes('wsUrl:"ws://'));
+    assert.ok(!rootHtml.includes('/ws",sseUrl'));
     assert.ok(inputHtml.includes("window.__INPUT_CONFIG__="));
     assert.ok(inputHtml.includes("html.obs-clean"));
     assert.ok(!inputHtml.includes("body.obs-clean html"));

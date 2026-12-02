@@ -162,6 +162,7 @@
     overflow: visible;
     pointer-events: none;
     shape-rendering: geometricPrecision;
+    will-change: transform;
   }
 
   #clove-sprite-stage {
@@ -171,8 +172,9 @@
     display: flex;
     align-items: center;
     justify-content: center;
+    transform-origin: 50% 62%;
     will-change: transform;
-    filter: drop-shadow(0 calc(var(--u) * 0.04) calc(var(--u) * 0.16) var(--accent-glow));
+    contain: layout style;
   }
 
   .clove-sprite {
@@ -850,6 +852,14 @@
           <circle id="ring-arc" cx="50" cy="50" r="45" stroke-dasharray="282.74" stroke-dashoffset="220" />
         </svg>
         <svg id="clove-aura-svg" viewBox="0 0 184 184">
+          <defs>
+            <radialGradient id="clove-glow-grad" cx="50%" cy="52%" r="48%">
+              <stop id="clove-glow-stop" offset="0%" stop-color="#38bdf8" stop-opacity="0.28" />
+              <stop offset="72%" stop-color="#38bdf8" stop-opacity="0.06" />
+              <stop offset="100%" stop-color="#38bdf8" stop-opacity="0" />
+            </radialGradient>
+          </defs>
+          <circle id="clove-glow-disc" cx="92" cy="92" r="76" fill="url(#clove-glow-grad)" />
           <polygon id="clove-aura-ring" points="92,14 170,92 92,170 14,92" fill="none" stroke="var(--accent)" stroke-width="1.6" stroke-opacity="0.28" stroke-dasharray="10 6" />
         </svg>
         <div id="clove-sprite-stage">
@@ -1133,7 +1143,9 @@
   var zoneMetaEl = document.getElementById('zone-meta');
   var heartSlotEl = document.getElementById('heart-slot');
   var cloveStageEl = document.getElementById('clove-sprite-stage');
+  var cloveAuraSvgEl = document.getElementById('clove-aura-svg');
   var cloveAuraRingEl = document.getElementById('clove-aura-ring');
+  var cloveGlowStopEl = document.getElementById('clove-glow-stop');
   var ringArcEl = document.getElementById('ring-arc');
   var waveWrapEl = document.getElementById('wave-wrap');
   var ecgPathEl = document.getElementById('ecg-path');
@@ -1147,6 +1159,12 @@
   var statusTextEl = document.getElementById('status-text');
   var currentAppliedU = 68;
   var lastStaleFit = null;
+  var cachedAccentHex = '#38bdf8';
+  var lastSyncVisualKey = '';
+  var lastDrawnAccent = '';
+  var lastAuraTier = '';
+  var lastCardBorder = '';
+  var ecgAccum = 0;
 
   function getTierThresholds() {
     var midTh = clamp(Number(settings.midBpm) || 92, 70, 135);
@@ -1184,10 +1202,18 @@
 
   function syncTierVisuals(bpm, stale) {
     var z = zoneInfo(stale ? 0 : bpm);
-    document.body.setAttribute('data-tier', z.tier);
-    document.body.setAttribute('data-stale', stale ? '1' : '0');
-    root.style.setProperty('--accent', z.color);
-    root.style.setProperty('--accent-glow', 'rgba(' + hexToRgb(z.color) + ',0.56)');
+    var visualKey = z.tier + '|' + (stale ? '1' : '0') + '|' + z.color;
+    if (visualKey !== lastSyncVisualKey) {
+      lastSyncVisualKey = visualKey;
+      cachedAccentHex = z.color;
+      document.body.setAttribute('data-tier', z.tier);
+      document.body.setAttribute('data-stale', stale ? '1' : '0');
+      root.style.setProperty('--accent', z.color);
+      root.style.setProperty('--accent-glow', 'rgba(' + hexToRgb(z.color) + ',0.56)');
+      if (cloveGlowStopEl) {
+        cloveGlowStopEl.setAttribute('stop-color', z.color);
+      }
+    }
     return z;
   }
 
@@ -1250,7 +1276,8 @@
     root.style.setProperty('--card-bg', 'rgba(' + td.bgColor + ',' + (effectiveBg / 100).toFixed(2) + ')');
 
     var z = syncTierVisuals(state.bpm, state.stale);
-    root.style.setProperty('--card-border', 'rgba(' + hexToRgb(z.color) + ',' + (effectiveBorder / 100).toFixed(2) + ')');
+    lastCardBorder = 'rgba(' + hexToRgb(z.color) + ',' + (effectiveBorder / 100).toFixed(2) + ')';
+    root.style.setProperty('--card-border', lastCardBorder);
 
     heartSlotEl.classList.toggle('hidden', !settings.showHeart);
     waveWrapEl.classList.toggle('hidden', !settings.showEcg);
@@ -1280,15 +1307,20 @@
     state.device = data.device || '';
     state.lastUpdateMs = Date.now();
 
+    var nextText = !isStale ? String(rawBpm) : '--';
+    var lenChanged = bpmValEl.textContent.length !== nextText.length;
+    if (bpmValEl.textContent !== nextText) {
+      bpmValEl.textContent = nextText;
+    }
     if (!isStale) {
-      bpmValEl.textContent = String(rawBpm);
-      var pct = clamp((rawBpm - 40) / 160, 0.05, 1);
-      ringArcEl.setAttribute('stroke-dashoffset', (282.74 * (1 - pct)).toFixed(1));
+      if (settings.theme === 'ring') {
+        var pct = clamp((rawBpm - 40) / 160, 0.05, 1);
+        ringArcEl.setAttribute('stroke-dashoffset', (282.74 * (1 - pct)).toFixed(1));
+      }
       if (!data.mock && !settings.demo && !params.get('bpm')) {
         recordLocalHistorySample(state.lastUpdateMs, rawBpm);
       }
-    } else {
-      bpmValEl.textContent = '--';
+    } else if (settings.theme === 'ring') {
       ringArcEl.setAttribute('stroke-dashoffset', '220');
     }
 
@@ -1296,10 +1328,14 @@
     var effectiveBg = settings.bgAlpha >= 0 ? settings.bgAlpha : td.bgAlpha;
     var effectiveBorder = effectiveBg === 0 ? 0 : td.borderAlpha;
     var zNow = syncTierVisuals(rawBpm, isStale);
-    root.style.setProperty('--card-border', 'rgba(' + hexToRgb(zNow.color) + ',' + (effectiveBorder / 100).toFixed(2) + ')');
+    var nextCardBorder = 'rgba(' + hexToRgb(zNow.color) + ',' + (effectiveBorder / 100).toFixed(2) + ')';
+    if (lastCardBorder !== nextCardBorder) {
+      lastCardBorder = nextCardBorder;
+      root.style.setProperty('--card-border', nextCardBorder);
+    }
 
     var shouldRefit = lastStaleFit !== isStale ||
-      (widgetEl && widgetEl.getBoundingClientRect().width > (window.innerWidth - 6));
+      (lenChanged && widgetEl && widgetEl.getBoundingClientRect().width > (window.innerWidth - 6));
     lastStaleFit = isStale;
     if (shouldRefit) {
       updateVectorScale();
@@ -1404,36 +1440,41 @@
     var tier = tierForBpm(state.bpm, state.stale);
 
     if (cloveStageEl) {
-      cloveStageEl.style.transformOrigin = '50% 62%';
       if (tier === 'high') {
         var sHigh = 1.0 + 0.11 * beatPulse;
         var jy = -4.2 * beatPulse + Math.sin(now * 0.012) * 1.1;
         var rotH = Math.sin(now * 0.032) * 2.8;
-        cloveStageEl.style.transform = 'translateY(' + jy.toFixed(2) + 'px) rotate(' + rotH.toFixed(2) + 'deg) scale(' + sHigh.toFixed(4) + ')';
+        cloveStageEl.style.transform = 'translate3d(0,' + jy.toFixed(2) + 'px,0) rotate(' + rotH.toFixed(2) + 'deg) scale(' + sHigh.toFixed(4) + ')';
       } else if (tier === 'mid') {
         var sMid = 1.0 + 0.095 * beatPulse;
         var my = -2.6 * beatPulse + Math.sin(now * 0.004) * 1.2;
         var rotM = Math.sin(now * 0.0028) * 2.6;
-        cloveStageEl.style.transform = 'translateY(' + my.toFixed(2) + 'px) rotate(' + rotM.toFixed(2) + 'deg) scale(' + sMid.toFixed(4) + ')';
+        cloveStageEl.style.transform = 'translate3d(0,' + my.toFixed(2) + 'px,0) rotate(' + rotM.toFixed(2) + 'deg) scale(' + sMid.toFixed(4) + ')';
       } else {
         var sLow = 1.0 + 0.07 * beatPulse + Math.sin(now * 0.0022) * 0.012;
         var ly = -1.4 * beatPulse + Math.sin(now * 0.0022) * 1.4;
         var rotL = Math.sin(now * 0.0016) * 1.6;
-        cloveStageEl.style.transform = 'translateY(' + ly.toFixed(2) + 'px) rotate(' + rotL.toFixed(2) + 'deg) scale(' + sLow.toFixed(4) + ')';
+        cloveStageEl.style.transform = 'translate3d(0,' + ly.toFixed(2) + 'px,0) rotate(' + rotL.toFixed(2) + 'deg) scale(' + sLow.toFixed(4) + ')';
       }
     }
-    if (cloveAuraRingEl) {
+    if (cloveAuraSvgEl) {
       var auraScale = 0.96 + 0.08 * beatPulse + (tier === 'high' ? 0.05 : 0);
-      cloveAuraRingEl.setAttribute('stroke-opacity', tier === 'high' ? '0.62' : (tier === 'mid' ? '0.38' : '0.18'));
-      cloveAuraRingEl.style.transform = 'scale(' + auraScale.toFixed(3) + ') rotate(' + ((now * 0.012) % 360).toFixed(1) + 'deg)';
-      cloveAuraRingEl.style.transformOrigin = '92px 92px';
+      if (cloveAuraRingEl && lastAuraTier !== tier) {
+        lastAuraTier = tier;
+        cloveAuraRingEl.setAttribute('stroke-opacity', tier === 'high' ? '0.62' : (tier === 'mid' ? '0.38' : '0.18'));
+      }
+      cloveAuraSvgEl.style.transform = 'scale(' + auraScale.toFixed(3) + ') rotate(' + ((now * 0.012) % 360).toFixed(1) + 'deg)';
     }
 
     if (settings.showEcg) {
-      var val = (!state.stale && state.bpm > 0) ? ecgAmplitude(state.phase) : 0;
-      ecgSamples.push(val);
-      if (ecgSamples.length > 148) ecgSamples.shift();
-      drawEcg();
+      ecgAccum = Math.min(0.1, ecgAccum + dt);
+      if (ecgAccum >= 0.032) {
+        ecgAccum -= 0.032;
+        var val = (!state.stale && state.bpm > 0) ? ecgAmplitude(state.phase) : 0;
+        ecgSamples.push(val);
+        if (ecgSamples.length > 148) ecgSamples.shift();
+        drawEcg();
+      }
     }
 
     // Local stale watchdog (15s without packet)
@@ -1449,11 +1490,14 @@
     var h = 68;
     var mid = h * 0.56;
     var amp = h * 0.38;
-    var accent = getComputedStyle(root).getPropertyValue('--accent').trim() || '#38bdf8';
+    var accent = cachedAccentHex || '#38bdf8';
 
-    ecgStop0El.setAttribute('stop-color', accent);
-    ecgStop1El.setAttribute('stop-color', accent);
-    ecgDotGlowEl.setAttribute('fill', accent);
+    if (lastDrawnAccent !== accent) {
+      lastDrawnAccent = accent;
+      ecgStop0El.setAttribute('stop-color', accent);
+      ecgStop1El.setAttribute('stop-color', accent);
+      ecgDotGlowEl.setAttribute('fill', accent);
+    }
 
     var d = '';
     var step = (w - 6) / (ecgSamples.length - 1);
@@ -1922,9 +1966,12 @@
       localHistCache.splice(0, localHistCache.length - MAX_BROWSER_HIST);
     }
     localHistDirtyCount++;
-    if (localHistDirtyCount >= 5) {
+    if (localHistDirtyCount >= 30) {
       localHistDirtyCount = 0;
-      try { localStorage.setItem(HIST_STORAGE_KEY, JSON.stringify(localHistCache)); } catch (e) {}
+      var defer = window.requestIdleCallback || function (fn) { return setTimeout(fn, 0); };
+      defer(function () {
+        try { localStorage.setItem(HIST_STORAGE_KEY, JSON.stringify(localHistCache)); } catch (e) {}
+      });
     }
   }
 

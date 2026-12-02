@@ -851,9 +851,9 @@
     return val <= 0 ? 280 : Math.max(280, Math.round(val));
   }
 
-  function setCodeDecayClasses(code, state) {
+  function setCodeDecayClasses(code, state, keepStatic) {
     hudSvgEl.querySelectorAll('[data-code="' + code + '"]').forEach(function (el) {
-      el.classList.remove('hud-static');
+      if (!keepStatic) el.classList.remove('hud-static');
       if (state === 'excited') {
         el.classList.remove('is-idle');
         el.classList.add('is-excited');
@@ -864,37 +864,37 @@
     });
   }
 
-  function schedulePerKeyIdle(code) {
+  function schedulePerKeyIdle(code, keepStatic) {
     if (idleTimers.has(code)) {
       clearTimeout(idleTimers.get(code));
       idleTimers.delete(code);
     }
     if (activeSet.has(code)) {
-      setCodeDecayClasses(code, 'excited');
+      setCodeDecayClasses(code, 'excited', false);
       return;
     }
     var until = excitedUntil.get(code) || 0;
     var holdRemaining = until - Date.now();
     if (holdRemaining > 8) {
-      setCodeDecayClasses(code, 'excited');
+      setCodeDecayClasses(code, 'excited', false);
       idleTimers.set(code, setTimeout(function () {
         idleTimers.delete(code);
         if (!activeSet.has(code)) {
-          setCodeDecayClasses(code, 'idle');
+          setCodeDecayClasses(code, 'idle', false);
         }
       }, holdRemaining));
       return;
     }
-    setCodeDecayClasses(code, 'idle');
+    setCodeDecayClasses(code, 'idle', keepStatic);
   }
 
-  function refreshAllIdleStates() {
+  function refreshAllIdleStates(keepStatic) {
     var seen = new Set();
     hudSvgEl.querySelectorAll('[data-code]').forEach(function (el) {
       var c = el.getAttribute('data-code');
       if (c && !seen.has(c)) {
         seen.add(c);
-        schedulePerKeyIdle(c);
+        schedulePerKeyIdle(c, keepStatic);
       }
     });
   }
@@ -997,7 +997,7 @@
     }
 
     hudSvgEl.innerHTML = parts.join('');
-    refreshAllIdleStates();
+    refreshAllIdleStates(true);
     if (staticClearRaf) cancelAnimationFrame(staticClearRaf);
     staticClearRaf = requestAnimationFrame(function () {
       staticClearRaf = 0;

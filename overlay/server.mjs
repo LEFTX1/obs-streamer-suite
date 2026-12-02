@@ -27,6 +27,9 @@ const DEMO_ON_START = process.argv.includes("--demo") || process.env.DEMO === "1
 let historyPoints = [];
 let pendingHistoryRows = [];
 let historyFlushTimer = null;
+let diskRowCount = 0;
+let isHistoryFlushing = false;
+let historyEpoch = 0;
 
 function loadPersistedHistory() {
   try {
@@ -45,6 +48,7 @@ function loadPersistedHistory() {
         loaded.push({ ts, bpm });
       }
     }
+    diskRowCount = loaded.length;
     historyPoints = loaded.length > MAX_HISTORY_POINTS ? loaded.slice(loaded.length - MAX_HISTORY_POINTS) : loaded;
     console.log(`[HISTORY] Loaded ${historyPoints.length} persisted samples from ${HISTORY_FILE}`);
   } catch (err) {
@@ -52,17 +56,50 @@ function loadPersistedHistory() {
   }
 }
 
-function flushPersistedHistory() {
+async function flushPersistedHistoryAsync() {
+  if (isHistoryFlushing || pendingHistoryRows.length === 0) return;
+  isHistoryFlushing = true;
+  const epoch = historyEpoch;
+  const rows = pendingHistoryRows.splice(0, pendingHistoryRows.length);
+  try {
+    await fs.promises.mkdir(HISTORY_DIR, { recursive: true });
+    if (epoch !== historyEpoch) return;
+    if (diskRowCount + rows.length >= MAX_HISTORY_POINTS + 2000) {
+      const snapshotText = historyPoints.map((p) => `${p.ts},${p.bpm}\n`).join("");
+      const tmpPath = HISTORY_FILE + ".tmp";
+      await fs.promises.writeFile(tmpPath, snapshotText, "utf8");
+      if (epoch !== historyEpoch) {
+        try { await fs.promises.unlink(tmpPath); } catch {}
+        return;
+      }
+      await fs.promises.rename(tmpPath, HISTORY_FILE);
+      diskRowCount = historyPoints.length;
+    } else {
+      const chunk = rows.map((p) => `${p.ts},${p.bpm}\n`).join("");
+      if (epoch !== historyEpoch) return;
+      await fs.promises.appendFile(HISTORY_FILE, chunk, "utf8");
+      diskRowCount += rows.length;
+    }
+  } catch (err) {
+    console.warn(`[HISTORY WARN] async flush failed: ${err.message}`);
+  } finally {
+    isHistoryFlushing = false;
+  }
+}
+
+function flushPersistedHistorySync() {
   if (pendingHistoryRows.length === 0) return;
   const rows = pendingHistoryRows.splice(0, pendingHistoryRows.length);
   try {
     fs.mkdirSync(HISTORY_DIR, { recursive: true });
-    if (historyPoints.length >= MAX_HISTORY_POINTS) {
+    if (diskRowCount + rows.length >= MAX_HISTORY_POINTS + 2000) {
       const allText = historyPoints.map((p) => `${p.ts},${p.bpm}\n`).join("");
       fs.writeFileSync(HISTORY_FILE, allText, "utf8");
+      diskRowCount = historyPoints.length;
     } else {
       const chunk = rows.map((p) => `${p.ts},${p.bpm}\n`).join("");
       fs.appendFileSync(HISTORY_FILE, chunk, "utf8");
+      diskRowCount += rows.length;
     }
   } catch (err) {
     console.warn(`[HISTORY WARN] flush failed: ${err.message}`);
@@ -77,8 +114,8 @@ function appendHistorySample(ts, bpm) {
   if (historyPoints.length > MAX_HISTORY_POINTS) {
     historyPoints.splice(0, historyPoints.length - MAX_HISTORY_POINTS);
   }
-  if (pendingHistoryRows.length >= 1) {
-    flushPersistedHistory();
+  if (pendingHistoryRows.length >= 20) {
+    void flushPersistedHistoryAsync();
   }
 }
 
@@ -264,7 +301,8 @@ function queryHistoryPayload(rangeKey = "all", maxOutputPoints = 420, endMsParam
 }
 
 function shutdownGracefully() {
-  flushPersistedHistory();
+  clearInterval(historyFlushTimer);
+  flushPersistedHistorySync();
   if (typeof inputHub !== "undefined" && inputHub) {
     inputHub.stop();
   }
@@ -272,7 +310,10 @@ function shutdownGracefully() {
 }
 
 loadPersistedHistory();
-historyFlushTimer = setInterval(flushPersistedHistory, 2000);
+historyFlushTimer = setInterval(() => {
+  void flushPersistedHistoryAsync();
+}, 3000);
+if (typeof historyFlushTimer.unref === "function") historyFlushTimer.unref();
 process.on("SIGINT", shutdownGracefully);
 process.on("SIGTERM", shutdownGracefully);
 
@@ -540,12 +581,24 @@ function savePersistedStyle() {
 
 loadPersistedStyle();
 
+const MAX_WS_BACKPRESSURE = 524288;
+function writeWsFrame(set, sock, frame) {
+  if (sock.destroyed || !sock.writable || sock.writableLength > MAX_WS_BACKPRESSURE) {
+    set.delete(sock);
+    if (sock.writableLength > MAX_WS_BACKPRESSURE) {
+      try { sock.destroy(); } catch {}
+    }
+    return false;
+  }
+  sock.write(frame);
+  return true;
+}
+
 function broadcastSnapshot() {
   const json = JSON.stringify(current);
   const frame = encodeWsText(json);
   for (const sock of wsViewers) {
-    if (!sock.destroyed) sock.write(frame);
-    else wsViewers.delete(sock);
+    writeWsFrame(wsViewers, sock, frame);
   }
   const sseFrame = `data: ${json}\n\n`;
   for (const res of sseClients) {
@@ -561,13 +614,11 @@ function broadcastStyle(excludeSocket = null) {
   const frame = encodeWsText(JSON.stringify({ type: "style", style: currentStyle }));
   for (const sock of wsViewers) {
     if (sock === excludeSocket) continue;
-    if (!sock.destroyed) sock.write(frame);
-    else wsViewers.delete(sock);
+    writeWsFrame(wsViewers, sock, frame);
   }
   for (const sock of wsPhoneRelays) {
     if (sock === excludeSocket) continue;
-    if (!sock.destroyed) sock.write(frame);
-    else wsPhoneRelays.delete(sock);
+    writeWsFrame(wsPhoneRelays, sock, frame);
   }
 }
 
@@ -575,8 +626,7 @@ function broadcastCamConfig(excludeSocket = null) {
   const frame = encodeWsText(JSON.stringify({ type: "cam_config", config: currentCamConfig }));
   for (const sock of wsViewers) {
     if (sock === excludeSocket || sock._wsRole === "pulse") continue;
-    if (!sock.destroyed) sock.write(frame);
-    else wsViewers.delete(sock);
+    writeWsFrame(wsViewers, sock, frame);
   }
 }
 
@@ -586,8 +636,7 @@ function broadcastViewerJson(obj, excludeSocket = null) {
   for (const sock of wsViewers) {
     if (sock === excludeSocket) continue;
     if (isInputFrame && (sock._wsRole === "pulse" || sock._wsRole === "cam")) continue;
-    if (!sock.destroyed) sock.write(frame);
-    else wsViewers.delete(sock);
+    writeWsFrame(wsViewers, sock, frame);
   }
 }
 
@@ -733,7 +782,7 @@ const server = http.createServer(async (req, res) => {
   if (url.pathname === "/" || url.pathname === "/obs" || url.pathname === "/index.html") {
     let html = fs.readFileSync(HTML_PATH, "utf8");
     const host = req.headers.host || `127.0.0.1:${PORT}`;
-    const cfg = `<script>window.__PULSE_CONFIG__={host:"${host}",wsUrl:"ws://${host}/ws",sseUrl:"/events",pollUrl:"/heartrate",jsonpUrl:"/heartrate.js",camUrl:"/cam",inputUrl:"/input"};</script>`;
+    const cfg = `<script>window.__PULSE_CONFIG__={host:"${host}",wsUrl:"ws://${host}/ws?role=pulse",sseUrl:"/events",pollUrl:"/heartrate",jsonpUrl:"/heartrate.js",camUrl:"/cam",inputUrl:"/input"};</script>`;
     html = html.replace("<!--PULSE_CONFIG-->", cfg);
     res.writeHead(200, { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-cache, no-store, must-revalidate" });
     res.end(html);
@@ -897,8 +946,10 @@ const server = http.createServer(async (req, res) => {
 
   if (url.pathname === "/api/history") {
     if (req.method === "DELETE") {
+      historyEpoch++;
       historyPoints = [];
       pendingHistoryRows = [];
+      diskRowCount = 0;
       try { if (fs.existsSync(HISTORY_FILE)) fs.unlinkSync(HISTORY_FILE); } catch {}
     }
     const range = url.searchParams.get("range") || "all";
@@ -911,8 +962,10 @@ const server = http.createServer(async (req, res) => {
 
   if (url.pathname === "/api/history/clear") {
     if (req.method === "POST" || req.method === "DELETE") {
+      historyEpoch++;
       historyPoints = [];
       pendingHistoryRows = [];
+      diskRowCount = 0;
       try { if (fs.existsSync(HISTORY_FILE)) fs.unlinkSync(HISTORY_FILE); } catch {}
     }
     res.writeHead(200, { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" });
