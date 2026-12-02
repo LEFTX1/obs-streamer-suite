@@ -287,6 +287,9 @@ test("unified overlay server integrates /, /cam, /input, /ws-input, and /api/inp
     assert.ok(inputHtml.includes("--decay-ms"));
     assert.ok(inputHtml.includes(".v-key.is-excited"));
     assert.ok(inputHtml.includes("exciteTransient"));
+    assert.ok(inputHtml.includes(".v-halo"));
+    assert.ok(inputHtml.includes("will-change: opacity"));
+    assert.ok(!inputHtml.includes("filter: drop-shadow"));
     const statusJson = await (await fetch(`${base}/api/input-status`)).json();
     assert.equal(typeof statusJson.agentBinaryPath, "string");
     assert.equal(health.ok, true);
