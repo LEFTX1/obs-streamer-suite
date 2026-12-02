@@ -141,6 +141,8 @@ test("sanitizeInputConfig clamps ranges and validates themes/layouts", () => {
       accent: "#abc123",
       pressBg: "not-a-color",
       scale: 999,
+      keyboardScale: 10,
+      mouseScale: 500,
       slant: -10,
       mouseGap: 300,
       borderWidth: 2.4,
@@ -164,6 +166,10 @@ test("sanitizeInputConfig clamps ranges and validates themes/layouts", () => {
   assert.equal(clean.accent, "#abc123");
   assert.equal(clean.pressBg, DEFAULT_INPUT_CONFIG.pressBg);
   assert.equal(clean.scale, 200);
+  assert.equal(clean.keyboardScale, 50);
+  assert.equal(clean.mouseScale, 200);
+  assert.equal(DEFAULT_INPUT_CONFIG.keyboardScale, 100);
+  assert.equal(DEFAULT_INPUT_CONFIG.mouseScale, 100);
   assert.equal(clean.slant, 0);
   assert.equal(clean.mouseGap, 180);
   assert.equal(clean.borderWidth, 2.5);
@@ -316,6 +322,9 @@ test("unified overlay server integrates /, /cam, /input, /ws-input, and /api/inp
     assert.ok(inputHtml.includes('.m-item[data-code="MOUSE_BODY"].is-excited'));
     assert.ok(inputHtml.includes("--mouse-body-op"));
     assert.ok(inputHtml.includes('id="cfg-mouse-body-op" min="0" max="50"'));
+    assert.ok(inputHtml.includes('id="cfg-kbd-scale"'));
+    assert.ok(inputHtml.includes('id="cfg-mouse-scale"'));
+    assert.ok(inputHtml.includes('id="kbd-group"'));
     assert.ok(inputHtml.includes("exciteTransient"));
     assert.ok(inputHtml.includes(".v-halo"));
     assert.ok(inputHtml.includes("will-change: opacity"));

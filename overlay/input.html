@@ -738,8 +738,16 @@
         <div class="sec">
           <div class="sec-title">矢量尺寸与动效</div>
           <div class="ctrl-row">
-            <div class="ctrl-label"><span>矢量无损缩放</span><span class="ctrl-val" id="lbl-scale">100%</span></div>
+            <div class="ctrl-label"><span>整体矢量缩放 (总控)</span><span class="ctrl-val" id="lbl-scale">100%</span></div>
             <input type="range" id="cfg-scale" min="50" max="200" step="5" value="100" />
+          </div>
+          <div class="ctrl-row">
+            <div class="ctrl-label"><span>键盘单独大小 (中心缩放)</span><span class="ctrl-val" id="lbl-kbd-scale">100%</span></div>
+            <input type="range" id="cfg-kbd-scale" min="50" max="200" step="5" value="100" />
+          </div>
+          <div class="ctrl-row">
+            <div class="ctrl-label"><span>鼠标单独大小 (中心缩放)</span><span class="ctrl-val" id="lbl-mouse-scale">100%</span></div>
+            <input type="range" id="cfg-mouse-scale" min="50" max="200" step="5" value="100" />
           </div>
           <div class="ctrl-row">
             <div class="ctrl-label"><span>斜切倾角</span><span class="ctrl-val" id="lbl-slant">10°</span></div>
@@ -836,6 +844,8 @@
     pressColor: '#07101d',
     pressBg: '#ffffff',
     scale: 90,
+    keyboardScale: 100,
+    mouseScale: 100,
     slant: 10,
     mouseGap: 20,
     borderWidth: 1.5,
@@ -1060,17 +1070,25 @@
     var kbdH = rows.length * KH + (rows.length - 1) * KG;
     var showMouse = (cfg.layout !== 'compact-keys') && !!cfg.showMouse;
 
-    var pad = 24;
+    var ks = Math.max(0.5, Math.min(2.0, (Number(cfg.keyboardScale ?? 100) || 100) / 100));
+    var ms = Math.max(0.5, Math.min(2.0, (Number(cfg.mouseScale ?? 100) || 100) / 100));
     var mouseH = rows.length <= 2 ? 98 : 118;
     var mouseW = Math.round((mouseH / 162) * 112);
     var mouseGap = Math.max(0, Math.min(180, Number(cfg.mouseGap ?? 20)));
     var skewBleed = Math.ceil(halfSkew) + 2;
 
-    var xOrigin = pad + skewBleed;
-    var contentH = Math.max(kbdH, showMouse ? mouseH : 0);
-    var kbdY0 = pad + Math.round((contentH - kbdH) / 2);
-    var vw = xOrigin + kbdW + skewBleed + (showMouse ? mouseGap + mouseW : 0) + pad;
-    var vh = pad * 2 + contentH;
+    var padLeft = Math.ceil(24 * Math.max(1, ks));
+    var padRight = Math.ceil(24 * Math.max(1, showMouse ? ms : ks));
+    var padY = Math.ceil(24 * Math.max(1, showMouse ? Math.max(ks, ms) : ks));
+
+    var kbdHalfSpan = (kbdW / 2 + skewBleed) * ks;
+    var mouseHalfSpan = (mouseW / 2) * ms;
+    var contentH = Math.max(kbdH * ks, showMouse ? mouseH * ms : 0);
+    var kbdCx = padLeft + kbdHalfSpan;
+    var midY = padY + contentH / 2;
+    var mouseCx = kbdCx + kbdHalfSpan + mouseGap + mouseHalfSpan;
+    var vw = Math.ceil(padLeft + kbdHalfSpan * 2 + (showMouse ? mouseGap + mouseHalfSpan * 2 : 0) + padRight);
+    var vh = Math.ceil(padY * 2 + contentH);
 
     var scaleFactor = Math.max(0.5, Math.min(2.0, (Number(cfg.scale) || 100) / 100));
     hudSvgEl.setAttribute('viewBox', '0 0 ' + vw + ' ' + vh);
@@ -1096,9 +1114,12 @@
     parts.push('</radialGradient>');
     parts.push('</defs>');
 
+    var localKbdCx = +(kbdW / 2).toFixed(2);
+    var localKbdCy = +(kbdH / 2).toFixed(2);
+    parts.push('<g id="kbd-group" transform="translate(' + kbdCx.toFixed(2) + ',' + midY.toFixed(2) + ') scale(' + ks.toFixed(4) + ') translate(' + (-localKbdCx).toFixed(2) + ',' + (-localKbdCy).toFixed(2) + ')">');
     for (var r = 0; r < rows.length; r++) {
-      var y = kbdY0 + r * (KH + KG);
-      var x = xOrigin;
+      var y = r * (KH + KG);
+      var x = 0;
       var row = rows[r];
       for (var c = 0; c < row.length; c++) {
         var cell = row[c];
@@ -1131,11 +1152,10 @@
         x += kw + KG;
       }
     }
+    parts.push('</g>');
 
     if (showMouse) {
-      var mx = xOrigin + kbdW + skewBleed + mouseGap;
-      var my = pad + Math.round((contentH - mouseH) / 2);
-      var mScale = mouseH / 162;
+      var mScale = (mouseH / 162) * ms;
       var moveDisplay = cfg.showMove ? '' : 'display:none;';
       var activeM1 = activeSet.has('MOUSE1') ? ' active' : '';
       var activeM2 = activeSet.has('MOUSE2') ? ' active' : '';
@@ -1149,7 +1169,7 @@
       var pM2 = 'M 62,6 L 76,6 L 90,14 L 95,58 L 62,58 L 62,48 C 66,46 66,24 62,22 Z';
       var pBody = 'M 19,62 L 95,62 L 97,94 L 91,142 L 77,154 L 37,154 L 23,142 L 17,94 Z';
 
-      parts.push('<g id="mouse-group" transform="translate(' + mx + ',' + my + ') scale(' + mScale.toFixed(4) + ')">');
+      parts.push('<g id="mouse-group" transform="translate(' + mouseCx.toFixed(2) + ',' + midY.toFixed(2) + ') scale(' + mScale.toFixed(4) + ') translate(-56,-80)">');
       parts.push('<g class="m-item' + activeM5 + keyIdleCls('MOUSE5') + '" data-code="MOUSE5"><ellipse class="v-bloom" cx="12.5" cy="69" rx="18" ry="22"/><path class="v-halo-far" d="' + pM5 + '"/><path class="v-halo" d="' + pM5 + '"/><path class="v-casing" d="' + pM5 + '"/><path class="v-shape" d="' + pM5 + '"/></g>');
       parts.push('<g class="m-item' + activeM4 + keyIdleCls('MOUSE4') + '" data-code="MOUSE4"><ellipse class="v-bloom" cx="12.5" cy="94.5" rx="18" ry="22"/><path class="v-halo-far" d="' + pM4 + '"/><path class="v-halo" d="' + pM4 + '"/><path class="v-casing" d="' + pM4 + '"/><path class="v-shape" d="' + pM4 + '"/></g>');
       parts.push('<g class="m-item' + activeM1 + keyIdleCls('MOUSE1') + '" data-code="MOUSE1"><ellipse class="v-bloom" cx="35.5" cy="32" rx="30" ry="38"/><path class="v-halo-far" d="' + pM1 + '"/><path class="v-halo" d="' + pM1 + '"/><path class="v-casing" d="' + pM1 + '"/><path class="v-shape" d="' + pM1 + '"/></g>');
@@ -1401,6 +1421,12 @@
     document.getElementById('cfg-press-fg').value = cfg.pressColor;
     document.getElementById('cfg-scale').value = cfg.scale;
     document.getElementById('lbl-scale').textContent = cfg.scale + '%';
+    var kScale = Math.max(50, Math.min(200, Number(cfg.keyboardScale ?? 100)));
+    document.getElementById('cfg-kbd-scale').value = kScale;
+    document.getElementById('lbl-kbd-scale').textContent = kScale + '%';
+    var mScalePct = Math.max(50, Math.min(200, Number(cfg.mouseScale ?? 100)));
+    document.getElementById('cfg-mouse-scale').value = mScalePct;
+    document.getElementById('lbl-mouse-scale').textContent = mScalePct + '%';
     document.getElementById('cfg-slant').value = cfg.slant;
     document.getElementById('lbl-slant').textContent = cfg.slant + '°';
     var mGap = cfg.mouseGap ?? 20;
@@ -1607,6 +1633,8 @@
       incoming.slant !== cfg.slant ||
       incoming.mouseGap !== cfg.mouseGap ||
       incoming.scale !== cfg.scale ||
+      incoming.keyboardScale !== cfg.keyboardScale ||
+      incoming.mouseScale !== cfg.mouseScale ||
       incoming.showMouse !== cfg.showMouse ||
       incoming.showMove !== cfg.showMove;
     Object.assign(cfg, incoming);
@@ -1705,6 +1733,8 @@
       });
     }
     bindRange('cfg-scale', 'scale', 'lbl-scale', '%', true);
+    bindRange('cfg-kbd-scale', 'keyboardScale', 'lbl-kbd-scale', '%', true);
+    bindRange('cfg-mouse-scale', 'mouseScale', 'lbl-mouse-scale', '%', true);
     bindRange('cfg-slant', 'slant', 'lbl-slant', '°', true);
     bindRange('cfg-mouse-gap', 'mouseGap', 'lbl-mouse-gap', ' px', true);
     bindRange('cfg-border', 'borderWidth', 'lbl-border', ' px', false);
