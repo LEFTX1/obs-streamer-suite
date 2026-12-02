@@ -835,7 +835,10 @@ const server = http.createServer(async (req, res) => {
       res.end("");
       return;
     }
-    const camCfgScript = `<script>window.__CAM_CONFIG__=${JSON.stringify(currentCamConfig).replace(/</g, "\\u003c")};</script>`;
+    const camCfgScript =
+      `<script>window.__CAM_CONFIG__=${JSON.stringify(currentCamConfig).replace(/</g, "\\u003c")};` +
+      `window.__PULSE_SNAPSHOT__=${currentSnapshotJson.replace(/</g, "\\u003c")};` +
+      `window.__PULSE_STYLE__=${JSON.stringify(currentStyle).replace(/</g, "\\u003c")};</script>`;
     res.end(baseHtml.replace("<!--CAM_CONFIG-->", camCfgScript));
     return;
   }
@@ -854,7 +857,9 @@ const server = http.createServer(async (req, res) => {
     }
     const inputBoot =
       `<script>window.__INPUT_CONFIG__=${JSON.stringify(inputHub.getConfig()).replace(/</g, "\\u003c")};` +
-      `window.__INPUT_STATUS__=${JSON.stringify(inputHub.getStatusSnapshot()).replace(/</g, "\\u003c")};</script>`;
+      `window.__INPUT_STATUS__=${JSON.stringify(inputHub.getStatusSnapshot()).replace(/</g, "\\u003c")};` +
+      `window.__PULSE_SNAPSHOT__=${currentSnapshotJson.replace(/</g, "\\u003c")};` +
+      `window.__PULSE_STYLE__=${JSON.stringify(currentStyle).replace(/</g, "\\u003c")};</script>`;
     res.end(baseHtml.replace("<!--INPUT_CONFIG-->", inputBoot));
     return;
   }

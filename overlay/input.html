@@ -16,13 +16,25 @@
     --border-subtle: rgba(148, 163, 184, 0.16);
     --accent: #38bdf8;
     --press-bg: #ffffff;
+    --press-bg-eff: #ffffff;
     --press-fg: #07101d;
+    --press-fg-eff: #07101d;
+    --press-stroke: #ffffff;
     --idle-rgb: 4, 8, 16;
     --idle-fill: 0.08;
     --idle-fg: #ffffff;
     --idle-stroke: rgba(255, 255, 255, 0.96);
     --border-w: 1.5;
     --glow-px: 10px;
+    --glow-spread: 6px;
+    --glow-op: 0.72;
+    --glow-far-op: 0.28;
+    --idle-glow-op: 0.24;
+    --idle-halo-far-op: 0.09;
+    --bloom-op: 0.76;
+    --idle-bloom-op: 0.16;
+    --beat-dur: 0.85s;
+    --apm-border: rgba(56, 189, 248, 0.45);
     --idle-op: 0.62;
     --fade-ms: 75ms;
   }
@@ -239,17 +251,14 @@
   .theme-neon-purple {
     --idle-rgb: 22, 10, 42;
     --idle-fg: #f3e8ff;
-    --idle-stroke: color-mix(in srgb, var(--accent) 85%, #ffffff 15%);
   }
   .theme-yt-red {
     --idle-rgb: 22, 8, 12;
     --idle-fg: #fff1f2;
-    --idle-stroke: color-mix(in srgb, var(--accent) 88%, #ffffff 12%);
   }
   .theme-val-cyan {
     --idle-rgb: 6, 20, 32;
     --idle-fg: #e0f2fe;
-    --idle-stroke: color-mix(in srgb, var(--accent) 86%, #ffffff 14%);
   }
   .theme-glass-dark {
     --idle-rgb: 12, 18, 30;
@@ -260,6 +269,13 @@
   #hud-svg {
     display: block;
     overflow: visible;
+  }
+
+  @keyframes hud-hr-beat {
+    0%, 100% { opacity: 0.60; }
+    14% { opacity: 1; }
+    28% { opacity: 0.76; }
+    42% { opacity: 0.95; }
   }
 
   .v-key,
@@ -293,28 +309,60 @@
     transition: opacity 26ms ease-out !important;
   }
 
-  .v-casing {
-    fill: none;
-    stroke: rgba(0, 0, 0, 0.86);
-    stroke-width: calc(var(--border-w) + 1.8);
-    stroke-linejoin: round;
+  .v-bloom {
+    fill: url(#hud-glow-grad);
+    fill-opacity: var(--idle-bloom-op, 0.16);
     pointer-events: none;
+    transition: fill-opacity var(--fade-ms) ease;
+  }
+
+  #hud-wrap.bpm-beating .v-bloom {
+    animation: hud-hr-beat var(--beat-dur, 0.85s) cubic-bezier(0.22, 1, 0.36, 1) infinite;
+  }
+
+  .v-key.active .v-bloom,
+  .m-item.active .v-bloom {
+    fill-opacity: var(--bloom-op, 0.76);
+  }
+
+  .v-halo-far {
+    fill: none;
+    stroke: var(--accent);
+    stroke-width: calc(var(--border-w) + var(--glow-spread, 6px) * 1.9 + 3px);
+    stroke-linejoin: round;
+    stroke-linecap: round;
+    stroke-opacity: var(--idle-halo-far-op, 0.09);
+    pointer-events: none;
+    transition: stroke-opacity var(--fade-ms) ease;
+  }
+
+  .v-key.active .v-halo-far,
+  .m-item.active .v-halo-far {
+    stroke-opacity: var(--glow-far-op, 0.28);
   }
 
   .v-halo {
     fill: none;
     stroke: var(--accent);
-    stroke-width: calc(var(--border-w) + var(--glow-spread, 5px));
+    stroke-width: calc(var(--border-w) + var(--glow-spread, 6px) * 0.85 + 2.2px);
     stroke-linejoin: round;
     stroke-linecap: round;
-    stroke-opacity: 0;
+    stroke-opacity: var(--idle-glow-op, 0.24);
     pointer-events: none;
     transition: stroke-opacity var(--fade-ms) ease;
   }
 
   .v-key.active .v-halo,
   .m-item.active .v-halo {
-    stroke-opacity: var(--glow-op, 0.42);
+    stroke-opacity: var(--glow-op, 0.72);
+  }
+
+  .v-casing {
+    fill: none;
+    stroke: rgba(0, 0, 0, 0.86);
+    stroke-width: calc(var(--border-w) + 1.4);
+    stroke-linejoin: round;
+    pointer-events: none;
   }
 
   .v-shape {
@@ -351,13 +399,13 @@
 
   .v-key.active .v-shape,
   .m-item.active .v-shape {
-    fill: var(--press-bg) !important;
-    stroke: #ffffff !important;
+    fill: var(--press-bg-eff) !important;
+    stroke: var(--press-stroke) !important;
   }
 
   .v-key.active .v-label,
   .v-key.active .v-space-bar {
-    fill: var(--press-fg) !important;
+    fill: var(--press-fg-eff) !important;
     stroke: none !important;
   }
 
@@ -409,7 +457,7 @@
     padding: 3px 10px;
     border-radius: 3px;
     background: rgba(8, 12, 22, 0.76);
-    border: 1px solid color-mix(in srgb, var(--accent) 52%, rgba(255, 255, 255, 0.2));
+    border: 1px solid var(--apm-border, rgba(56, 189, 248, 0.45));
     color: #f8fafc;
     font-family: "Bahnschrift", "Segoe UI", sans-serif;
     font-size: 11px;
@@ -726,9 +774,10 @@
             <input type="checkbox" id="cfg-apm" />
           </label>
           <label class="toggle-row">
-            <span>高心率时强化按键发光 (手环联动)</span>
+            <span>按键颜色与光效与心率同步 (手环联动)</span>
             <input type="checkbox" id="cfg-bpm-sync" />
           </label>
+          <div id="bpm-sync-status" style="font-size:11px;line-height:1.45;color:#94a3b8;padding:4px 8px;border-radius:6px;background:rgba(15,23,42,0.72);border:1px solid rgba(148,163,184,0.16);"></div>
         </div>
 
         <div class="hint-box">
@@ -819,8 +868,25 @@
   var liveBpm = 0;
   var liveMidBpm = 92;
   var liveHighBpm = 105;
+  var liveZoneColor = true;
+  var liveCustomColor = '#ff3b6b';
   var liveStale = true;
+  if (window.__PULSE_STYLE__ && typeof window.__PULSE_STYLE__ === 'object') {
+    if (typeof window.__PULSE_STYLE__.midBpm === 'number') liveMidBpm = window.__PULSE_STYLE__.midBpm;
+    if (typeof window.__PULSE_STYLE__.highBpm === 'number') liveHighBpm = window.__PULSE_STYLE__.highBpm;
+    if (typeof window.__PULSE_STYLE__.zoneColor === 'boolean') liveZoneColor = window.__PULSE_STYLE__.zoneColor;
+    if (typeof window.__PULSE_STYLE__.customColor === 'string') liveCustomColor = window.__PULSE_STYLE__.customColor;
+  }
+  if (window.__PULSE_SNAPSHOT__ && typeof window.__PULSE_SNAPSHOT__ === 'object') {
+    var bootBpm = Number(window.__PULSE_SNAPSHOT__.bpm || window.__PULSE_SNAPSHOT__.heart_rate || 0);
+    if (Number.isFinite(bootBpm)) {
+      liveBpm = bootBpm;
+      liveStale = window.__PULSE_SNAPSHOT__.stale === true || bootBpm <= 0;
+    }
+  }
   var lastBpmThemeKey = '';
+  var lastBeatBpm = 0;
+  var lastGradAccent = '';
   var wsConn = null;
   var saveTimer = null;
   var lastUpdatedAt = cfg.updatedAt || 0;
@@ -934,7 +1000,7 @@
     var kbdH = rows.length * KH + (rows.length - 1) * KG;
     var showMouse = (cfg.layout !== 'compact-keys') && !!cfg.showMouse;
 
-    var pad = 14;
+    var pad = 24;
     var mouseH = rows.length <= 2 ? 98 : 118;
     var mouseW = Math.round((mouseH / 162) * 112);
     var mouseGap = Math.max(0, Math.min(180, Number(cfg.mouseGap ?? 20)));
@@ -958,7 +1024,18 @@
       return ' is-idle hud-static';
     }
 
+    var gradColor = currentEffAccent || cfg.accent || '#38bdf8';
+    var slantDeg = -Number(cfg.slant) || 0;
     var parts = [];
+    parts.push('<defs>');
+    parts.push('<radialGradient id="hud-glow-grad" cx="50%" cy="50%" r="50%">');
+    parts.push('<stop id="glow-stop-0" offset="0%" stop-color="' + gradColor + '" stop-opacity="0.95"/>');
+    parts.push('<stop id="glow-stop-1" offset="38%" stop-color="' + gradColor + '" stop-opacity="0.52"/>');
+    parts.push('<stop id="glow-stop-2" offset="72%" stop-color="' + gradColor + '" stop-opacity="0.18"/>');
+    parts.push('<stop id="glow-stop-3" offset="100%" stop-color="' + gradColor + '" stop-opacity="0"/>');
+    parts.push('</radialGradient>');
+    parts.push('</defs>');
+
     for (var r = 0; r < rows.length; r++) {
       var y = kbdY0 + r * (KH + KG);
       var x = xOrigin;
@@ -973,17 +1050,22 @@
         var d = parallelogramPath(x, y, kw, KH, halfSkew);
         var cx = +(x + kw / 2).toFixed(2);
         var cy = +(y + KH / 2).toFixed(2);
+        var bloomRx = +(kw * 0.78 + 16).toFixed(1);
+        var bloomRy = +(KH * 0.88 + 16).toFixed(1);
+        var bloomSkewAttr = slantDeg ? (' transform="skewX(' + slantDeg + ')" style="transform-origin:' + cx + 'px ' + cy + 'px"') : '';
         var activeCls = activeSet.has(cell.code) ? ' active' : '';
         parts.push('<g class="v-key' + activeCls + keyIdleCls(cell.code) + '" data-code="' + escAttr(cell.code) + '">');
+        parts.push('<ellipse class="v-bloom" cx="' + cx + '" cy="' + cy + '" rx="' + bloomRx + '" ry="' + bloomRy + '"' + bloomSkewAttr + '/>');
+        parts.push('<path class="v-halo-far" d="' + d + '"/>');
         parts.push('<path class="v-halo" d="' + d + '"/>');
         parts.push('<path class="v-casing" d="' + d + '"/>');
         parts.push('<path class="v-shape" d="' + d + '"/>');
         if (cell.isSpace) {
           var bw = 40;
-          parts.push('<rect class="v-space-bar" x="' + +(cx - bw / 2).toFixed(2) + '" y="' + +(cy - 1.1).toFixed(2) + '" width="' + bw + '" height="2.2" rx="1.1" transform="skewX(' + (-Number(cfg.slant) || 0) + ')" style="transform-origin:' + cx + 'px ' + cy + 'px"/>');
+          parts.push('<rect class="v-space-bar" x="' + +(cx - bw / 2).toFixed(2) + '" y="' + +(cy - 1.1).toFixed(2) + '" width="' + bw + '" height="2.2" rx="1.1" transform="skewX(' + slantDeg + ')" style="transform-origin:' + cx + 'px ' + cy + 'px"/>');
         } else {
           var fs = cell.fs || 13.5;
-          parts.push('<text class="v-label" x="' + cx + '" y="' + cy + '" font-size="' + fs + '" text-anchor="middle" dominant-baseline="central" transform="skewX(' + (-Number(cfg.slant) || 0) + ')" style="transform-origin:' + cx + 'px ' + cy + 'px">' + escAttr(cell.label) + '</text>');
+          parts.push('<text class="v-label" x="' + cx + '" y="' + cy + '" font-size="' + fs + '" text-anchor="middle" dominant-baseline="central" transform="skewX(' + slantDeg + ')" style="transform-origin:' + cx + 'px ' + cy + 'px">' + escAttr(cell.label) + '</text>');
         }
         parts.push('</g>');
         x += kw + KG;
@@ -1001,21 +1083,28 @@
       var activeM4 = activeSet.has('MOUSE4') ? ' active' : '';
       var activeM5 = activeSet.has('MOUSE5') ? ' active' : '';
 
+      var pM5 = 'M 11,58 L 16,58 L 16,80 L 10,80 L 9,61 Z';
+      var pM4 = 'M 10,84 L 16,84 L 16,105 L 11,105 L 9,87 Z';
+      var pM1 = 'M 19,58 L 24,14 L 38,6 L 52,6 L 52,22 C 48,24 48,46 52,48 L 52,58 Z';
+      var pM2 = 'M 62,6 L 76,6 L 90,14 L 95,58 L 62,58 L 62,48 C 66,46 66,24 62,22 Z';
+      var pBody = 'M 19,62 L 95,62 L 97,94 L 91,142 L 77,154 L 37,154 L 23,142 L 17,94 Z';
+
       parts.push('<g id="mouse-group" transform="translate(' + mx + ',' + my + ') scale(' + mScale.toFixed(4) + ')">');
-      parts.push('<g class="m-item' + activeM5 + keyIdleCls('MOUSE5') + '" data-code="MOUSE5"><path class="v-halo" d="M 11,58 L 16,58 L 16,80 L 10,80 L 9,61 Z"/><path class="v-casing" d="M 11,58 L 16,58 L 16,80 L 10,80 L 9,61 Z"/><path class="v-shape" d="M 11,58 L 16,58 L 16,80 L 10,80 L 9,61 Z"/></g>');
-      parts.push('<g class="m-item' + activeM4 + keyIdleCls('MOUSE4') + '" data-code="MOUSE4"><path class="v-halo" d="M 10,84 L 16,84 L 16,105 L 11,105 L 9,87 Z"/><path class="v-casing" d="M 10,84 L 16,84 L 16,105 L 11,105 L 9,87 Z"/><path class="v-shape" d="M 10,84 L 16,84 L 16,105 L 11,105 L 9,87 Z"/></g>');
-      parts.push('<g class="m-item' + activeM1 + keyIdleCls('MOUSE1') + '" data-code="MOUSE1"><path class="v-halo" d="M 19,58 L 24,14 L 38,6 L 52,6 L 52,22 C 48,24 48,46 52,48 L 52,58 Z"/><path class="v-casing" d="M 19,58 L 24,14 L 38,6 L 52,6 L 52,22 C 48,24 48,46 52,48 L 52,58 Z"/><path class="v-shape" d="M 19,58 L 24,14 L 38,6 L 52,6 L 52,22 C 48,24 48,46 52,48 L 52,58 Z"/></g>');
-      parts.push('<g class="m-item' + activeM2 + keyIdleCls('MOUSE2') + '" data-code="MOUSE2"><path class="v-halo" d="M 62,6 L 76,6 L 90,14 L 95,58 L 62,58 L 62,48 C 66,46 66,24 62,22 Z"/><path class="v-casing" d="M 62,6 L 76,6 L 90,14 L 95,58 L 62,58 L 62,48 C 66,46 66,24 62,22 Z"/><path class="v-shape" d="M 62,6 L 76,6 L 90,14 L 95,58 L 62,58 L 62,48 C 66,46 66,24 62,22 Z"/></g>');
-      parts.push('<g class="m-item' + activeM3 + keyIdleCls('MOUSE3') + '" data-code="MOUSE3"><rect class="v-halo" x="52.5" y="19" width="9" height="29" rx="4.5"/><rect class="v-casing" x="52.5" y="19" width="9" height="29" rx="4.5"/><rect class="v-shape" x="52.5" y="19" width="9" height="29" rx="4.5"/><line class="m-seam" x1="57" y1="25" x2="57" y2="42"/></g>');
+      parts.push('<g class="m-item' + activeM5 + keyIdleCls('MOUSE5') + '" data-code="MOUSE5"><ellipse class="v-bloom" cx="12.5" cy="69" rx="18" ry="22"/><path class="v-halo-far" d="' + pM5 + '"/><path class="v-halo" d="' + pM5 + '"/><path class="v-casing" d="' + pM5 + '"/><path class="v-shape" d="' + pM5 + '"/></g>');
+      parts.push('<g class="m-item' + activeM4 + keyIdleCls('MOUSE4') + '" data-code="MOUSE4"><ellipse class="v-bloom" cx="12.5" cy="94.5" rx="18" ry="22"/><path class="v-halo-far" d="' + pM4 + '"/><path class="v-halo" d="' + pM4 + '"/><path class="v-casing" d="' + pM4 + '"/><path class="v-shape" d="' + pM4 + '"/></g>');
+      parts.push('<g class="m-item' + activeM1 + keyIdleCls('MOUSE1') + '" data-code="MOUSE1"><ellipse class="v-bloom" cx="35.5" cy="32" rx="30" ry="38"/><path class="v-halo-far" d="' + pM1 + '"/><path class="v-halo" d="' + pM1 + '"/><path class="v-casing" d="' + pM1 + '"/><path class="v-shape" d="' + pM1 + '"/></g>');
+      parts.push('<g class="m-item' + activeM2 + keyIdleCls('MOUSE2') + '" data-code="MOUSE2"><ellipse class="v-bloom" cx="78.5" cy="32" rx="30" ry="38"/><path class="v-halo-far" d="' + pM2 + '"/><path class="v-halo" d="' + pM2 + '"/><path class="v-casing" d="' + pM2 + '"/><path class="v-shape" d="' + pM2 + '"/></g>');
+      parts.push('<g class="m-item' + activeM3 + keyIdleCls('MOUSE3') + '" data-code="MOUSE3"><ellipse class="v-bloom" cx="57" cy="33.5" rx="17" ry="27"/><rect class="v-halo-far" x="52.5" y="19" width="9" height="29" rx="4.5"/><rect class="v-halo" x="52.5" y="19" width="9" height="29" rx="4.5"/><rect class="v-casing" x="52.5" y="19" width="9" height="29" rx="4.5"/><rect class="v-shape" x="52.5" y="19" width="9" height="29" rx="4.5"/><line class="m-seam" x1="57" y1="25" x2="57" y2="42"/></g>');
       parts.push('<polygon id="wheel-up-tri" class="wheel-dir" points="57,9 53,15 61,15"/>');
       parts.push('<polygon id="wheel-down-tri" class="wheel-dir" points="57,57 53,51 61,51"/>');
-      parts.push('<g class="m-item' + keyIdleCls('MOUSE_BODY') + '" data-code="MOUSE_BODY"><path class="v-halo" d="M 19,62 L 95,62 L 97,94 L 91,142 L 77,154 L 37,154 L 23,142 L 17,94 Z"/><path class="v-casing" d="M 19,62 L 95,62 L 97,94 L 91,142 L 77,154 L 37,154 L 23,142 L 17,94 Z"/><path class="v-shape" d="M 19,62 L 95,62 L 97,94 L 91,142 L 77,154 L 37,154 L 23,142 L 17,94 Z"/><path class="m-seam" d="M 27,78 L 57,96 L 87,78"/></g>');
+      parts.push('<g class="m-item' + keyIdleCls('MOUSE_BODY') + '" data-code="MOUSE_BODY"><ellipse class="v-bloom" cx="57" cy="108" rx="58" ry="66"/><path class="v-halo-far" d="' + pBody + '"/><path class="v-halo" d="' + pBody + '"/><path class="v-casing" d="' + pBody + '"/><path class="v-shape" d="' + pBody + '"/><path class="m-seam" d="M 27,78 L 57,96 L 87,78"/></g>');
       parts.push('<circle id="mouse-move-ring" cx="57" cy="116" r="14" style="' + moveDisplay + '"/>');
       parts.push('<circle id="mouse-vector-dot" cx="57" cy="116" r="4"/>');
       parts.push('</g>');
     }
 
     hudSvgEl.innerHTML = parts.join('');
+    lastGradAccent = gradColor;
     codeElsMap = new Map();
     allCodeEls = [];
     staticEls = [];
@@ -1039,38 +1128,185 @@
     });
   }
 
+  var currentEffAccent = cfg.accent || '#38bdf8';
+
+  function parseHexRgb(hex) {
+    var m = /^#([0-9a-fA-F]{6})$/.exec(String(hex || '').trim());
+    if (!m) return [56, 189, 248];
+    var v = parseInt(m[1], 16);
+    return [(v >> 16) & 255, (v >> 8) & 255, v & 255];
+  }
+
+  function toHexByte(n) {
+    var s = Math.max(0, Math.min(255, Math.round(n))).toString(16);
+    return s.length === 1 ? '0' + s : s;
+  }
+
+  function mixHex(hexA, hexB, weightB) {
+    var a = parseHexRgb(hexA);
+    var b = parseHexRgb(hexB);
+    var t = Math.max(0, Math.min(1, weightB));
+    return '#' + toHexByte(a[0] * (1 - t) + b[0] * t) + toHexByte(a[1] * (1 - t) + b[1] * t) + toHexByte(a[2] * (1 - t) + b[2] * t);
+  }
+
+  function pickContrastText(hex) {
+    var rgb = parseHexRgb(hex);
+    var lum = (0.299 * rgb[0] + 0.587 * rgb[1] + 0.114 * rgb[2]) / 255;
+    return lum > 0.56 ? '#061220' : '#ffffff';
+  }
+
+  function resolveHrVisuals() {
+    if (!cfg.bpmSync || liveStale || liveBpm <= 0) return null;
+    var tier = liveBpm >= liveHighBpm ? 'high' : (liveBpm >= liveMidBpm ? 'mid' : 'low');
+    var color = '#38bdf8';
+    var tierName = '冷静蓝';
+    var glowBonus = 8;
+    if (!liveZoneColor && /^#[0-9a-fA-F]{6}$/.test(liveCustomColor || '')) {
+      color = liveCustomColor;
+      tierName = '自定义心率色';
+      glowBonus = tier === 'high' ? 28 : (tier === 'mid' ? 16 : 8);
+    } else if (tier === 'high') {
+      color = '#ff3b6b';
+      tierName = '爆表红';
+      glowBonus = 28;
+    } else if (tier === 'mid') {
+      color = '#e879f9';
+      tierName = '升温紫';
+      glowBonus = 18;
+    }
+    return { tier: tier, tierName: tierName, color: color, glowBonus: glowBonus };
+  }
+
+  function syncGlowGradientStops(accentHex) {
+    if (lastGradAccent === accentHex) return;
+    lastGradAccent = accentHex;
+    for (var i = 0; i < 4; i++) {
+      var st = document.getElementById('glow-stop-' + i);
+      if (st) st.setAttribute('stop-color', accentHex);
+    }
+  }
+
   function applyThemeVars() {
     var root = document.documentElement;
-    var activeAccent = cfg.accent;
-    var glowStrength = cfg.glow;
-    if (cfg.bpmSync && !liveStale && liveBpm > 0) {
-      if (liveBpm >= liveHighBpm) {
-        activeAccent = '#ff3b6b';
-        glowStrength = Math.min(100, glowStrength + 25);
-      } else if (liveBpm >= liveMidBpm) {
-        activeAccent = '#e879f9';
-        glowStrength = Math.min(100, glowStrength + 12);
-      }
+    var hr = resolveHrVisuals();
+    var activeAccent = hr ? hr.color : cfg.accent;
+    var glowStrength = Number(cfg.glow ?? 65);
+    if (hr) {
+      glowStrength = glowStrength > 0
+        ? Math.max(52, Math.min(100, glowStrength + hr.glowBonus))
+        : hr.glowBonus * 2;
     }
-    lastBpmThemeKey = (!cfg.bpmSync || liveStale || liveBpm <= 0)
-      ? 'idle'
-      : (liveBpm >= liveHighBpm ? 'high' : (liveBpm >= liveMidBpm ? 'mid' : 'low'));
+    currentEffAccent = activeAccent;
+    lastBpmThemeKey = hr ? hr.tier : 'idle';
+
+    var pressBgEff = hr ? mixHex(hr.color, '#ffffff', 0.16) : cfg.pressBg;
+    var pressFgEff = hr ? pickContrastText(pressBgEff) : cfg.pressColor;
+    var pressStrokeEff = hr ? mixHex(hr.color, '#ffffff', 0.56) : mixHex(activeAccent, '#ffffff', 0.64);
+    var accentRgb = parseHexRgb(activeAccent);
+
     root.style.setProperty('--accent', activeAccent);
     root.style.setProperty('--press-bg', cfg.pressBg);
     root.style.setProperty('--press-fg', cfg.pressColor);
+    root.style.setProperty('--press-bg-eff', pressBgEff);
+    root.style.setProperty('--press-fg-eff', pressFgEff);
+    root.style.setProperty('--press-stroke', pressStrokeEff);
+    root.style.setProperty('--apm-border', 'rgba(' + accentRgb[0] + ', ' + accentRgb[1] + ', ' + accentRgb[2] + ', 0.55)');
     root.style.setProperty('--border-w', String(cfg.borderWidth));
-    root.style.setProperty('--glow-px', ((glowStrength / 100) * 16).toFixed(1) + 'px');
-    root.style.setProperty('--glow-spread', ((glowStrength / 100) * 7.5).toFixed(1) + 'px');
-    root.style.setProperty('--glow-op', ((glowStrength / 100) * 0.52).toFixed(2));
+
+    if (hr) {
+      var tintedBg = parseHexRgb(mixHex(hr.color, '#050914', 0.82));
+      root.style.setProperty('--idle-rgb', tintedBg.join(', '));
+      root.style.setProperty('--idle-stroke', mixHex(hr.color, '#ffffff', 0.28));
+      root.style.setProperty('--idle-fg', mixHex(hr.color, '#ffffff', 0.62));
+    } else if (cfg.theme === 'cyber-outline') {
+      root.style.setProperty('--idle-rgb', '4, 8, 16');
+      root.style.setProperty('--idle-stroke', 'rgba(255, 255, 255, 0.96)');
+      root.style.setProperty('--idle-fg', '#ffffff');
+    } else if (cfg.theme === 'glass-dark') {
+      root.style.setProperty('--idle-rgb', '12, 18, 30');
+      root.style.setProperty('--idle-stroke', 'rgba(203, 213, 225, 0.78)');
+      root.style.setProperty('--idle-fg', '#e2e8f0');
+    } else {
+      var baseDarkMap = {
+        'neon-purple': '22, 10, 42',
+        'yt-red': '22, 8, 12',
+        'val-cyan': '6, 20, 32'
+      };
+      var baseFgMap = {
+        'neon-purple': '#f3e8ff',
+        'yt-red': '#fff1f2',
+        'val-cyan': '#e0f2fe'
+      };
+      root.style.setProperty('--idle-rgb', baseDarkMap[cfg.theme] || '8, 12, 24');
+      root.style.setProperty('--idle-stroke', mixHex(activeAccent, '#ffffff', 0.16));
+      root.style.setProperty('--idle-fg', baseFgMap[cfg.theme] || '#f8fafc');
+    }
+
+    if (glowStrength <= 0) {
+      root.style.setProperty('--glow-px', '0px');
+      root.style.setProperty('--glow-spread', '0px');
+      root.style.setProperty('--glow-op', '0');
+      root.style.setProperty('--glow-far-op', '0');
+      root.style.setProperty('--idle-glow-op', '0');
+      root.style.setProperty('--idle-halo-far-op', '0');
+      root.style.setProperty('--bloom-op', '0');
+      root.style.setProperty('--idle-bloom-op', '0');
+    } else {
+      var gf = Math.max(0, Math.min(1, glowStrength / 100));
+      root.style.setProperty('--glow-px', (4 + gf * 14).toFixed(1) + 'px');
+      root.style.setProperty('--glow-spread', (3.0 + gf * 7.8).toFixed(1) + 'px');
+      root.style.setProperty('--glow-op', (0.46 + gf * 0.49).toFixed(2));
+      root.style.setProperty('--glow-far-op', (0.14 + gf * 0.24).toFixed(2));
+      root.style.setProperty('--idle-glow-op', (0.14 + gf * 0.26).toFixed(2));
+      root.style.setProperty('--idle-halo-far-op', (0.04 + gf * 0.11).toFixed(2));
+      root.style.setProperty('--bloom-op', (0.38 + gf * 0.54).toFixed(2));
+      root.style.setProperty('--idle-bloom-op', (0.08 + gf * 0.18).toFixed(2));
+    }
+
     root.style.setProperty('--master-op', (Number(cfg.overallOpacity ?? 100) / 100).toFixed(2));
     root.style.setProperty('--idle-op', (cfg.idleOpacity / 100).toFixed(2));
     root.style.setProperty('--decay-ms', getDecayDurationMs() + 'ms');
     root.style.setProperty('--idle-fill', (Number(cfg.idleFill ?? 8) / 100).toFixed(2));
     root.style.setProperty('--fade-ms', cfg.fadeMs + 'ms');
 
-    hudWrapEl.className = 'theme-' + cfg.theme;
+    var shouldBeat = !!(hr && glowStrength > 0);
+    if (shouldBeat) {
+      if (Math.abs(liveBpm - lastBeatBpm) >= 3 || !hudWrapEl.classList.contains('bpm-beating')) {
+        lastBeatBpm = liveBpm;
+        var beatSec = 60 / Math.max(40, Math.min(200, liveBpm));
+        root.style.setProperty('--beat-dur', beatSec.toFixed(2) + 's');
+      }
+      hudWrapEl.className = 'theme-' + cfg.theme + ' bpm-beating';
+    } else {
+      lastBeatBpm = 0;
+      hudWrapEl.className = 'theme-' + cfg.theme;
+    }
+
+    syncGlowGradientStops(activeAccent);
     apmPillEl.classList.toggle('hidden', !cfg.showApm);
     updateIdleDecayHint();
+    updateBpmSyncStatusUi(hr);
+  }
+
+  function updateBpmSyncStatusUi(hr) {
+    var box = document.getElementById('bpm-sync-status');
+    if (!box) return;
+    if (!cfg.bpmSync) {
+      box.textContent = '关闭时仅使用上方静态固定配色（开启后即同步心率颜色与脉冲节奏）';
+      box.style.borderColor = 'rgba(148, 163, 184, 0.16)';
+      box.style.color = '#94a3b8';
+      return;
+    }
+    if (!hr) {
+      box.textContent = '⏳ 已开启心率同步 · 等待手环推送实时 BPM...';
+      box.style.borderColor = 'rgba(245, 158, 11, 0.35)';
+      box.style.color = '#fcd34d';
+      return;
+    }
+    var beatSec = (60 / Math.max(40, Math.min(200, liveBpm))).toFixed(2);
+    box.innerHTML = '<span style="display:inline-block;width:7px;height:7px;border-radius:50%;background:' + hr.color + ';box-shadow:0 0 8px ' + hr.color + ';margin-right:6px;vertical-align:1px;"></span>已实时同步：<b>' + liveBpm + ' BPM</b> · ' + hr.tierName + ' · ' + beatSec + 's/拍';
+    box.style.borderColor = hr.color;
+    box.style.color = '#f8fafc';
   }
 
   function updateIdleDecayHint() {
@@ -1308,18 +1544,22 @@
           if (d.type === 'style' && d.style) {
             if (typeof d.style.midBpm === 'number') liveMidBpm = d.style.midBpm;
             if (typeof d.style.highBpm === 'number') liveHighBpm = d.style.highBpm;
+            if (typeof d.style.zoneColor === 'boolean') liveZoneColor = d.style.zoneColor;
+            if (typeof d.style.customColor === 'string') liveCustomColor = d.style.customColor;
             if (cfg.bpmSync) applyThemeVars();
             return;
           }
-          if (typeof d.bpm === 'number') {
-            liveBpm = d.bpm;
-            liveStale = d.stale === true || d.bpm <= 0;
+          if (typeof d.bpm === 'number' || typeof d.heart_rate === 'number') {
+            var nextBpm = typeof d.bpm === 'number' ? d.bpm : d.heart_rate;
+            liveBpm = nextBpm;
+            liveStale = d.stale === true || nextBpm <= 0;
             if (cfg.bpmSync) {
-              var nextKey = (liveStale || liveBpm <= 0)
-                ? 'idle'
-                : (liveBpm >= liveHighBpm ? 'high' : (liveBpm >= liveMidBpm ? 'mid' : 'low'));
-              if (nextKey !== lastBpmThemeKey) {
+              var hrNow = resolveHrVisuals();
+              var nextKey = hrNow ? hrNow.tier : 'idle';
+              if (nextKey !== lastBpmThemeKey || (hrNow && Math.abs(liveBpm - lastBeatBpm) >= 3)) {
                 applyThemeVars();
+              } else if (!isObs) {
+                updateBpmSyncStatusUi(hrNow);
               }
             }
           }

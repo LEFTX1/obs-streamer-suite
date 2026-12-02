@@ -818,7 +818,22 @@
   var liveBpm = 0;
   var liveMidBpm = 92;
   var liveHighBpm = 105;
+  var liveZoneColor = true;
+  var liveCustomColor = '#ff3b6b';
   var liveStale = true;
+  if (window.__PULSE_STYLE__ && typeof window.__PULSE_STYLE__ === 'object') {
+    if (typeof window.__PULSE_STYLE__.midBpm === 'number') liveMidBpm = window.__PULSE_STYLE__.midBpm;
+    if (typeof window.__PULSE_STYLE__.highBpm === 'number') liveHighBpm = window.__PULSE_STYLE__.highBpm;
+    if (typeof window.__PULSE_STYLE__.zoneColor === 'boolean') liveZoneColor = window.__PULSE_STYLE__.zoneColor;
+    if (typeof window.__PULSE_STYLE__.customColor === 'string') liveCustomColor = window.__PULSE_STYLE__.customColor;
+  }
+  if (window.__PULSE_SNAPSHOT__ && typeof window.__PULSE_SNAPSHOT__ === 'object') {
+    var bootBpm = Number(window.__PULSE_SNAPSHOT__.bpm || window.__PULSE_SNAPSHOT__.heart_rate || 0);
+    if (Number.isFinite(bootBpm)) {
+      liveBpm = bootBpm;
+      liveStale = window.__PULSE_SNAPSHOT__.stale === true || bootBpm <= 0;
+    }
+  }
   var wsConn = null;
   var lastServerUpdatedAt = (window.__CAM_CONFIG__ && window.__CAM_CONFIG__.updatedAt) || 0;
   var saveTimer = null;
@@ -890,6 +905,10 @@
 
   function effectiveColors() {
     if (cfg.bpmSync && !liveStale && liveBpm > 0) {
+      if (!liveZoneColor && /^#[0-9a-fA-F]{6}$/.test(liveCustomColor || '')) {
+        var spd = liveBpm >= liveHighBpm ? '1.6s' : (liveBpm >= liveMidBpm ? '2.8s' : '4.4s');
+        return { c1: liveCustomColor, c2: cfg.c2 || liveCustomColor, speed: spd, bpmTag: liveBpm + ' BPM' };
+      }
       if (liveBpm >= liveHighBpm) return { c1: '#ff2e4c', c2: '#ff8a00', speed: '1.6s', bpmTag: liveBpm + ' BPM' };
       if (liveBpm >= liveMidBpm) return { c1: '#e879f9', c2: '#ff4d6d', speed: '2.8s', bpmTag: liveBpm + ' BPM' };
       return { c1: '#38bdf8', c2: '#818cf8', speed: '4.4s', bpmTag: liveBpm + ' BPM' };
@@ -966,8 +985,9 @@
     // Multi-layered pure-vector neon halo (zero GPU Gaussian blur shader)
     if (cfg.glow > 0) {
       var glowFac = cfg.glow / 100;
-      out.push('<path d="' + outerD + '" fill="none" stroke="' + c1 + '" stroke-opacity="' + (0.12 * glowFac).toFixed(2) + '" stroke-width="' + (T + 14 * glowFac + 4).toFixed(1) + '" stroke-linejoin="round"/>');
-      out.push('<path d="' + outerD + '" fill="none" stroke="' + c1 + '" stroke-opacity="' + (0.28 * glowFac).toFixed(2) + '" stroke-width="' + (T + 6.5 * glowFac + 2).toFixed(1) + '" stroke-linejoin="round"/>');
+      out.push('<path d="' + outerD + '" fill="none" stroke="' + c1 + '" stroke-opacity="' + (0.11 * glowFac).toFixed(2) + '" stroke-width="' + (T + 24 * glowFac + 5).toFixed(1) + '" stroke-linejoin="round"/>');
+      out.push('<path d="' + outerD + '" fill="none" stroke="' + c1 + '" stroke-opacity="' + (0.24 * glowFac).toFixed(2) + '" stroke-width="' + (T + 14 * glowFac + 3.5).toFixed(1) + '" stroke-linejoin="round"/>');
+      out.push('<path d="' + outerD + '" fill="none" stroke="' + c1 + '" stroke-opacity="' + (0.44 * glowFac).toFixed(2) + '" stroke-width="' + (T + 6.5 * glowFac + 2.5).toFixed(1) + '" stroke-linejoin="round"/>');
     }
 
     // Crisp dark contrast backing lip (keeps thick & thin frames razor sharp on bright games)
@@ -1529,12 +1549,15 @@
           if (d && d.type === 'style' && d.style) {
             if (typeof d.style.midBpm === 'number') liveMidBpm = d.style.midBpm;
             if (typeof d.style.highBpm === 'number') liveHighBpm = d.style.highBpm;
+            if (typeof d.style.zoneColor === 'boolean') liveZoneColor = d.style.zoneColor;
+            if (typeof d.style.customColor === 'string') liveCustomColor = d.style.customColor;
             if (cfg.bpmSync) renderFrame();
             return;
           }
-          if (d && typeof d.bpm === 'number') {
-            liveBpm = d.bpm;
-            liveStale = d.stale === true || d.bpm <= 0;
+          if (d && (typeof d.bpm === 'number' || typeof d.heart_rate === 'number')) {
+            var nextBpm = typeof d.bpm === 'number' ? d.bpm : d.heart_rate;
+            liveBpm = nextBpm;
+            liveStale = d.stale === true || nextBpm <= 0;
             if (cfg.bpmSync) renderFrame();
           }
         } catch (e) {}
