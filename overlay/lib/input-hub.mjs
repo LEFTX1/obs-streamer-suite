@@ -162,6 +162,7 @@ export function createInputHub({
       ...status,
       activeCodes: [...activeKeys.keys()],
       binaryPresent: Boolean(agentBinaryPath && fs.existsSync(agentBinaryPath)),
+      agentBinaryPath: agentBinaryPath || "",
     };
   }
 

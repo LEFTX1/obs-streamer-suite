@@ -622,7 +622,10 @@
             <span class="status-dot" id="agent-dot"></span>
             <span id="agent-status-text">正在检测原生键鼠采集代理状态...</span>
           </div>
-          <div id="banner-hint" style="color:#94a3b8;font-size:11px;">提示：焦点在本页时可直接按键盘预览亮灯</div>
+          <div style="display:flex;align-items:center;gap:8px;flex-shrink:0;">
+            <button type="button" class="tb-btn" id="btn-copy-agent-cmd" style="display:none;height:26px;font-size:11px;">📋 复制 Win+R 启动采集命令</button>
+            <span id="banner-hint" style="color:#94a3b8;font-size:11px;">在空白画布按键/点击可预览亮灯</span>
+          </div>
         </div>
       </main>
 
@@ -798,6 +801,8 @@
   var apmValEl = document.getElementById('val-apm');
   var dotEl = document.getElementById('agent-dot');
   var statusTxtEl = document.getElementById('agent-status-text');
+  var copyCmdBtn = document.getElementById('btn-copy-agent-cmd');
+  var lastAgentCmd = 'rawinput-agent.exe --hide-console';
   var moveDotEl = document.getElementById('mouse-vector-dot');
   var moveRingEl = document.getElementById('mouse-move-ring');
   var toastEl = document.getElementById('toast');
@@ -941,18 +946,25 @@
       st.activeCodes.forEach(function (c) { setCodeActive(c, true); });
     }
     if (isObs) return;
+    if (st.agentBinaryPath) {
+      lastAgentCmd = '"' + st.agentBinaryPath + '" --hide-console';
+    }
     dotEl.className = 'status-dot';
     if (st.desktopWarning) {
       dotEl.classList.add('warn');
       statusTxtEl.textContent = st.desktopWarning;
+      if (copyCmdBtn) copyCmdBtn.style.display = 'inline-flex';
     } else if (st.agentConnected && st.registered) {
       dotEl.classList.add('live');
       statusTxtEl.textContent = '🟢 Raw Input 采集在线 (' + (st.desktop || 'Default') + ') · 已采集 ' + (st.eventCount || 0) + ' 次事件';
+      if (copyCmdBtn) copyCmdBtn.style.display = 'none';
     } else if (st.agentConnected) {
       dotEl.classList.add('live');
       statusTxtEl.textContent = '🟢 代理已连接 (' + (st.mode || 'ws') + ') · 事件数 ' + (st.eventCount || 0);
+      if (copyCmdBtn) copyCmdBtn.style.display = 'none';
     } else {
-      statusTxtEl.textContent = '⚪ 未检测到桌面 Raw Input 代理（可运行 start-suite.bat，或直接点击右上角测试/按键预览）';
+      statusTxtEl.textContent = '⚠ 桌面键鼠采集代理未启动（请按 Win+R 粘贴启动命令后进游戏即亮灯）';
+      if (copyCmdBtn) copyCmdBtn.style.display = 'inline-flex';
     }
   }
 
@@ -1137,6 +1149,38 @@
       var code = mapDomCode(e);
       if (code) setCodeActive(code, false);
     });
+
+    var stageEl = document.getElementById('stage');
+    function mapDomMouse(btn) {
+      var m = { 0: 'MOUSE1', 1: 'MOUSE3', 2: 'MOUSE2', 3: 'MOUSE4', 4: 'MOUSE5' };
+      return m[btn] || null;
+    }
+    stageEl.addEventListener('mousedown', function (e) {
+      if (e.target && e.target.closest && e.target.closest('#stage-banner')) return;
+      var mc = mapDomMouse(e.button);
+      if (mc) setCodeActive(mc, true);
+    });
+    window.addEventListener('mouseup', function (e) {
+      var mc = mapDomMouse(e.button);
+      if (mc) setCodeActive(mc, false);
+    });
+    stageEl.addEventListener('wheel', function (e) {
+      pulseWheel(e.deltaY < 0 ? 'WHEEL_UP' : 'WHEEL_DOWN');
+    }, { passive: true });
+    stageEl.addEventListener('contextmenu', function (e) {
+      if (e.target && e.target.closest && !e.target.closest('#stage-banner')) e.preventDefault();
+    });
+    if (copyCmdBtn) {
+      copyCmdBtn.addEventListener('click', function () {
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          navigator.clipboard.writeText(lastAgentCmd).then(function () {
+            showToast('已复制命令，按 Win+R 粘贴回车即可静默开启桌面键鼠采集');
+          }).catch(function () { showToast(lastAgentCmd); });
+        } else {
+          showToast(lastAgentCmd);
+        }
+      });
+    }
   } else {
     setInterval(function () {
       if (!wsConn || wsConn.readyState !== 1) {
