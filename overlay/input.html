@@ -820,6 +820,7 @@
   var liveMidBpm = 92;
   var liveHighBpm = 105;
   var liveStale = true;
+  var lastBpmThemeKey = '';
   var wsConn = null;
   var saveTimer = null;
   var lastUpdatedAt = cfg.updatedAt || 0;
@@ -1051,6 +1052,9 @@
         glowStrength = Math.min(100, glowStrength + 12);
       }
     }
+    lastBpmThemeKey = (!cfg.bpmSync || liveStale || liveBpm <= 0)
+      ? 'idle'
+      : (liveBpm >= liveHighBpm ? 'high' : (liveBpm >= liveMidBpm ? 'mid' : 'low'));
     root.style.setProperty('--accent', activeAccent);
     root.style.setProperty('--press-bg', cfg.pressBg);
     root.style.setProperty('--press-fg', cfg.pressColor);
@@ -1285,7 +1289,7 @@
     if (location.protocol !== 'http:' && location.protocol !== 'https:') return;
     try {
       var wsProto = location.protocol === 'https:' ? 'wss://' : 'ws://';
-      var ws = new WebSocket(wsProto + location.host + '/ws');
+      var ws = new WebSocket(wsProto + location.host + '/ws?role=input');
       wsConn = ws;
       ws.onmessage = function (ev) {
         try {
@@ -1310,7 +1314,14 @@
           if (typeof d.bpm === 'number') {
             liveBpm = d.bpm;
             liveStale = d.stale === true || d.bpm <= 0;
-            if (cfg.bpmSync) applyThemeVars();
+            if (cfg.bpmSync) {
+              var nextKey = (liveStale || liveBpm <= 0)
+                ? 'idle'
+                : (liveBpm >= liveHighBpm ? 'high' : (liveBpm >= liveMidBpm ? 'mid' : 'low'));
+              if (nextKey !== lastBpmThemeKey) {
+                applyThemeVars();
+              }
+            }
           }
         } catch (e) {}
       };

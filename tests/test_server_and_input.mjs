@@ -269,6 +269,7 @@ test("unified overlay server integrates /, /cam, /input, /ws-input, and /api/inp
     assert.equal(healthRes.status, 200);
 
     const rootHtml = await rootRes.text();
+    const camHtml = await camRes.text();
     const inputHtml = await inputRes.text();
     const health = await healthRes.json();
 
@@ -277,7 +278,13 @@ test("unified overlay server integrates /, /cam, /input, /ws-input, and /api/inp
     assert.ok(rootHtml.includes("/ws?role=pulse"));
     assert.ok(rootHtml.includes('wsUrl:"ws://'));
     assert.ok(!rootHtml.includes('/ws",sseUrl'));
+    assert.ok(rootHtml.includes('id="ecg-canvas"'));
+    assert.ok(rootHtml.includes('Float32Array'));
+    assert.ok(camHtml.includes('lastCamRenderKey'));
+    assert.ok(!camHtml.includes('<feDropShadow'));
     assert.ok(inputHtml.includes("window.__INPUT_CONFIG__="));
+    assert.ok(inputHtml.includes("/ws?role=input"));
+    assert.ok(inputHtml.includes("lastBpmThemeKey"));
     assert.ok(inputHtml.includes("html.obs-clean"));
     assert.ok(!inputHtml.includes("body.obs-clean html"));
     assert.ok(inputHtml.includes('id="hud-svg"'));

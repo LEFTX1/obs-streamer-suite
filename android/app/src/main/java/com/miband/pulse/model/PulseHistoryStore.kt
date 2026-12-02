@@ -24,8 +24,9 @@ class PulseHistoryStore(
 ) {
     companion object {
         const val DEFAULT_MAX_RETAINED_POINTS = 25_000
-        private const val FLUSH_BATCH_SIZE = 1
+        private const val FLUSH_BATCH_SIZE = 12
         private const val FLUSH_INTERVAL_MS = 3_000L
+        private const val COMPACTION_HYSTERESIS = 2_000
 
         fun defaultFile(context: Context): File = File(context.filesDir, "pulse_history_v1.csv")
 
@@ -37,14 +38,37 @@ class PulseHistoryStore(
             else -> null
         }
 
+        private fun lowerBoundTs(all: List<HeartRateHistoryPoint>, targetTs: Long): Int {
+            var lo = 0
+            var hi = all.size
+            while (lo < hi) {
+                val mid = (lo + hi) ushr 1
+                if (all[mid].ts < targetTs) lo = mid + 1 else hi = mid
+            }
+            return lo
+        }
+
+        private fun upperBoundTs(all: List<HeartRateHistoryPoint>, targetTs: Long): Int {
+            var lo = 0
+            var hi = all.size
+            while (lo < hi) {
+                val mid = (lo + hi) ushr 1
+                if (all[mid].ts <= targetTs) lo = mid + 1 else hi = mid
+            }
+            return lo
+        }
+
         fun filterByRange(
             all: List<HeartRateHistoryPoint>,
             rangeKey: String,
             nowMs: Long = System.currentTimeMillis()
         ): List<HeartRateHistoryPoint> {
             val windowMs = parseRangeMs(rangeKey) ?: return all
+            if (all.isEmpty()) return all
             val cutoff = nowMs - windowMs
-            return all.filter { it.ts in cutoff..nowMs }
+            val start = lowerBoundTs(all, cutoff)
+            val end = upperBoundTs(all, nowMs)
+            return if (start >= end) emptyList() else all.subList(start, end)
         }
 
         private fun crossesWithHysteresis(bpm: Int, curTier: HeartRateTier, targetTier: HeartRateTier): Boolean = when {
@@ -283,6 +307,8 @@ class PulseHistoryStore(
     private val fileWriteLock = Any()
     private val inMemory = ArrayList<HeartRateHistoryPoint>(2048)
     private val pendingWrite = ArrayList<HeartRateHistoryPoint>(64)
+    private var diskRowCount = 0
+    private var lastUiPublishMs = 0L
 
     private val _points = MutableStateFlow<List<HeartRateHistoryPoint>>(emptyList())
     val points: StateFlow<List<HeartRateHistoryPoint>> = _points.asStateFlow()
@@ -308,7 +334,11 @@ class PulseHistoryStore(
                 val drop = inMemory.size - maxRetainedPoints
                 inMemory.subList(0, drop).clear()
             }
-            _points.value = inMemory.toList()
+            val now = System.currentTimeMillis()
+            if (inMemory.size <= 128 || now - lastUiPublishMs >= 1_500L) {
+                lastUiPublishMs = now
+                _points.value = inMemory.toList()
+            }
             shouldFlushNow = pendingWrite.size >= FLUSH_BATCH_SIZE
         }
         if (shouldFlushNow) {
@@ -327,7 +357,9 @@ class PulseHistoryStore(
                 if (pendingWrite.isEmpty()) return
                 batch = pendingWrite.toList()
                 pendingWrite.clear()
-                needRewrite = inMemory.size >= maxRetainedPoints
+                _points.value = inMemory.toList()
+                lastUiPublishMs = System.currentTimeMillis()
+                needRewrite = (diskRowCount + batch.size) >= (maxRetainedPoints + COMPACTION_HYSTERESIS)
                 fullCopy = if (needRewrite) inMemory.toList() else emptyList()
             }
 
@@ -340,6 +372,7 @@ class PulseHistoryStore(
                         }
                     }
                     storageFile.writeText(content, StandardCharsets.UTF_8)
+                    synchronized(lock) { diskRowCount = fullCopy.size }
                 } else {
                     val chunk = buildString(batch.size * 18) {
                         for (p in batch) {
@@ -347,6 +380,7 @@ class PulseHistoryStore(
                         }
                     }
                     storageFile.appendText(chunk, StandardCharsets.UTF_8)
+                    synchronized(lock) { diskRowCount += batch.size }
                 }
             }
         }
@@ -356,6 +390,8 @@ class PulseHistoryStore(
         synchronized(lock) {
             inMemory.clear()
             pendingWrite.clear()
+            diskRowCount = 0
+            lastUiPublishMs = 0L
             _points.value = emptyList()
         }
         runCatching {
@@ -441,6 +477,7 @@ class PulseHistoryStore(
         }
         synchronized(lock) {
             inMemory.clear()
+            diskRowCount = loaded.size
             if (loaded.size > maxRetainedPoints) {
                 inMemory.addAll(loaded.subList(loaded.size - maxRetainedPoints, loaded.size))
             } else {

@@ -127,6 +127,36 @@ function tierOfBpm(bpm) {
   return "low";
 }
 
+function lowerBoundTs(points, targetTs) {
+  let lo = 0;
+  let hi = points.length;
+  while (lo < hi) {
+    const mid = (lo + hi) >>> 1;
+    if (points[mid].ts < targetTs) lo = mid + 1;
+    else hi = mid;
+  }
+  return lo;
+}
+
+function upperBoundTs(points, targetTs) {
+  let lo = 0;
+  let hi = points.length;
+  while (lo < hi) {
+    const mid = (lo + hi) >>> 1;
+    if (points[mid].ts <= targetTs) lo = mid + 1;
+    else hi = mid;
+  }
+  return lo;
+}
+
+let cachedAllHistoryKey = "";
+let cachedAllHistoryJson = "";
+
+function invalidateHistoryCache() {
+  cachedAllHistoryKey = "";
+  cachedAllHistoryJson = "";
+}
+
 function queryHistoryPayload(rangeKey = "all", maxOutputPoints = 420, endMsParam = null) {
   const nowMs = Date.now();
   const normalizedRange = String(rangeKey || "all").trim().toLowerCase();
@@ -138,19 +168,21 @@ function queryHistoryPayload(rangeKey = "all", maxOutputPoints = 420, endMsParam
 
   let windowEnd = nowMs;
   let windowStart = earliestTs;
-  let filtered;
+  let startIdx = 0;
+  let endIdx = totalCount;
   if (windowMs) {
     const reqEnd = Number.isFinite(endMsParam) && endMsParam > 0 ? Math.min(endMsParam, nowMs) : nowMs;
     windowEnd = reqEnd;
     windowStart = reqEnd - windowMs;
-    filtered = historyPoints.filter((p) => p.ts >= windowStart && p.ts <= windowEnd);
+    startIdx = lowerBoundTs(historyPoints, windowStart);
+    endIdx = upperBoundTs(historyPoints, windowEnd);
   } else {
-    filtered = historyPoints.slice();
     windowStart = earliestTs;
     windowEnd = latestTs;
   }
+  const filteredLen = Math.max(0, endIdx - startIdx);
 
-  if (filtered.length === 0) {
+  if (filteredLen === 0) {
     return {
       ok: true,
       range: normalizedRange,
@@ -167,7 +199,8 @@ function queryHistoryPayload(rangeKey = "all", maxOutputPoints = 420, endMsParam
 
   let minBpm = Infinity, minTs = 0, maxBpm = -Infinity, maxTs = 0, sum = 0;
   let low = 0, mid = 0, high = 0;
-  for (const p of filtered) {
+  for (let i = startIdx; i < endIdx; i++) {
+    const p = historyPoints[i];
     sum += p.bpm;
     if (p.bpm < minBpm) { minBpm = p.bpm; minTs = p.ts; }
     if (p.bpm > maxBpm) { maxBpm = p.bpm; maxTs = p.ts; }
@@ -176,7 +209,7 @@ function queryHistoryPayload(rangeKey = "all", maxOutputPoints = 420, endMsParam
     else if (t === "mid") mid++;
     else high++;
   }
-  const total = filtered.length;
+  const total = filteredLen;
   const lowPct = Math.round((low * 100) / total);
   const midPct = Math.round((mid * 100) / total);
   const highPct = Math.max(0, 100 - lowPct - midPct);
@@ -187,36 +220,39 @@ function queryHistoryPayload(rangeKey = "all", maxOutputPoints = 420, endMsParam
     maxBpm,
     maxTs,
     avgBpm: Math.round(sum / total),
-    firstTs: filtered[0].ts,
-    lastTs: filtered[total - 1].ts,
+    firstTs: historyPoints[startIdx].ts,
+    lastTs: historyPoints[endIdx - 1].ts,
     lowPct,
     midPct,
     highPct
   };
 
-  let curve = filtered;
-  if (filtered.length > maxOutputPoints && maxOutputPoints >= 4) {
+  let curve;
+  if (filteredLen > maxOutputPoints && maxOutputPoints >= 4) {
     const bucketCount = Math.max(1, Math.floor(maxOutputPoints / 2));
     curve = [];
     for (let b = 0; b < bucketCount; b++) {
-      const start = Math.floor((b * total) / bucketCount);
-      const end = Math.min(total, Math.floor(((b + 1) * total) / bucketCount));
-      if (start >= end) continue;
-      let mn = filtered[start], mx = filtered[start];
-      for (let i = start + 1; i < end; i++) {
-        if (filtered[i].bpm < mn.bpm) mn = filtered[i];
-        if (filtered[i].bpm > mx.bpm) mx = filtered[i];
+      const bStart = startIdx + Math.floor((b * total) / bucketCount);
+      const bEnd = startIdx + Math.min(total, Math.floor(((b + 1) * total) / bucketCount));
+      if (bStart >= bEnd) continue;
+      let mn = historyPoints[bStart], mx = historyPoints[bStart];
+      for (let i = bStart + 1; i < bEnd; i++) {
+        const cur = historyPoints[i];
+        if (cur.bpm < mn.bpm) mn = cur;
+        if (cur.bpm > mx.bpm) mx = cur;
       }
       if (mn === mx || mn.ts === mx.ts) curve.push(mn);
       else if (mn.ts < mx.ts) { curve.push(mn); curve.push(mx); }
       else { curve.push(mx); curve.push(mn); }
     }
-    const lastPt = filtered[total - 1];
+    const lastPt = historyPoints[endIdx - 1];
     if (curve.length === 0 || curve[curve.length - 1].ts !== lastPt.ts) curve.push(lastPt);
+  } else {
+    curve = historyPoints.slice(startIdx, endIdx);
   }
 
   const events = [];
-  const firstPt = filtered[0];
+  const firstPt = historyPoints[startIdx];
   events.push({ ts: firstPt.ts, bpm: firstPt.bpm, tier: tierOfBpm(firstPt.bpm), kind: "START", title: "开始采集" });
   let prevTier = tierOfBpm(firstPt.bpm);
   let pendingTier = null;
@@ -237,9 +273,9 @@ function queryHistoryPayload(rangeKey = "all", maxOutputPoints = 420, endMsParam
     return true;
   }
 
-  for (let i = 1; i < filtered.length; i++) {
-    const prevPt = filtered[i - 1];
-    const p = filtered[i];
+  for (let i = startIdx + 1; i < endIdx; i++) {
+    const prevPt = historyPoints[i - 1];
+    const p = historyPoints[i];
     const t = tierOfBpm(p.bpm);
     const gapMs = p.ts - prevPt.ts;
 
@@ -280,7 +316,7 @@ function queryHistoryPayload(rangeKey = "all", maxOutputPoints = 420, endMsParam
       }
     }
   }
-  const tailPt = filtered[total - 1];
+  const tailPt = historyPoints[endIdx - 1];
   if (events[events.length - 1]?.ts !== tailPt.ts) {
     events.push({ ts: tailPt.ts, bpm: tailPt.bpm, tier: tierOfBpm(tailPt.bpm), kind: "LATEST", title: "最新心率" });
   }
@@ -298,6 +334,22 @@ function queryHistoryPayload(rangeKey = "all", maxOutputPoints = 420, endMsParam
     points: curve,
     events: events.slice(0, 60)
   };
+}
+
+function queryHistoryJsonCached(rangeKey = "all", maxOutputPoints = 420, endMsParam = null) {
+  const normalizedRange = String(rangeKey || "all").trim().toLowerCase();
+  if (normalizedRange === "all" && maxOutputPoints === 420 && (!endMsParam || !Number.isFinite(endMsParam))) {
+    const tailTs = historyPoints.length > 0 ? historyPoints[historyPoints.length - 1].ts : 0;
+    const key = `${historyEpoch}:${historyPoints.length}:${tailTs}:${currentStyle?.midBpm ?? 92}:${currentStyle?.highBpm ?? 105}`;
+    if (key === cachedAllHistoryKey && cachedAllHistoryJson) {
+      return cachedAllHistoryJson;
+    }
+    const json = JSON.stringify(queryHistoryPayload(normalizedRange, maxOutputPoints, endMsParam));
+    cachedAllHistoryKey = key;
+    cachedAllHistoryJson = json;
+    return json;
+  }
+  return JSON.stringify(queryHistoryPayload(normalizedRange, maxOutputPoints, endMsParam));
 }
 
 function shutdownGracefully() {
@@ -594,15 +646,23 @@ function writeWsFrame(set, sock, frame) {
   return true;
 }
 
+let currentSnapshotJson = JSON.stringify(current);
+let currentSnapshotWsFrame = encodeWsText(currentSnapshotJson);
+let currentSnapshotSseFrame = `data: ${currentSnapshotJson}\n\n`;
+
+function refreshSnapshotSerialization() {
+  currentSnapshotJson = JSON.stringify(current);
+  currentSnapshotWsFrame = encodeWsText(currentSnapshotJson);
+  currentSnapshotSseFrame = `data: ${currentSnapshotJson}\n\n`;
+}
+
 function broadcastSnapshot() {
-  const json = JSON.stringify(current);
-  const frame = encodeWsText(json);
+  refreshSnapshotSerialization();
   for (const sock of wsViewers) {
-    writeWsFrame(wsViewers, sock, frame);
+    writeWsFrame(wsViewers, sock, currentSnapshotWsFrame);
   }
-  const sseFrame = `data: ${json}\n\n`;
   for (const res of sseClients) {
-    if (!res.destroyed && !res.writableEnded) res.write(sseFrame);
+    if (!res.destroyed && !res.writableEnded) res.write(currentSnapshotSseFrame);
     else sseClients.delete(res);
   }
   for (const resolve of [...waitResolvers]) {
@@ -625,7 +685,7 @@ function broadcastStyle(excludeSocket = null) {
 function broadcastCamConfig(excludeSocket = null) {
   const frame = encodeWsText(JSON.stringify({ type: "cam_config", config: currentCamConfig }));
   for (const sock of wsViewers) {
-    if (sock === excludeSocket || sock._wsRole === "pulse") continue;
+    if (sock === excludeSocket || sock._wsRole === "pulse" || sock._wsRole === "input") continue;
     writeWsFrame(wsViewers, sock, frame);
   }
 }
@@ -729,6 +789,27 @@ function readJsonBody(req) {
   });
 }
 
+const htmlTemplateCache = new Map();
+function getCachedHtmlTemplate(filePath) {
+  const now = Date.now();
+  const cached = htmlTemplateCache.get(filePath);
+  if (cached && now - cached.checkedAt < 1000) {
+    return cached.html;
+  }
+  try {
+    const stat = fs.statSync(filePath);
+    if (cached && cached.mtimeMs === stat.mtimeMs) {
+      cached.checkedAt = now;
+      return cached.html;
+    }
+    const html = fs.readFileSync(filePath, "utf8");
+    htmlTemplateCache.set(filePath, { html, mtimeMs: stat.mtimeMs, checkedAt: now });
+    return html;
+  } catch {
+    return null;
+  }
+}
+
 const server = http.createServer(async (req, res) => {
   const url = new URL(req.url, `http://${req.headers.host || "127.0.0.1"}`);
   res.setHeader("Access-Control-Allow-Origin", "*");
@@ -742,7 +823,8 @@ const server = http.createServer(async (req, res) => {
   }
 
   if (url.pathname === "/cam" || url.pathname === "/cam.html") {
-    if (!fs.existsSync(CAM_HTML_PATH)) {
+    const baseHtml = getCachedHtmlTemplate(CAM_HTML_PATH);
+    if (baseHtml === null) {
       res.writeHead(404, { "Content-Type": "text/plain; charset=utf-8" });
       res.end("cam.html not found");
       return;
@@ -752,15 +834,14 @@ const server = http.createServer(async (req, res) => {
       res.end("");
       return;
     }
-    let html = fs.readFileSync(CAM_HTML_PATH, "utf8");
     const camCfgScript = `<script>window.__CAM_CONFIG__=${JSON.stringify(currentCamConfig).replace(/</g, "\\u003c")};</script>`;
-    html = html.replace("<!--CAM_CONFIG-->", camCfgScript);
-    res.end(html);
+    res.end(baseHtml.replace("<!--CAM_CONFIG-->", camCfgScript));
     return;
   }
 
   if (url.pathname === "/input" || url.pathname === "/input.html") {
-    if (!fs.existsSync(INPUT_HTML_PATH)) {
+    const baseHtml = getCachedHtmlTemplate(INPUT_HTML_PATH);
+    if (baseHtml === null) {
       res.writeHead(404, { "Content-Type": "text/plain; charset=utf-8" });
       res.end("input.html not found");
       return;
@@ -770,22 +851,19 @@ const server = http.createServer(async (req, res) => {
       res.end("");
       return;
     }
-    let html = fs.readFileSync(INPUT_HTML_PATH, "utf8");
     const inputBoot =
       `<script>window.__INPUT_CONFIG__=${JSON.stringify(inputHub.getConfig()).replace(/</g, "\\u003c")};` +
       `window.__INPUT_STATUS__=${JSON.stringify(inputHub.getStatusSnapshot()).replace(/</g, "\\u003c")};</script>`;
-    html = html.replace("<!--INPUT_CONFIG-->", inputBoot);
-    res.end(html);
+    res.end(baseHtml.replace("<!--INPUT_CONFIG-->", inputBoot));
     return;
   }
 
   if (url.pathname === "/" || url.pathname === "/obs" || url.pathname === "/index.html") {
-    let html = fs.readFileSync(HTML_PATH, "utf8");
+    const baseHtml = getCachedHtmlTemplate(HTML_PATH) || "";
     const host = req.headers.host || `127.0.0.1:${PORT}`;
     const cfg = `<script>window.__PULSE_CONFIG__={host:"${host}",wsUrl:"ws://${host}/ws?role=pulse",sseUrl:"/events",pollUrl:"/heartrate",jsonpUrl:"/heartrate.js",camUrl:"/cam",inputUrl:"/input"};</script>`;
-    html = html.replace("<!--PULSE_CONFIG-->", cfg);
     res.writeHead(200, { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-cache, no-store, must-revalidate" });
-    res.end(html);
+    res.end(baseHtml.replace("<!--PULSE_CONFIG-->", cfg));
     return;
   }
 
@@ -796,7 +874,7 @@ const server = http.createServer(async (req, res) => {
     if (wait === "1" || wait === "true") {
       if (Number.isFinite(afterSeq) && afterSeq >= 0 && current.seq > afterSeq) {
         res.writeHead(200, { "Content-Type": "application/json; charset=utf-8" });
-        res.end(JSON.stringify(current));
+        res.end(currentSnapshotJson);
         return;
       }
       let settled = false;
@@ -806,7 +884,7 @@ const server = http.createServer(async (req, res) => {
         settled = true;
         if (onUpdate) waitResolvers.delete(onUpdate);
         res.writeHead(200, { "Content-Type": "application/json; charset=utf-8" });
-        res.end(JSON.stringify(current));
+        res.end(currentSnapshotJson);
       }, 20000);
       onUpdate = (snap) => {
         if (settled) return;
@@ -815,7 +893,7 @@ const server = http.createServer(async (req, res) => {
         clearTimeout(timer);
         waitResolvers.delete(onUpdate);
         res.writeHead(200, { "Content-Type": "application/json; charset=utf-8" });
-        res.end(JSON.stringify(snap));
+        res.end(currentSnapshotJson);
       };
       waitResolvers.add(onUpdate);
       req.on("close", () => {
@@ -826,7 +904,7 @@ const server = http.createServer(async (req, res) => {
       return;
     }
     res.writeHead(200, { "Content-Type": "application/json; charset=utf-8" });
-    res.end(JSON.stringify(current));
+    res.end(currentSnapshotJson);
     return;
   }
 
@@ -840,7 +918,7 @@ const server = http.createServer(async (req, res) => {
     const rawCb = url.searchParams.get("callback") || "";
     const cb = /^[A-Za-z0-9_.]{1,64}$/.test(rawCb) ? rawCb : "__pulseJsonp";
     res.writeHead(200, { "Content-Type": "application/javascript; charset=utf-8" });
-    res.end(`window["${cb}"]&&window["${cb}"](${JSON.stringify(current)});`);
+    res.end(`window["${cb}"]&&window["${cb}"](${currentSnapshotJson});`);
     return;
   }
 
@@ -850,7 +928,7 @@ const server = http.createServer(async (req, res) => {
       "Cache-Control": "no-cache, no-store",
       Connection: "keep-alive"
     });
-    res.write(`data: ${JSON.stringify(current)}\n\n`);
+    res.write(currentSnapshotSseFrame);
     sseClients.add(res);
     const keepalive = setInterval(() => {
       if (!res.destroyed && !res.writableEnded) res.write(": keepalive\n\n");
@@ -950,13 +1028,14 @@ const server = http.createServer(async (req, res) => {
       historyPoints = [];
       pendingHistoryRows = [];
       diskRowCount = 0;
+      invalidateHistoryCache();
       try { if (fs.existsSync(HISTORY_FILE)) fs.unlinkSync(HISTORY_FILE); } catch {}
     }
     const range = url.searchParams.get("range") || "all";
     const endRaw = url.searchParams.get("end");
     const endMs = endRaw ? Number(endRaw) : null;
     res.writeHead(200, { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" });
-    res.end(JSON.stringify(queryHistoryPayload(range, 420, Number.isFinite(endMs) ? endMs : null)));
+    res.end(queryHistoryJsonCached(range, 420, Number.isFinite(endMs) ? endMs : null));
     return;
   }
 
@@ -966,6 +1045,7 @@ const server = http.createServer(async (req, res) => {
       historyPoints = [];
       pendingHistoryRows = [];
       diskRowCount = 0;
+      invalidateHistoryCache();
       try { if (fs.existsSync(HISTORY_FILE)) fs.unlinkSync(HISTORY_FILE); } catch {}
     }
     res.writeHead(200, { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" });
@@ -1096,9 +1176,9 @@ server.on("upgrade", (req, socket) => {
   const wsRole = url.searchParams.get("role") || "all";
   socket._wsRole = wsRole;
   wsViewers.add(socket);
-  socket.write(encodeWsText(JSON.stringify(current)));
+  socket.write(currentSnapshotWsFrame);
   socket.write(encodeWsText(JSON.stringify({ type: "style", style: currentStyle })));
-  if (wsRole !== "pulse") {
+  if (wsRole !== "pulse" && wsRole !== "input") {
     socket.write(encodeWsText(JSON.stringify({ type: "cam_config", config: currentCamConfig })));
   }
   if (wsRole !== "pulse" && wsRole !== "cam") {

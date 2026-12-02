@@ -119,6 +119,7 @@ export function createInputHub({
   const activeKeys = new Map();
   const simulatedKeyTimers = new Map();
   const pressTimestamps = [];
+  let pressHead = 0;
   const wsAgentSockets = new Set();
   let childProc = null;
   let stopped = false;
@@ -166,16 +167,21 @@ export function createInputHub({
   function pruneMetrics(now = Date.now()) {
     const oneSecAgo = now - 1000;
     const oneMinAgo = now - 60000;
-    while (pressTimestamps.length > 0 && pressTimestamps[0] < oneMinAgo) {
-      pressTimestamps.shift();
+    const len = pressTimestamps.length;
+    while (pressHead < len && pressTimestamps[pressHead] < oneMinAgo) {
+      pressHead++;
+    }
+    if (pressHead >= 512) {
+      pressTimestamps.splice(0, pressHead);
+      pressHead = 0;
     }
     let recentSec = 0;
-    for (let i = pressTimestamps.length - 1; i >= 0; i--) {
+    for (let i = pressTimestamps.length - 1; i >= pressHead; i--) {
       if (pressTimestamps[i] >= oneSecAgo) recentSec++;
       else break;
     }
     status.kps = recentSec;
-    status.apm = pressTimestamps.length;
+    status.apm = pressTimestamps.length - pressHead;
   }
 
   function refreshDesktopWarning() {

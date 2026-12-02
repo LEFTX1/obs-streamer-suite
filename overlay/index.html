@@ -331,12 +331,10 @@
 
   .wave-wrap.hidden { display: none; }
 
-  #ecg-svg {
+  #ecg-canvas {
     width: 100%;
     height: 100%;
     display: block;
-    overflow: visible;
-    shape-rendering: geometricPrecision;
   }
 
   /* Status dot & OBS Interact controls */
@@ -886,21 +884,7 @@
       </div>
 
       <div class="wave-wrap" id="wave-wrap">
-        <svg id="ecg-svg" viewBox="0 0 180 68" preserveAspectRatio="xMidYMid meet">
-          <defs>
-            <linearGradient id="ecg-grad" gradientUnits="userSpaceOnUse" x1="0" y1="0" x2="180" y2="0">
-              <stop id="ecg-stop-0" offset="0%" stop-color="#38bdf8" stop-opacity="0.06" />
-              <stop id="ecg-stop-1" offset="75%" stop-color="#e879f9" stop-opacity="0.92" />
-              <stop id="ecg-stop-2" offset="100%" stop-color="#ffffff" stop-opacity="1" />
-            </linearGradient>
-          </defs>
-          <!-- Subtle Valorant tactical ruler ticks -->
-          <line x1="0" y1="38.1" x2="175" y2="38.1" stroke="rgba(255,255,255,0.08)" stroke-width="1" stroke-dasharray="3 5" />
-          <path id="ecg-path-glow" d="M0,38.1 L175,38.1" fill="none" stroke="url(#ecg-grad)" stroke-opacity="0.34" stroke-width="6.5" stroke-linecap="round" stroke-linejoin="round" />
-          <path id="ecg-path" d="M0,38.1 L175,38.1" fill="none" stroke="url(#ecg-grad)" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" />
-          <circle id="ecg-dot-glow" cx="175" cy="38.1" r="6.5" fill="#e879f9" fill-opacity="0.38" />
-          <polygon id="ecg-dot" points="175,34.1 179,38.1 175,42.1 171,38.1" fill="#ffffff" />
-        </svg>
+        <canvas id="ecg-canvas" width="360" height="136"></canvas>
       </div>
     </div>
   </div>
@@ -1148,12 +1132,8 @@
   var cloveGlowStopEl = document.getElementById('clove-glow-stop');
   var ringArcEl = document.getElementById('ring-arc');
   var waveWrapEl = document.getElementById('wave-wrap');
-  var ecgPathEl = document.getElementById('ecg-path');
-  var ecgPathGlowEl = document.getElementById('ecg-path-glow');
-  var ecgDotEl = document.getElementById('ecg-dot');
-  var ecgDotGlowEl = document.getElementById('ecg-dot-glow');
-  var ecgStop0El = document.getElementById('ecg-stop-0');
-  var ecgStop1El = document.getElementById('ecg-stop-1');
+  var ecgCanvasEl = document.getElementById('ecg-canvas');
+  var ecgCtx = ecgCanvasEl ? ecgCanvasEl.getContext('2d', { alpha: true, desynchronized: true }) : null;
   var obsDimHintEl = document.getElementById('obs-dim-hint');
   var statusDotEl = document.getElementById('status-dot');
   var statusTextEl = document.getElementById('status-text');
@@ -1165,6 +1145,12 @@
   var lastAuraTier = '';
   var lastCardBorder = '';
   var ecgAccum = 0;
+  var ecgLogicalW = 180;
+  var ecgLogicalH = 68;
+  var ecgDpr = 1;
+  var ecgStrokeGrad = null;
+  var ecgGradKey = '';
+  var ecgFlatFrames = 0;
 
   function getTierThresholds() {
     var midTh = clamp(Number(settings.midBpm) || 92, 70, 135);
@@ -1263,7 +1249,26 @@
       currentAppliedU = targetU;
       root.style.setProperty('--u', currentAppliedU + 'px');
     }
+    syncEcgCanvasSize();
     updateObsDimHint();
+  }
+
+  function syncEcgCanvasSize() {
+    if (!ecgCanvasEl || !waveWrapEl) return;
+    var w = Math.max(120, Math.round(currentAppliedU * 2.15));
+    var h = Math.max(48, Math.round(currentAppliedU * 0.90));
+    var dpr = Math.min(2.5, Math.max(1, window.devicePixelRatio || 1));
+    var targetPxW = Math.round(w * dpr);
+    var targetPxH = Math.round(h * dpr);
+    if (ecgCanvasEl.width !== targetPxW || ecgCanvasEl.height !== targetPxH) {
+      ecgCanvasEl.width = targetPxW;
+      ecgCanvasEl.height = targetPxH;
+      ecgLogicalW = w;
+      ecgLogicalH = h;
+      ecgDpr = dpr;
+      ecgGradKey = '';
+      if (settings.showEcg && ecgCtx) drawEcg();
+    }
   }
 
   function applyThemeAndStyles() {
@@ -1398,34 +1403,45 @@
     }, 80);
   }
 
-  // Smooth cardiac phase integrator + P-QRS-T ECG synthesis
-  var ecgSamples = new Array(148).fill(0);
+  // Smooth cardiac phase integrator + Float32 ring buffer HiDPI <canvas> ECG synthesis
+  var ECG_LEN = 148;
+  var ecgRing = new Float32Array(ECG_LEN);
+  var ecgHead = 0;
   var lastFrameTime = performance.now();
+  var lastVisualPaintMs = 0;
+  var renderRafId = 0;
 
   function ecgAmplitude(phase) {
     // Synthesizes a clean P-QRS-T wave across phase [0..1)
     if (phase > 0.08 && phase < 0.16) {
-      return 0.16 * Math.sin(((phase - 0.08) / 0.08) * Math.PI); // P wave
+      return 0.16 * Math.sin(((phase - 0.08) / 0.08) * Math.PI);
     }
     if (phase >= 0.20 && phase < 0.23) {
-      return -0.22 * ((phase - 0.20) / 0.03); // Q dip
+      return -0.22 * ((phase - 0.20) / 0.03);
     }
     if (phase >= 0.23 && phase < 0.26) {
-      return -0.22 + 1.18 * ((phase - 0.23) / 0.03); // R spike up
+      return -0.22 + 1.18 * ((phase - 0.23) / 0.03);
     }
     if (phase >= 0.26 && phase < 0.295) {
-      return 0.96 - 1.30 * ((phase - 0.26) / 0.035); // S drop
+      return 0.96 - 1.30 * ((phase - 0.26) / 0.035);
     }
     if (phase >= 0.295 && phase < 0.33) {
-      return -0.34 * (1 - (phase - 0.295) / 0.035); // return to baseline
+      return -0.34 * (1 - (phase - 0.295) / 0.035);
     }
     if (phase >= 0.42 && phase < 0.56) {
-      return 0.26 * Math.sin(((phase - 0.42) / 0.14) * Math.PI); // T wave
+      return 0.26 * Math.sin(((phase - 0.42) / 0.14) * Math.PI);
     }
     return 0;
   }
 
   function renderLoop(now) {
+    renderRafId = 0;
+    if (document.hidden) return;
+    if (now - lastVisualPaintMs < 15.2) {
+      renderRafId = requestAnimationFrame(renderLoop);
+      return;
+    }
+    lastVisualPaintMs = now;
     var dt = Math.min((now - lastFrameTime) / 1000, 0.1);
     lastFrameTime = now;
 
@@ -1470,10 +1486,15 @@
       ecgAccum = Math.min(0.1, ecgAccum + dt);
       if (ecgAccum >= 0.032) {
         ecgAccum -= 0.032;
-        var val = (!state.stale && state.bpm > 0) ? ecgAmplitude(state.phase) : 0;
-        ecgSamples.push(val);
-        if (ecgSamples.length > 148) ecgSamples.shift();
-        drawEcg();
+        var liveActive = !state.stale && state.bpm > 0;
+        var val = liveActive ? ecgAmplitude(state.phase) : 0;
+        if (val === 0) ecgFlatFrames++;
+        else ecgFlatFrames = 0;
+        if (liveActive || ecgFlatFrames <= ECG_LEN + 2) {
+          ecgRing[ecgHead] = val;
+          ecgHead = (ecgHead + 1) % ECG_LEN;
+          drawEcg();
+        }
       }
     }
 
@@ -1482,47 +1503,92 @@
       applySnapshot({ bpm: 0, stale: true, connected: false });
     }
 
-    requestAnimationFrame(renderLoop);
+    renderRafId = requestAnimationFrame(renderLoop);
   }
 
   function drawEcg() {
-    var w = 180;
-    var h = 68;
+    if (!ecgCtx) return;
+    var w = ecgLogicalW;
+    var h = ecgLogicalH;
     var mid = h * 0.56;
     var amp = h * 0.38;
     var accent = cachedAccentHex || '#38bdf8';
+    var scale = Math.max(0.75, w / 180);
 
-    if (lastDrawnAccent !== accent) {
-      lastDrawnAccent = accent;
-      ecgStop0El.setAttribute('stop-color', accent);
-      ecgStop1El.setAttribute('stop-color', accent);
-      ecgDotGlowEl.setAttribute('fill', accent);
+    var gradKey = accent + '|' + w + '|' + ecgDpr;
+    if (gradKey !== ecgGradKey || !ecgStrokeGrad) {
+      ecgGradKey = gradKey;
+      var g = ecgCtx.createLinearGradient(0, 0, w - 6 * scale, 0);
+      var rgb = hexToRgb(accent);
+      g.addColorStop(0, 'rgba(' + rgb + ',0.08)');
+      g.addColorStop(0.75, accent);
+      g.addColorStop(1, '#ffffff');
+      ecgStrokeGrad = g;
     }
 
-    var d = '';
-    var step = (w - 6) / (ecgSamples.length - 1);
-    for (var i = 0; i < ecgSamples.length; i++) {
-      var x = (i * step).toFixed(1);
-      var y = (mid - ecgSamples[i] * amp).toFixed(1);
-      d += (i === 0 ? 'M' : ' L') + x + ',' + y;
-    }
-    ecgPathEl.setAttribute('d', d);
-    if (ecgPathGlowEl) ecgPathGlowEl.setAttribute('d', d);
+    ecgCtx.setTransform(ecgDpr, 0, 0, ecgDpr, 0, 0);
+    ecgCtx.clearRect(0, 0, w, h);
 
-    var headX = w - 6;
-    var headY = mid - ecgSamples[ecgSamples.length - 1] * amp;
-    if (ecgDotEl) {
-      ecgDotEl.setAttribute(
-        'points',
-        headX.toFixed(1) + ',' + (headY - 4.2).toFixed(1) + ' ' +
-        (headX + 4.2).toFixed(1) + ',' + headY.toFixed(1) + ' ' +
-        headX.toFixed(1) + ',' + (headY + 4.2).toFixed(1) + ' ' +
-        (headX - 4.2).toFixed(1) + ',' + headY.toFixed(1)
-      );
+    // Subtle baseline dashed ruler
+    ecgCtx.save();
+    ecgCtx.strokeStyle = 'rgba(255,255,255,0.08)';
+    ecgCtx.lineWidth = Math.max(1, scale * 0.9);
+    ecgCtx.setLineDash([3 * scale, 5 * scale]);
+    ecgCtx.beginPath();
+    ecgCtx.moveTo(0, mid);
+    ecgCtx.lineTo(w - 6 * scale, mid);
+    ecgCtx.stroke();
+    ecgCtx.restore();
+
+    var rightX = w - 6 * scale;
+    var step = rightX / (ECG_LEN - 1);
+    ecgCtx.lineCap = 'round';
+    ecgCtx.lineJoin = 'round';
+    ecgCtx.beginPath();
+    for (var i = 0; i < ECG_LEN; i++) {
+      var v = ecgRing[(ecgHead + i) % ECG_LEN];
+      var px = i * step;
+      var py = mid - v * amp;
+      if (i === 0) ecgCtx.moveTo(px, py);
+      else ecgCtx.lineTo(px, py);
     }
-    ecgDotGlowEl.setAttribute('cx', headX.toFixed(1));
-    ecgDotGlowEl.setAttribute('cy', headY.toFixed(1));
+
+    // Soft outer trace glow + crisp core trace
+    ecgCtx.globalAlpha = 0.34;
+    ecgCtx.strokeStyle = ecgStrokeGrad;
+    ecgCtx.lineWidth = 6.2 * scale;
+    ecgCtx.stroke();
+
+    ecgCtx.globalAlpha = 1;
+    ecgCtx.lineWidth = 2.5 * scale;
+    ecgCtx.stroke();
+
+    var lastVal = ecgRing[(ecgHead + ECG_LEN - 1) % ECG_LEN];
+    var headY = mid - lastVal * amp;
+    var rgbGlow = hexToRgb(accent);
+    ecgCtx.fillStyle = 'rgba(' + rgbGlow + ',0.38)';
+    ecgCtx.beginPath();
+    ecgCtx.arc(rightX, headY, 6.2 * scale, 0, Math.PI * 2);
+    ecgCtx.fill();
+
+    var rDot = 4.0 * scale;
+    ecgCtx.fillStyle = '#ffffff';
+    ecgCtx.beginPath();
+    ecgCtx.moveTo(rightX, headY - rDot);
+    ecgCtx.lineTo(rightX + rDot, headY);
+    ecgCtx.lineTo(rightX, headY + rDot);
+    ecgCtx.lineTo(rightX - rDot, headY);
+    ecgCtx.closePath();
+    ecgCtx.fill();
   }
+
+  document.addEventListener('visibilitychange', function () {
+    if (!document.hidden && !renderRafId) {
+      lastFrameTime = performance.now();
+      lastVisualPaintMs = 0;
+      renderRafId = requestAnimationFrame(renderLoop);
+    }
+  });
 
   // Transport manager: WebSocket -> HTTP Long-Poll -> JSONP fallback (supports file:// OBS startup order)
   var activeWs = null;
@@ -2608,7 +2674,7 @@
   syncPanelInputs();
   applyThemeAndStyles();
   startTransport();
-  requestAnimationFrame(renderLoop);
+  renderRafId = requestAnimationFrame(renderLoop);
 })();
 </script>
 </body>

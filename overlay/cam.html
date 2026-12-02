@@ -961,17 +961,13 @@
     out.push('<stop offset="0%" stop-color="#111319" stop-opacity="0.96"/>');
     out.push('<stop offset="100%" stop-color="#1a1d26" stop-opacity="0.94"/>');
     out.push('</linearGradient>');
-
-    if (cfg.glow > 0) {
-      out.push('<filter id="ytGlowF" x="-16%" y="-16%" width="132%" height="132%">');
-      out.push('<feDropShadow dx="0" dy="0" stdDeviation="' + glowDev + '" flood-color="' + c1 + '" flood-opacity="' + glowAlpha + '"/>');
-      out.push('</filter>');
-    }
     out.push('</defs>');
 
-    // Soft outer glow halo
+    // Multi-layered pure-vector neon halo (zero GPU Gaussian blur shader)
     if (cfg.glow > 0) {
-      out.push('<path d="' + outerD + '" fill="none" stroke="' + c1 + '" stroke-opacity="' + (cfg.glow / 210).toFixed(2) + '" stroke-width="' + (T + 6).toFixed(1) + '" filter="url(#ytGlowF)"/>');
+      var glowFac = cfg.glow / 100;
+      out.push('<path d="' + outerD + '" fill="none" stroke="' + c1 + '" stroke-opacity="' + (0.12 * glowFac).toFixed(2) + '" stroke-width="' + (T + 14 * glowFac + 4).toFixed(1) + '" stroke-linejoin="round"/>');
+      out.push('<path d="' + outerD + '" fill="none" stroke="' + c1 + '" stroke-opacity="' + (0.28 * glowFac).toFixed(2) + '" stroke-width="' + (T + 6.5 * glowFac + 2).toFixed(1) + '" stroke-linejoin="round"/>');
     }
 
     // Crisp dark contrast backing lip (keeps thick & thin frames razor sharp on bright games)
@@ -1051,10 +1047,10 @@
       var tx = pad + fw - tw - Math.max(12, cs * 0.65);
       var ty = Math.min(H - th - 2, pad + fh - Math.round(th / 2));
       var plateD = 'M ' + (tx + 7) + ',' + ty + ' L ' + (tx + tw) + ',' + ty + ' L ' + (tx + tw - 7) + ',' + (ty + th) + ' L ' + tx + ',' + (ty + th) + ' Z';
-      out.push('<g>');
-      out.push('<path d="' + plateD + '" fill="url(#ytCarbonGrad)" stroke="' + c1 + '" stroke-width="1.8"/>');
-      out.push('<rect x="' + (tx + 8) + '" y="' + (ty + 6) + '" width="3" height="' + (th - 12) + '" rx="1.5" fill="' + c1 + '"/>');
-      out.push('<text x="' + (tx + tw / 2 + 2) + '" y="' + (ty + th / 2 + 4.0) + '" fill="#f8fafc" font-size="11" font-weight="800" font-family="Bahnschrift, Segoe UI, Microsoft YaHei, sans-serif" letter-spacing="0.9" text-anchor="middle">' + escXml(displayTag) + '</text>');
+      out.push('<g id="cam-tag-group">');
+      out.push('<path id="cam-tag-plate" d="' + plateD + '" fill="url(#ytCarbonGrad)" stroke="' + c1 + '" stroke-width="1.8"/>');
+      out.push('<rect id="cam-tag-accent" x="' + (tx + 8) + '" y="' + (ty + 6) + '" width="3" height="' + (th - 12) + '" rx="1.5" fill="' + c1 + '"/>');
+      out.push('<text id="cam-tag-text" x="' + (tx + tw / 2 + 2) + '" y="' + (ty + th / 2 + 4.0) + '" fill="#f8fafc" font-size="11" font-weight="800" font-family="Bahnschrift, Segoe UI, Microsoft YaHei, sans-serif" letter-spacing="0.9" text-anchor="middle">' + escXml(displayTag) + '</text>');
       out.push('</g>');
     }
 
@@ -1075,24 +1071,48 @@
     return (w / h).toFixed(2) + ':1';
   }
 
+  var lastCamRenderKey = '';
+  var lastCamStructKey = '';
+
   function renderFrame() {
     var rect = camBoxEl.getBoundingClientRect();
     var boxW = Math.max(120, Math.round(rect.width || cfg.w));
     var boxH = Math.max(80, Math.round(rect.height || cfg.h));
-    if (isObs && cfg.obsFit === 'fill') {
-      var scaleRatio = clamp(Math.min(boxW, boxH) / Math.min(Math.max(120, cfg.w), Math.max(80, cfg.h)), 0.75, 4);
-      frameSvgEl.setAttribute('viewBox', '0 0 ' + boxW + ' ' + boxH);
-      frameSvgEl.innerHTML = buildFrameSvgMarkup(boxW, boxH, false, scaleRatio);
-      return;
+    var cols = effectiveColors();
+    var useFill = isObs && cfg.obsFit === 'fill';
+    var targetW = useFill ? boxW : Math.max(120, Math.round(cfg.w));
+    var targetH = useFill ? boxH : Math.max(80, Math.round(cfg.h));
+    var sMul = useFill ? clamp(Math.min(boxW, boxH) / Math.min(Math.max(120, cfg.w), Math.max(80, cfg.h)), 0.75, 4) : 1;
+
+    var structKey = [
+      targetW, targetH, sMul.toFixed(3), cfg.preset, cfg.corner, cfg.thick, cfg.cornerSize,
+      cfg.glow, cols.c1, cols.c2, cols.speed, cfg.showLive, cfg.showBar, cfg.showBrackets,
+      (cfg.tag || '').trim(), !!cols.bpmTag, boxW, boxH
+    ].join('|');
+    var fullKey = structKey + '|' + cols.bpmTag;
+
+    if (fullKey === lastCamRenderKey) return;
+    if (structKey === lastCamStructKey && cols.bpmTag) {
+      var tagTxtEl = document.getElementById('cam-tag-text');
+      if (tagTxtEl) {
+        var baseTag = (cfg.tag || '').trim();
+        var nextDisplay = baseTag ? (baseTag + ' · ' + cols.bpmTag) : cols.bpmTag;
+        if (nextDisplay.length === tagTxtEl.textContent.length) {
+          tagTxtEl.textContent = nextDisplay;
+          lastCamRenderKey = fullKey;
+          return;
+        }
+      }
     }
-    var refW = Math.max(120, Math.round(cfg.w));
-    var refH = Math.max(80, Math.round(cfg.h));
-    frameSvgEl.setAttribute('viewBox', '0 0 ' + refW + ' ' + refH);
-    frameSvgEl.innerHTML = buildFrameSvgMarkup(refW, refH, false, 1);
-    if (!isObs) {
-      var scaledNote = (boxW < refW - 2 || boxH < refH - 2) ? ' [缩放预览]' : '';
+    lastCamStructKey = structKey;
+    lastCamRenderKey = fullKey;
+
+    frameSvgEl.setAttribute('viewBox', '0 0 ' + targetW + ' ' + targetH);
+    frameSvgEl.innerHTML = buildFrameSvgMarkup(targetW, targetH, false, sMul);
+    if (!useFill && !isObs) {
+      var scaledNote = (boxW < targetW - 2 || boxH < targetH - 2) ? ' [缩放预览]' : '';
       var lockNote = cfg.lockRatio ? ' · 🔒' : '';
-      dimReadoutEl.textContent = refW + ' × ' + refH + ' px (' + formatAspect(refW, refH) + ')' + scaledNote + lockNote;
+      dimReadoutEl.textContent = targetW + ' × ' + targetH + ' px (' + formatAspect(targetW, targetH) + ')' + scaledNote + lockNote;
     }
   }
 
