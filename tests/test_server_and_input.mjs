@@ -145,6 +145,7 @@ test("sanitizeInputConfig clamps ranges and validates themes/layouts", () => {
       borderWidth: 2.4,
       glow: 150,
       idleOpacity: 5,
+      idleFill: 99,
       fadeMs: 900,
       showMouse: false,
       bpmSync: true,
@@ -162,6 +163,7 @@ test("sanitizeInputConfig clamps ranges and validates themes/layouts", () => {
   assert.equal(clean.borderWidth, 2.5);
   assert.equal(clean.glow, 100);
   assert.equal(clean.idleOpacity, 20);
+  assert.equal(clean.idleFill, 85);
   assert.equal(clean.fadeMs, 350);
   assert.equal(clean.showMouse, false);
   assert.equal(clean.bpmSync, true);

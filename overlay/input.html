@@ -17,13 +17,14 @@
     --accent: #38bdf8;
     --press-bg: #ffffff;
     --press-fg: #07101d;
-    --idle-bg: rgba(6, 10, 18, 0.30);
+    --idle-rgb: 4, 8, 16;
+    --idle-fill: 0.08;
     --idle-fg: #ffffff;
     --idle-stroke: rgba(255, 255, 255, 0.96);
     --border-w: 1.5;
     --glow-px: 10px;
-    --idle-op: 0.95;
-    --fade-ms: 80ms;
+    --idle-op: 0.62;
+    --fade-ms: 75ms;
   }
 
   * { box-sizing: border-box; }
@@ -220,39 +221,38 @@
     box-shadow: 0 0 8px rgba(245, 158, 11, 0.8);
   }
 
-  /* Pure vector HUD wrap: NO CSS transform scale, NO global drop-shadow rasterization */
+  /* Pure vector HUD wrap: idleOpacity only dims unpressed keys; active keys snap to 100% */
   #hud-wrap {
     display: inline-flex;
     flex-direction: column;
     align-items: flex-start;
     gap: 8px;
-    opacity: var(--idle-op);
   }
 
   .theme-cyber-outline {
-    --idle-bg: rgba(5, 9, 16, 0.24);
+    --idle-rgb: 4, 8, 16;
     --idle-fg: #ffffff;
     --idle-stroke: rgba(255, 255, 255, 0.96);
   }
   .theme-neon-purple {
-    --idle-bg: rgba(22, 10, 42, 0.48);
+    --idle-rgb: 22, 10, 42;
     --idle-fg: #f3e8ff;
     --idle-stroke: color-mix(in srgb, var(--accent) 85%, #ffffff 15%);
   }
   .theme-yt-red {
-    --idle-bg: rgba(20, 8, 12, 0.56);
+    --idle-rgb: 22, 8, 12;
     --idle-fg: #fff1f2;
     --idle-stroke: color-mix(in srgb, var(--accent) 88%, #ffffff 12%);
   }
   .theme-val-cyan {
-    --idle-bg: rgba(6, 20, 32, 0.44);
+    --idle-rgb: 6, 20, 32;
     --idle-fg: #e0f2fe;
     --idle-stroke: color-mix(in srgb, var(--accent) 86%, #ffffff 14%);
   }
   .theme-glass-dark {
-    --idle-bg: rgba(12, 18, 30, 0.68);
+    --idle-rgb: 12, 18, 30;
     --idle-fg: #e2e8f0;
-    --idle-stroke: rgba(203, 213, 225, 0.72);
+    --idle-stroke: rgba(203, 213, 225, 0.78);
   }
 
   #hud-svg {
@@ -260,16 +260,27 @@
     overflow: visible;
   }
 
+  .v-key,
+  .m-item {
+    opacity: var(--idle-op);
+    transition: opacity var(--fade-ms) ease;
+  }
+
+  .v-key.active,
+  .m-item.active {
+    opacity: 1 !important;
+  }
+
   .v-casing {
     fill: none;
-    stroke: rgba(0, 0, 0, 0.72);
-    stroke-width: calc(var(--border-w) + 1.4);
+    stroke: rgba(0, 0, 0, 0.86);
+    stroke-width: calc(var(--border-w) + 1.8);
     stroke-linejoin: round;
     pointer-events: none;
   }
 
   .v-shape {
-    fill: var(--idle-bg);
+    fill: rgba(var(--idle-rgb), var(--idle-fill));
     stroke: var(--idle-stroke);
     stroke-width: var(--border-w);
     stroke-linejoin: round;
@@ -279,22 +290,29 @@
 
   .v-label {
     fill: var(--idle-fg);
+    stroke: rgba(0, 0, 0, 0.90);
+    stroke-width: 2.6;
+    stroke-linejoin: round;
+    paint-order: stroke fill;
     font-family: "Bahnschrift", "DIN Condensed", "Rajdhani", "Segoe UI Variable Display", "Segoe UI", sans-serif;
     font-weight: 700;
-    letter-spacing: 0.6px;
+    letter-spacing: 0.5px;
     pointer-events: none;
     transition: fill var(--fade-ms) ease;
   }
 
   .v-space-bar {
     fill: var(--idle-fg);
-    opacity: 0.88;
+    stroke: rgba(0, 0, 0, 0.85);
+    stroke-width: 1.5;
+    paint-order: stroke fill;
+    opacity: 0.92;
     pointer-events: none;
     transition: fill var(--fade-ms) ease;
   }
 
   .v-key.active .v-shape,
-  .m-part.active {
+  .m-item.active .v-shape {
     fill: var(--press-bg) !important;
     stroke: #ffffff !important;
     filter: drop-shadow(0 0 var(--glow-px) var(--accent));
@@ -303,6 +321,7 @@
   .v-key.active .v-label,
   .v-key.active .v-space-bar {
     fill: var(--press-fg) !important;
+    stroke: none !important;
   }
 
   .m-seam {
@@ -538,6 +557,7 @@
       <div class="top-actions">
         <a class="tb-btn" href="/">💓 心率叠加</a>
         <a class="tb-btn" href="/cam">📷 摄像头框</a>
+        <button type="button" class="tb-btn" id="btn-stealth-preset" title="镂空淡化+紧凑缩放，最大程度不挡游戏视野">👁 防挡透底模式</button>
         <button type="button" class="tb-btn" id="btn-test-burst">⚡ 模拟连按测试</button>
         <button type="button" class="tb-btn primary" id="btn-copy-obs">📋 复制 OBS 透明链接</button>
       </div>
@@ -571,6 +591,7 @@
           <div class="sec-title">按键布局预设</div>
           <div class="chip-grid" id="layout-grid">
             <button type="button" class="chip active" data-layout="wasd-minimal">极简 FPS (斜切)</button>
+            <button type="button" class="chip" data-layout="ultra-slim">极窄双行条 (最省屏)</button>
             <button type="button" class="chip" data-layout="ow-combat">竞技全技能</button>
             <button type="button" class="chip" data-layout="moba-skill">MOBA / 动作</button>
             <button type="button" class="chip" data-layout="compact-keys">纯键盘精简</button>
@@ -622,8 +643,12 @@
             <input type="range" id="cfg-glow" min="0" max="100" step="5" value="75" />
           </div>
           <div class="ctrl-row">
-            <div class="ctrl-label"><span>未按下透明度</span><span class="ctrl-val" id="lbl-opacity">95%</span></div>
-            <input type="range" id="cfg-opacity" min="20" max="100" step="2" value="95" />
+            <div class="ctrl-label"><span>闲置淡化 (按下仍100%亮)</span><span class="ctrl-val" id="lbl-opacity">62%</span></div>
+            <input type="range" id="cfg-opacity" min="20" max="100" step="2" value="62" />
+          </div>
+          <div class="ctrl-row">
+            <div class="ctrl-label"><span>键内底色透明度 (0=全镂空)</span><span class="ctrl-val" id="lbl-fill">8%</span></div>
+            <input type="range" id="cfg-fill" min="0" max="85" step="2" value="8" />
           </div>
           <div class="ctrl-row">
             <div class="ctrl-label"><span>松手淡出残影</span><span class="ctrl-val" id="lbl-fade">80 ms</span></div>
@@ -677,47 +702,52 @@
     accent: '#38bdf8',
     pressColor: '#07101d',
     pressBg: '#ffffff',
-    scale: 100,
+    scale: 90,
     slant: 10,
     borderWidth: 1.5,
-    glow: 75,
-    idleOpacity: 95,
+    glow: 70,
+    idleOpacity: 62,
+    idleFill: 8,
     showMouse: true,
     showMove: false,
     showApm: false,
     bpmSync: false,
-    fadeMs: 80,
+    fadeMs: 75,
     editorId: '',
     userEdited: false,
     updatedAt: 0
   };
 
-  var KU = 50;
-  var KH = 44;
-  var KG = 5;
-  var W_MOD = 72;
+  var KU = 42;
+  var KH = 36;
+  var KG = 4;
+  var W_MOD = 60;
 
   var LAYOUTS = {
     'wasd-minimal': [
       [{ spacerW: W_MOD }, { code: 'Q', label: 'Q', w: KU }, { code: 'W', label: 'W', w: KU }, { code: 'E', label: 'E', w: KU }],
-      [{ code: 'LSHIFT', label: 'SHIFT', w: W_MOD, fs: 13 }, { code: 'A', label: 'A', w: KU }, { code: 'S', label: 'S', w: KU }, { code: 'D', label: 'D', w: KU }],
-      [{ code: 'LCTRL', label: 'CTRL', w: W_MOD, fs: 13 }, { code: 'SPACE', label: '', isSpace: true, w: KU * 3 + KG * 2 }]
+      [{ code: 'LSHIFT', label: 'SHIFT', w: W_MOD, fs: 11.5 }, { code: 'A', label: 'A', w: KU }, { code: 'S', label: 'S', w: KU }, { code: 'D', label: 'D', w: KU }],
+      [{ code: 'LCTRL', label: 'CTRL', w: W_MOD, fs: 11.5 }, { code: 'SPACE', label: '', isSpace: true, w: KU * 3 + KG * 2 }]
+    ],
+    'ultra-slim': [
+      [{ code: 'LSHIFT', label: 'SHIFT', w: W_MOD, fs: 11.5 }, { code: 'Q', label: 'Q', w: KU }, { code: 'W', label: 'W', w: KU }, { code: 'E', label: 'E', w: KU }],
+      [{ code: 'LCTRL', label: 'CTRL', w: W_MOD, fs: 11.5 }, { code: 'A', label: 'A', w: KU }, { code: 'S', label: 'S', w: KU }, { code: 'D', label: 'D', w: KU }]
     ],
     'ow-combat': [
       [{ spacerW: W_MOD }, { code: '1', label: '1', w: KU }, { code: '2', label: '2', w: KU }, { code: '3', label: '3', w: KU }, { code: 'V', label: 'V', w: KU }],
-      [{ code: 'TAB', label: 'TAB', w: W_MOD, fs: 13 }, { code: 'Q', label: 'Q', w: KU }, { code: 'W', label: 'W', w: KU }, { code: 'E', label: 'E', w: KU }, { code: 'R', label: 'R', w: KU }],
-      [{ code: 'LSHIFT', label: 'SHIFT', w: W_MOD, fs: 13 }, { code: 'A', label: 'A', w: KU }, { code: 'S', label: 'S', w: KU }, { code: 'D', label: 'D', w: KU }, { code: 'F', label: 'F', w: KU }],
-      [{ code: 'LCTRL', label: 'CTRL', w: W_MOD, fs: 13 }, { code: 'LALT', label: 'ALT', w: KU, fs: 13 }, { code: 'SPACE', label: '', isSpace: true, w: KU * 2 + KG }, { code: 'C', label: 'C', w: KU }]
+      [{ code: 'TAB', label: 'TAB', w: W_MOD, fs: 11.5 }, { code: 'Q', label: 'Q', w: KU }, { code: 'W', label: 'W', w: KU }, { code: 'E', label: 'E', w: KU }, { code: 'R', label: 'R', w: KU }],
+      [{ code: 'LSHIFT', label: 'SHIFT', w: W_MOD, fs: 11.5 }, { code: 'A', label: 'A', w: KU }, { code: 'S', label: 'S', w: KU }, { code: 'D', label: 'D', w: KU }, { code: 'F', label: 'F', w: KU }],
+      [{ code: 'LCTRL', label: 'CTRL', w: W_MOD, fs: 11.5 }, { code: 'LALT', label: 'ALT', w: KU, fs: 11.5 }, { code: 'SPACE', label: '', isSpace: true, w: KU * 2 + KG }, { code: 'C', label: 'C', w: KU }]
     ],
     'moba-skill': [
       [{ spacerW: W_MOD }, { code: '1', label: '1', w: KU }, { code: '2', label: '2', w: KU }, { code: '3', label: '3', w: KU }, { code: '4', label: '4', w: KU }],
       [{ spacerW: W_MOD }, { code: 'Q', label: 'Q', w: KU }, { code: 'W', label: 'W', w: KU }, { code: 'E', label: 'E', w: KU }, { code: 'R', label: 'R', w: KU }],
-      [{ code: 'LSHIFT', label: 'SHIFT', w: W_MOD, fs: 13 }, { code: 'D', label: 'D', w: KU }, { code: 'F', label: 'F', w: KU }, { code: 'SPACE', label: '', isSpace: true, w: KU * 2 + KG }]
+      [{ code: 'LSHIFT', label: 'SHIFT', w: W_MOD, fs: 11.5 }, { code: 'D', label: 'D', w: KU }, { code: 'F', label: 'F', w: KU }, { code: 'SPACE', label: '', isSpace: true, w: KU * 2 + KG }]
     ],
     'compact-keys': [
       [{ spacerW: W_MOD }, { code: 'Q', label: 'Q', w: KU }, { code: 'W', label: 'W', w: KU }, { code: 'E', label: 'E', w: KU }],
-      [{ code: 'LSHIFT', label: 'SHIFT', w: W_MOD, fs: 13 }, { code: 'A', label: 'A', w: KU }, { code: 'S', label: 'S', w: KU }, { code: 'D', label: 'D', w: KU }],
-      [{ code: 'LCTRL', label: 'CTRL', w: W_MOD, fs: 13 }, { code: 'SPACE', label: '', isSpace: true, w: KU * 3 + KG * 2 }]
+      [{ code: 'LSHIFT', label: 'SHIFT', w: W_MOD, fs: 11.5 }, { code: 'A', label: 'A', w: KU }, { code: 'S', label: 'S', w: KU }, { code: 'D', label: 'D', w: KU }],
+      [{ code: 'LCTRL', label: 'CTRL', w: W_MOD, fs: 11.5 }, { code: 'SPACE', label: '', isSpace: true, w: KU * 3 + KG * 2 }]
     ]
   };
 
@@ -784,10 +814,10 @@
     var kbdH = rows.length * KH + (rows.length - 1) * KG;
     var showMouse = (cfg.layout !== 'compact-keys') && !!cfg.showMouse;
 
-    var pad = 16;
-    var mouseW = 100;
-    var mouseH = 148;
-    var mouseGap = 30;
+    var pad = 14;
+    var mouseH = rows.length <= 2 ? 98 : 118;
+    var mouseW = Math.round((mouseH / 162) * 112);
+    var mouseGap = 20;
     var skewBleed = Math.ceil(halfSkew) + 2;
 
     var xOrigin = pad + skewBleed;
@@ -821,10 +851,10 @@
         parts.push('<path class="v-casing" d="' + d + '"/>');
         parts.push('<path class="v-shape" d="' + d + '"/>');
         if (cell.isSpace) {
-          var bw = 48;
-          parts.push('<rect class="v-space-bar" x="' + +(cx - bw / 2).toFixed(2) + '" y="' + +(cy - 1.25).toFixed(2) + '" width="' + bw + '" height="2.5" rx="1.25" transform="skewX(' + (-Number(cfg.slant) || 0) + ')" style="transform-origin:' + cx + 'px ' + cy + 'px"/>');
+          var bw = 40;
+          parts.push('<rect class="v-space-bar" x="' + +(cx - bw / 2).toFixed(2) + '" y="' + +(cy - 1.1).toFixed(2) + '" width="' + bw + '" height="2.2" rx="1.1" transform="skewX(' + (-Number(cfg.slant) || 0) + ')" style="transform-origin:' + cx + 'px ' + cy + 'px"/>');
         } else {
-          var fs = cell.fs || 15.5;
+          var fs = cell.fs || 13.5;
           parts.push('<text class="v-label" x="' + cx + '" y="' + cy + '" font-size="' + fs + '" text-anchor="middle" dominant-baseline="central" transform="skewX(' + (-Number(cfg.slant) || 0) + ')" style="transform-origin:' + cx + 'px ' + cy + 'px">' + escAttr(cell.label) + '</text>');
         }
         parts.push('</g>');
@@ -844,26 +874,15 @@
       var activeM5 = activeSet.has('MOUSE5') ? ' active' : '';
 
       parts.push('<g id="mouse-group" transform="translate(' + mx + ',' + my + ') scale(' + mScale.toFixed(4) + ')">');
-      parts.push('<path class="v-casing" d="M 11,58 L 16,58 L 16,80 L 10,80 L 9,61 Z"/>');
-      parts.push('<path class="v-shape m-part' + activeM5 + '" data-code="MOUSE5" d="M 11,58 L 16,58 L 16,80 L 10,80 L 9,61 Z"/>');
-
-      parts.push('<path class="v-casing" d="M 10,84 L 16,84 L 16,105 L 11,105 L 9,87 Z"/>');
-      parts.push('<path class="v-shape m-part' + activeM4 + '" data-code="MOUSE4" d="M 10,84 L 16,84 L 16,105 L 11,105 L 9,87 Z"/>');
-
-      parts.push('<path class="v-casing" d="M 19,58 L 24,14 L 38,6 L 52,6 L 52,22 C 48,24 48,46 52,48 L 52,58 Z"/>');
-      parts.push('<path class="v-shape m-part' + activeM1 + '" data-code="MOUSE1" d="M 19,58 L 24,14 L 38,6 L 52,6 L 52,22 C 48,24 48,46 52,48 L 52,58 Z"/>');
-
-      parts.push('<path class="v-casing" d="M 62,6 L 76,6 L 90,14 L 95,58 L 62,58 L 62,48 C 66,46 66,24 62,22 Z"/>');
-      parts.push('<path class="v-shape m-part' + activeM2 + '" data-code="MOUSE2" d="M 62,6 L 76,6 L 90,14 L 95,58 L 62,58 L 62,48 C 66,46 66,24 62,22 Z"/>');
-
-      parts.push('<rect class="v-casing" x="52.5" y="19" width="9" height="29" rx="4.5"/>');
-      parts.push('<rect class="v-shape m-part' + activeM3 + '" data-code="MOUSE3" x="52.5" y="19" width="9" height="29" rx="4.5"/>');
+      parts.push('<g class="m-item' + activeM5 + '" data-code="MOUSE5"><path class="v-casing" d="M 11,58 L 16,58 L 16,80 L 10,80 L 9,61 Z"/><path class="v-shape" d="M 11,58 L 16,58 L 16,80 L 10,80 L 9,61 Z"/></g>');
+      parts.push('<g class="m-item' + activeM4 + '" data-code="MOUSE4"><path class="v-casing" d="M 10,84 L 16,84 L 16,105 L 11,105 L 9,87 Z"/><path class="v-shape" d="M 10,84 L 16,84 L 16,105 L 11,105 L 9,87 Z"/></g>');
+      parts.push('<g class="m-item' + activeM1 + '" data-code="MOUSE1"><path class="v-casing" d="M 19,58 L 24,14 L 38,6 L 52,6 L 52,22 C 48,24 48,46 52,48 L 52,58 Z"/><path class="v-shape" d="M 19,58 L 24,14 L 38,6 L 52,6 L 52,22 C 48,24 48,46 52,48 L 52,58 Z"/></g>');
+      parts.push('<g class="m-item' + activeM2 + '" data-code="MOUSE2"><path class="v-casing" d="M 62,6 L 76,6 L 90,14 L 95,58 L 62,58 L 62,48 C 66,46 66,24 62,22 Z"/><path class="v-shape" d="M 62,6 L 76,6 L 90,14 L 95,58 L 62,58 L 62,48 C 66,46 66,24 62,22 Z"/></g>');
+      parts.push('<g class="m-item' + activeM3 + '" data-code="MOUSE3"><rect class="v-casing" x="52.5" y="19" width="9" height="29" rx="4.5"/><rect class="v-shape" x="52.5" y="19" width="9" height="29" rx="4.5"/></g>');
       parts.push('<line class="m-seam" x1="57" y1="25" x2="57" y2="42"/>');
       parts.push('<polygon id="wheel-up-tri" class="wheel-dir" points="57,9 53,15 61,15"/>');
       parts.push('<polygon id="wheel-down-tri" class="wheel-dir" points="57,57 53,51 61,51"/>');
-
-      parts.push('<path class="v-casing" d="M 19,62 L 95,62 L 97,94 L 91,142 L 77,154 L 37,154 L 23,142 L 17,94 Z"/>');
-      parts.push('<path class="v-shape m-part" data-code="MOUSE_BODY" d="M 19,62 L 95,62 L 97,94 L 91,142 L 77,154 L 37,154 L 23,142 L 17,94 Z"/>');
+      parts.push('<g class="m-item" data-code="MOUSE_BODY"><path class="v-casing" d="M 19,62 L 95,62 L 97,94 L 91,142 L 77,154 L 37,154 L 23,142 L 17,94 Z"/><path class="v-shape" d="M 19,62 L 95,62 L 97,94 L 91,142 L 77,154 L 37,154 L 23,142 L 17,94 Z"/></g>');
       parts.push('<path class="m-seam" d="M 27,78 L 57,96 L 87,78"/>');
       parts.push('<circle id="mouse-move-ring" cx="57" cy="116" r="14" style="' + moveDisplay + '"/>');
       parts.push('<circle id="mouse-vector-dot" cx="57" cy="116" r="4"/>');
@@ -887,6 +906,7 @@
     root.style.setProperty('--border-w', String(cfg.borderWidth));
     root.style.setProperty('--glow-px', ((glowStrength / 100) * 16).toFixed(1) + 'px');
     root.style.setProperty('--idle-op', (cfg.idleOpacity / 100).toFixed(2));
+    root.style.setProperty('--idle-fill', (Number(cfg.idleFill ?? 8) / 100).toFixed(2));
     root.style.setProperty('--fade-ms', cfg.fadeMs + 'ms');
 
     hudWrapEl.className = 'theme-' + cfg.theme;
@@ -914,6 +934,9 @@
     document.getElementById('lbl-glow').textContent = cfg.glow;
     document.getElementById('cfg-opacity').value = cfg.idleOpacity;
     document.getElementById('lbl-opacity').textContent = cfg.idleOpacity + '%';
+    var fillVal = cfg.idleFill ?? 8;
+    document.getElementById('cfg-fill').value = fillVal;
+    document.getElementById('lbl-fill').textContent = fillVal + '%';
     document.getElementById('cfg-fade').value = cfg.fadeMs;
     document.getElementById('lbl-fade').textContent = cfg.fadeMs + ' ms';
     document.getElementById('cfg-mouse').checked = !!cfg.showMouse;
@@ -1124,7 +1147,29 @@
     bindRange('cfg-border', 'borderWidth', 'lbl-border', ' px', false);
     bindRange('cfg-glow', 'glow', 'lbl-glow', '', false);
     bindRange('cfg-opacity', 'idleOpacity', 'lbl-opacity', '%', false);
+    bindRange('cfg-fill', 'idleFill', 'lbl-fill', '%', false);
     bindRange('cfg-fade', 'fadeMs', 'lbl-fade', ' ms', false);
+
+    document.getElementById('btn-stealth-preset').addEventListener('click', function () {
+      Object.assign(cfg, {
+        theme: 'cyber-outline',
+        accent: '#38bdf8',
+        pressBg: '#ffffff',
+        pressColor: '#07101d',
+        scale: 85,
+        borderWidth: 1.5,
+        glow: 65,
+        idleOpacity: 56,
+        idleFill: 4,
+        showMove: false,
+        showApm: false
+      });
+      applyThemeVars();
+      renderHudSvg();
+      syncSidebarInputs();
+      pushConfig(true);
+      showToast('已切换防挡屏镂空模式（未按下半透，按下瞬间 100% 高亮）');
+    });
 
     document.getElementById('cfg-accent').addEventListener('input', function () { cfg.accent = this.value; applyThemeVars(); pushConfig(false); });
     document.getElementById('cfg-press-bg').addEventListener('input', function () { cfg.pressBg = this.value; applyThemeVars(); pushConfig(false); });
