@@ -10,6 +10,33 @@
 
 ---
 
+## 实机界面预览 · Visual Preview
+
+<table>
+  <tr>
+    <td align="center" width="50%">
+      <img src="docs/preview-heartrate.png" alt="小米手环 9 Pro 实时心率叠加与 6 套皮肤工作台" width="100%" /><br />
+      <sub><strong>💓 实时心率叠加 &amp; 三态立绘工作台 (<code>/</code>)</strong><br />6 套 OBS 皮肤 · 三挡心率变色阈值 · 本地 CSV 持续时间线</sub>
+    </td>
+    <td align="center" width="50%">
+      <img src="docs/preview-cam-frame.png" alt="9-Slice 矢量自适应摄像头边框工作台" width="100%" /><br />
+      <sub><strong>📷 9-Slice 真矢量自适应摄像头框 (<code>/cam</code>)</strong><br />自由拖拽宽高不变形 · 锁定当前比例 · 等比缩放 · 联动心率变色</sub>
+    </td>
+  </tr>
+  <tr>
+    <td align="center" width="50%">
+      <img src="docs/preview-rawinput.png" alt="原生 Windows Raw Input 键鼠实时映射工作台" width="100%" /><br />
+      <sub><strong>⌨ 原生 Win32 Raw Input 键鼠映射 (<code>/input</code>)</strong><br />纯矢量斜切 FPS/技能预设 · 5 键鼠标与滚轮 · 100% 透明度预览与 KPS/APM</sub>
+    </td>
+    <td align="center" width="50%">
+      <img src="docs/preview-android-companion.png" alt="MiBand Pulse Android 手机伴侣端实机截图" width="100%" /><br />
+      <sub><strong>📱 Android 手机伴侣端 · MiBand Pulse (<code>v1.3.2</code>)</strong><br />BLE 0x180D 免 AuthKey 直连手环 9 Pro · 双向推流秒同步皮肤</sub>
+    </td>
+  </tr>
+</table>
+
+---
+
 ## 核心组件 / Suite Components
 
 | 模块 | 访问地址（OBS 填 `?obs=1`） | 功能特性 |
@@ -24,7 +51,23 @@
 
 ## 一键安装与启动 / Install & Quick Start
 
-### Windows 一键安装 (PowerShell)
+### 方式一（推荐）：一句话让 AI 自动安装并启动 · One-Prompt AI Install
+
+> 打开 **Google Antigravity** / **Claude Code** / **Codex** / **Cursor** 对话框，**直接把下面这句话发给 AI**，无需手动敲命令，AI 会自动帮你拉取套件、启动本地中继与键鼠采集服务，并把 3 个 OBS 浏览器源地址发给你：
+
+```text
+请帮我安装并启动 https://github.com/LEFTX1/obs-streamer-suite 主播一体化套件，自动拉取并运行本地中继与键鼠代理服务，完成后把 3 个 OBS 浏览器源地址告诉我。
+```
+
+**English Prompt:**
+
+```text
+Please install and start https://github.com/LEFTX1/obs-streamer-suite (relay server + native Raw Input agent) and give me the three OBS Browser Source URLs.
+```
+
+### 方式二：命令行一键安装 / CLI Install
+
+#### Windows 一键安装 (PowerShell)
 
 ```powershell
 irm https://raw.githubusercontent.com/LEFTX1/obs-streamer-suite/main/install.ps1 | iex
@@ -36,7 +79,7 @@ irm https://raw.githubusercontent.com/LEFTX1/obs-streamer-suite/main/install.ps1
 %USERPROFILE%\obs-streamer-suite\start-suite.bat
 ```
 
-### macOS / Linux 中继服务 (Bash)
+#### macOS / Linux 中继服务 (Bash)
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/LEFTX1/obs-streamer-suite/main/install.sh | bash
@@ -65,6 +108,7 @@ obs-streamer-suite/
 │   ├── cam.html               # 9-Slice 自适应摄像头边框工作台
 │   └── input.html             # 键鼠实时映射工作台 (?obs=1 纯透明实时联动)
 ├── android/                   # 小米手环 9 Pro BLE 心率 Android Companion App (Kotlin / Compose)
+├── docs/                      # 实机预览截图资源
 ├── scripts/
 │   ├── build_native.ps1       # MSVC /MT 静态编译 + --self-test 自动验证
 │   ├── publish_update_manifest.py # Android 多镜像 OTA manifest 生成器
