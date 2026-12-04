@@ -6,15 +6,31 @@ import crypto from "node:crypto";
 import dgram from "node:dgram";
 import { fileURLToPath } from "node:url";
 import { createInputHub } from "./lib/input-hub.mjs";
+import { createNativeOverlayManager } from "./lib/native-overlay-manager.mjs";
+import {
+  DEFAULT_GEAR_CONFIG,
+  DEFAULT_STAGE_CONFIG,
+  defaultCamConfigForSlot,
+  sanitizeCamConfig,
+  sanitizeCamSlot,
+  sanitizeGearConfig,
+  sanitizeStageConfig,
+} from "./lib/suite-configs.mjs";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const HTML_PATH = path.join(__dirname, "index.html");
 const CAM_HTML_PATH = path.join(__dirname, "cam.html");
 const INPUT_HTML_PATH = path.join(__dirname, "input.html");
+const GEAR_HTML_PATH = path.join(__dirname, "gear.html");
+const STAGE_HTML_PATH = path.join(__dirname, "stage.html");
+const ASSETS_DIR = path.join(__dirname, "assets");
 const RAWINPUT_AGENT_BIN = path.join(__dirname, "bin", "rawinput-agent.exe");
+const SUITE_OVERLAY_BIN = path.join(__dirname, "bin", "suite-overlay.exe");
 const HISTORY_DIR = process.env.HISTORY_DIR ? path.resolve(process.env.HISTORY_DIR) : path.join(__dirname, "data");
 const HISTORY_FILE = path.join(HISTORY_DIR, "pulse-history.csv");
 const CAM_CONFIG_FILE = path.join(HISTORY_DIR, "cam-config.json");
+const GEAR_CONFIG_FILE = path.join(HISTORY_DIR, "gear-config.json");
+const STAGE_CONFIG_FILE = path.join(HISTORY_DIR, "stage-config.json");
 const STYLE_CONFIG_FILE = path.join(HISTORY_DIR, "style-config.json");
 const MAX_HISTORY_POINTS = 30000;
 const RELEASE_APK_PATH = path.resolve(__dirname, "../android/app/build/outputs/apk/release/app-release.apk");
@@ -358,6 +374,9 @@ function shutdownGracefully() {
   if (typeof inputHub !== "undefined" && inputHub) {
     inputHub.stop();
   }
+  if (typeof nativeOverlayMgr !== "undefined" && nativeOverlayMgr) {
+    nativeOverlayMgr.stop();
+  }
   process.exit(0);
 }
 
@@ -402,88 +421,124 @@ let currentStyle = {
 
 const VALID_THEMES = new Set(["neon", "ecg", "cyber", "glass", "ring", "pixel"]);
 
-const DEFAULT_CAM_CONFIG = {
-  preset: "yt-red",
-  w: 640,
-  h: 360,
-  corner: "chamfer",
-  thick: 6,
-  cornerSize: 18,
-  glow: 70,
-  c1: "#ff0033",
-  c2: "#ff4d6d",
-  showLive: true,
-  showBar: true,
-  showBrackets: true,
-  bpmSync: false,
-  lockRatio: false,
-  obsFit: "ratio",
-  tag: "GAMING LIVE",
-  userEdited: false,
-  updatedAt: 0
-};
+const camConfigs = new Map([
+  ["main", defaultCamConfigForSlot("main")],
+  ["hand", defaultCamConfigForSlot("hand")],
+]);
 
-let currentCamConfig = { ...DEFAULT_CAM_CONFIG };
-
-function clampNum(v, min, max, fallback) {
-  const n = Number(v);
-  if (!Number.isFinite(n)) return fallback;
-  return Math.max(min, Math.min(max, n));
+function camConfigPathForSlot(slot) {
+  const s = sanitizeCamSlot(slot);
+  return s === "main" ? CAM_CONFIG_FILE : path.join(HISTORY_DIR, `cam-config-${s}.json`);
 }
 
-function sanitizeCamConfig(raw) {
-  if (!raw || typeof raw !== "object") return null;
-  const presets = new Set(["yt-red", "yt-gold", "val-clove", "minimal"]);
-  const corners = new Set(["chamfer", "round", "sharp"]);
-  const hexOk = (s) => typeof s === "string" && /^#[0-9a-fA-F]{6}$/.test(s);
-  return {
-    preset: presets.has(raw.preset) ? raw.preset : currentCamConfig.preset,
-    w: Math.round(clampNum(raw.w, 180, 1920, currentCamConfig.w)),
-    h: Math.round(clampNum(raw.h, 120, 1080, currentCamConfig.h)),
-    corner: corners.has(raw.corner) ? raw.corner : currentCamConfig.corner,
-    thick: Math.round(clampNum(raw.thick, 2, 36, currentCamConfig.thick) * 2) / 2,
-    cornerSize: Math.round(clampNum(raw.cornerSize, 4, 60, currentCamConfig.cornerSize)),
-    glow: Math.round(clampNum(raw.glow, 0, 100, currentCamConfig.glow)),
-    c1: hexOk(raw.c1) ? raw.c1 : currentCamConfig.c1,
-    c2: hexOk(raw.c2) ? raw.c2 : currentCamConfig.c2,
-    showLive: typeof raw.showLive === "boolean" ? raw.showLive : currentCamConfig.showLive,
-    showBar: typeof raw.showBar === "boolean" ? raw.showBar : currentCamConfig.showBar,
-    showBrackets: typeof raw.showBrackets === "boolean" ? raw.showBrackets : currentCamConfig.showBrackets,
-    bpmSync: typeof raw.bpmSync === "boolean" ? raw.bpmSync : currentCamConfig.bpmSync,
-    lockRatio: typeof raw.lockRatio === "boolean" ? raw.lockRatio : currentCamConfig.lockRatio,
-    obsFit: raw.obsFit === "fill" ? "fill" : (raw.obsFit === "ratio" ? "ratio" : currentCamConfig.obsFit),
-    tag: typeof raw.tag === "string" ? raw.tag.slice(0, 24) : currentCamConfig.tag,
-    editorId: typeof raw.editorId === "string" ? raw.editorId.slice(0, 32) : "",
-    userEdited: true,
-    updatedAt: Date.now()
-  };
-}
-
-function loadCamConfig() {
-  try {
-    if (!fs.existsSync(CAM_CONFIG_FILE)) return;
-    const raw = JSON.parse(fs.readFileSync(CAM_CONFIG_FILE, "utf8"));
-    const sanitized = sanitizeCamConfig(raw);
-    if (sanitized) {
-      sanitized.userEdited = raw.userEdited !== false;
-      sanitized.updatedAt = typeof raw.updatedAt === "number" ? raw.updatedAt : Date.now();
-      currentCamConfig = sanitized;
+function getCamConfig(slot = "main") {
+  const s = sanitizeCamSlot(slot);
+  if (!camConfigs.has(s)) {
+    const def = defaultCamConfigForSlot(s);
+    const filePath = camConfigPathForSlot(s);
+    try {
+      if (fs.existsSync(filePath)) {
+        const raw = JSON.parse(fs.readFileSync(filePath, "utf8"));
+        const clean = sanitizeCamConfig(raw, def);
+        if (clean) {
+          clean.userEdited = raw.userEdited !== false;
+          clean.updatedAt = typeof raw.updatedAt === "number" ? raw.updatedAt : Date.now();
+          camConfigs.set(s, clean);
+          return clean;
+        }
+      }
+    } catch (err) {
+      console.warn(`[CAM-CFG:${s}] Load failed: ${err.message}`);
     }
-  } catch (err) {
-    console.warn(`[CAM-CFG] Load failed: ${err.message}`);
+    camConfigs.set(s, def);
   }
+  return camConfigs.get(s);
 }
 
-function saveCamConfig() {
+function loadAllCamConfigs() {
+  getCamConfig("main");
+  getCamConfig("hand");
+}
+
+function saveCamConfig(slot = "main") {
+  const s = sanitizeCamSlot(slot);
+  const cfg = getCamConfig(s);
   try {
     fs.mkdirSync(HISTORY_DIR, { recursive: true });
-    fs.writeFileSync(CAM_CONFIG_FILE, JSON.stringify(currentCamConfig, null, 2), "utf8");
+    fs.writeFileSync(camConfigPathForSlot(s), JSON.stringify(cfg, null, 2), "utf8");
   } catch (err) {
-    console.warn(`[CAM-CFG] Save failed: ${err.message}`);
+    console.warn(`[CAM-CFG:${s}] Save failed: ${err.message}`);
   }
 }
 
-loadCamConfig();
+loadAllCamConfigs();
+
+let currentGearConfig = {
+  ...DEFAULT_GEAR_CONFIG,
+  games: DEFAULT_GEAR_CONFIG.games.map((g) => ({ ...g })),
+  peripherals: { ...DEFAULT_GEAR_CONFIG.peripherals },
+  stats: { ...DEFAULT_GEAR_CONFIG.stats },
+  pages: [...DEFAULT_GEAR_CONFIG.pages],
+};
+
+function loadGearConfig() {
+  try {
+    if (!fs.existsSync(GEAR_CONFIG_FILE)) return;
+    const raw = JSON.parse(fs.readFileSync(GEAR_CONFIG_FILE, "utf8"));
+    const clean = sanitizeGearConfig(raw, currentGearConfig);
+    if (clean) {
+      clean.userEdited = raw.userEdited !== false;
+      clean.updatedAt = typeof raw.updatedAt === "number" ? raw.updatedAt : Date.now();
+      currentGearConfig = clean;
+    }
+  } catch (err) {
+    console.warn(`[GEAR-CFG] Load failed: ${err.message}`);
+  }
+}
+
+function saveGearConfig() {
+  try {
+    fs.mkdirSync(HISTORY_DIR, { recursive: true });
+    fs.writeFileSync(GEAR_CONFIG_FILE, JSON.stringify(currentGearConfig, null, 2), "utf8");
+  } catch (err) {
+    console.warn(`[GEAR-CFG] Save failed: ${err.message}`);
+  }
+}
+
+loadGearConfig();
+
+let currentStageConfig = {
+  ...DEFAULT_STAGE_CONFIG,
+  widgets: Object.fromEntries(
+    Object.entries(DEFAULT_STAGE_CONFIG.widgets).map(([k, v]) => [k, { ...v }])
+  ),
+};
+
+function loadStageConfig() {
+  try {
+    if (!fs.existsSync(STAGE_CONFIG_FILE)) return;
+    const raw = JSON.parse(fs.readFileSync(STAGE_CONFIG_FILE, "utf8"));
+    const clean = sanitizeStageConfig(raw, currentStageConfig);
+    if (clean) {
+      clean.userEdited = raw.userEdited !== false;
+      clean.updatedAt = typeof raw.updatedAt === "number" ? raw.updatedAt : Date.now();
+      currentStageConfig = clean;
+    }
+  } catch (err) {
+    console.warn(`[STAGE-CFG] Load failed: ${err.message}`);
+  }
+}
+
+function saveStageConfig() {
+  try {
+    fs.mkdirSync(HISTORY_DIR, { recursive: true });
+    fs.writeFileSync(STAGE_CONFIG_FILE, JSON.stringify(currentStageConfig, null, 2), "utf8");
+  } catch (err) {
+    console.warn(`[STAGE-CFG] Save failed: ${err.message}`);
+  }
+}
+
+loadStageConfig();
 
 const wsViewers = new Set();
 const wsPhoneRelays = new Set();
@@ -753,39 +808,115 @@ function broadcastStyle(excludeSocket = null) {
   }
 }
 
-function broadcastCamConfig(excludeSocket = null) {
+function broadcastCamConfig(slot = "main", excludeSocket = null) {
+  const s = sanitizeCamSlot(slot);
+  const cfg = getCamConfig(s);
   let hasTarget = false;
   for (const sock of wsViewers) {
-    if (sock !== excludeSocket && sock._wsRole !== "pulse" && sock._wsRole !== "input") {
+    if (sock !== excludeSocket && (sock._wsRole === "cam" || sock._wsRole === "stage" || sock._wsRole === "overlay" || sock._wsRole === "all")) {
       hasTarget = true;
       break;
     }
   }
   if (!hasTarget) return;
-  const frame = encodeWsText(JSON.stringify({ type: "cam_config", config: currentCamConfig }));
+  const frame = encodeWsText(JSON.stringify({ type: "cam_config", slot: s, config: cfg }));
   for (const sock of wsViewers) {
-    if (sock === excludeSocket || sock._wsRole === "pulse" || sock._wsRole === "input") continue;
-    writeWsFrame(wsViewers, sock, frame);
+    if (sock === excludeSocket) continue;
+    if (sock._wsRole === "cam" || sock._wsRole === "stage" || sock._wsRole === "overlay" || sock._wsRole === "all") {
+      writeWsFrame(wsViewers, sock, frame);
+    }
+  }
+}
+
+function broadcastGearConfig(excludeSocket = null) {
+  let hasTarget = false;
+  for (const sock of wsViewers) {
+    if (sock !== excludeSocket && (sock._wsRole === "gear" || sock._wsRole === "stage" || sock._wsRole === "overlay" || sock._wsRole === "all")) {
+      hasTarget = true;
+      break;
+    }
+  }
+  if (!hasTarget) return;
+  const frame = encodeWsText(JSON.stringify({ type: "gear_config", config: currentGearConfig }));
+  for (const sock of wsViewers) {
+    if (sock === excludeSocket) continue;
+    if (sock._wsRole === "gear" || sock._wsRole === "stage" || sock._wsRole === "overlay" || sock._wsRole === "all") {
+      writeWsFrame(wsViewers, sock, frame);
+    }
+  }
+}
+
+function broadcastStageConfig(excludeSocket = null) {
+  let hasTarget = false;
+  for (const sock of wsViewers) {
+    if (sock !== excludeSocket && (sock._wsRole === "stage" || sock._wsRole === "overlay" || sock._wsRole === "all")) {
+      hasTarget = true;
+      break;
+    }
+  }
+  if (!hasTarget) return;
+  const frame = encodeWsText(JSON.stringify({ type: "stage_config", config: currentStageConfig }));
+  for (const sock of wsViewers) {
+    if (sock === excludeSocket) continue;
+    if (sock._wsRole === "stage" || sock._wsRole === "overlay" || sock._wsRole === "all") {
+      writeWsFrame(wsViewers, sock, frame);
+    }
+  }
+}
+
+function broadcastNativeOverlayStatus() {
+  if (typeof nativeOverlayMgr === "undefined" || !nativeOverlayMgr) return;
+  let hasTarget = false;
+  for (const sock of wsViewers) {
+    if (sock._wsRole === "stage" || sock._wsRole === "overlay" || sock._wsRole === "all") {
+      hasTarget = true;
+      break;
+    }
+  }
+  if (!hasTarget) return;
+  const frame = encodeWsText(JSON.stringify({ type: "native_overlay_status", status: nativeOverlayMgr.getStatus() }));
+  for (const sock of wsViewers) {
+    if (sock._wsRole === "stage" || sock._wsRole === "overlay" || sock._wsRole === "all") {
+      writeWsFrame(wsViewers, sock, frame);
+    }
   }
 }
 
 function broadcastViewerJson(obj, excludeSocket = null) {
-  const isInputFrame = obj && typeof obj.type === "string" && obj.type.startsWith("input_");
+  const t = obj && typeof obj.type === "string" ? obj.type : "";
+  const isInputFrame = t.startsWith("input_");
+  const wantSocket = (sock) => {
+    if (sock === excludeSocket) return false;
+    const role = sock._wsRole || "all";
+    if (role === "pulse") return false;
+    if (isInputFrame) {
+      if (role === "cam") return !!sock._wantsCamInputPulse;
+      if (role === "gear") return t === "input_status" || t === "input_event";
+      return true;
+    }
+    return role === "stage" || role === "overlay" || role === "all";
+  };
   let hasTarget = false;
   for (const sock of wsViewers) {
-    if (sock === excludeSocket) continue;
-    if (isInputFrame && (sock._wsRole === "pulse" || sock._wsRole === "cam")) continue;
-    hasTarget = true;
-    break;
+    if (wantSocket(sock)) {
+      hasTarget = true;
+      break;
+    }
   }
   if (!hasTarget) return;
   const frame = encodeWsText(JSON.stringify(obj));
   for (const sock of wsViewers) {
-    if (sock === excludeSocket) continue;
-    if (isInputFrame && (sock._wsRole === "pulse" || sock._wsRole === "cam")) continue;
-    writeWsFrame(wsViewers, sock, frame);
+    if (wantSocket(sock)) {
+      writeWsFrame(wsViewers, sock, frame);
+    }
   }
 }
+
+const nativeOverlayMgr = createNativeOverlayManager({
+  binaryPath: SUITE_OVERLAY_BIN,
+  portProvider: () => server.address()?.port || PORT,
+  onStatusChange: () => broadcastNativeOverlayStatus(),
+});
 
 const inputHub = createInputHub({
   historyDir: HISTORY_DIR,
@@ -909,6 +1040,26 @@ const server = http.createServer(async (req, res) => {
     return;
   }
 
+  if (url.pathname.startsWith("/assets/")) {
+    const assetName = url.pathname.slice("/assets/".length);
+    if (/^[a-z0-9_-]+\.png$/i.test(assetName)) {
+      const assetPath = path.join(ASSETS_DIR, assetName);
+      if (fs.existsSync(assetPath)) {
+        const data = fs.readFileSync(assetPath);
+        res.writeHead(200, {
+          "Content-Type": "image/png",
+          "Content-Length": data.length,
+          "Cache-Control": "public, max-age=3600",
+        });
+        res.end(req.method === "HEAD" ? "" : data);
+        return;
+      }
+    }
+    res.writeHead(404, { "Content-Type": "text/plain; charset=utf-8" });
+    res.end("asset not found");
+    return;
+  }
+
   if (url.pathname === "/cam" || url.pathname === "/cam.html") {
     const baseHtml = getCachedHtmlTemplate(CAM_HTML_PATH);
     if (baseHtml === null) {
@@ -921,11 +1072,59 @@ const server = http.createServer(async (req, res) => {
       res.end("");
       return;
     }
+    const camSlot = sanitizeCamSlot(url.searchParams.get("slot"));
+    const camCfg = getCamConfig(camSlot);
     const camCfgScript =
-      `<script>window.__CAM_CONFIG__=${JSON.stringify(currentCamConfig).replace(/</g, "\\u003c")};` +
+      `<script>window.__CAM_SLOT__=${JSON.stringify(camSlot)};` +
+      `window.__CAM_CONFIG__=${JSON.stringify(camCfg).replace(/</g, "\\u003c")};` +
       `window.__PULSE_SNAPSHOT__=${currentSnapshotJson.replace(/</g, "\\u003c")};` +
       `window.__PULSE_STYLE__=${JSON.stringify(currentStyle).replace(/</g, "\\u003c")};</script>`;
     res.end(baseHtml.replace("<!--CAM_CONFIG-->", camCfgScript));
+    return;
+  }
+
+  if (url.pathname === "/gear" || url.pathname === "/gear.html") {
+    const baseHtml = getCachedHtmlTemplate(GEAR_HTML_PATH);
+    if (baseHtml === null) {
+      res.writeHead(404, { "Content-Type": "text/plain; charset=utf-8" });
+      res.end("gear.html not found");
+      return;
+    }
+    res.writeHead(200, { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-cache, no-store, must-revalidate" });
+    if (req.method === "HEAD") {
+      res.end("");
+      return;
+    }
+    const gearBoot =
+      `<script>window.__GEAR_CONFIG__=${JSON.stringify(currentGearConfig).replace(/</g, "\\u003c")};` +
+      `window.__INPUT_STATUS__=${JSON.stringify(inputHub.getStatusSnapshot()).replace(/</g, "\\u003c")};` +
+      `window.__PULSE_SNAPSHOT__=${currentSnapshotJson.replace(/</g, "\\u003c")};` +
+      `window.__PULSE_STYLE__=${JSON.stringify(currentStyle).replace(/</g, "\\u003c")};</script>`;
+    res.end(baseHtml.replace("<!--GEAR_CONFIG-->", gearBoot));
+    return;
+  }
+
+  if (url.pathname === "/stage" || url.pathname === "/stage.html") {
+    const baseHtml = getCachedHtmlTemplate(STAGE_HTML_PATH);
+    if (baseHtml === null) {
+      res.writeHead(404, { "Content-Type": "text/plain; charset=utf-8" });
+      res.end("stage.html not found");
+      return;
+    }
+    res.writeHead(200, { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-cache, no-store, must-revalidate" });
+    if (req.method === "HEAD") {
+      res.end("");
+      return;
+    }
+    const stageBoot =
+      `<script>window.__STAGE_CONFIG__=${JSON.stringify(currentStageConfig).replace(/</g, "\\u003c")};` +
+      `window.__GEAR_CONFIG__=${JSON.stringify(currentGearConfig).replace(/</g, "\\u003c")};` +
+      `window.__CAM_SLOTS__=${JSON.stringify({ main: getCamConfig("main"), hand: getCamConfig("hand") }).replace(/</g, "\\u003c")};` +
+      `window.__INPUT_CONFIG__=${JSON.stringify(inputHub.getConfig()).replace(/</g, "\\u003c")};` +
+      `window.__NATIVE_OVERLAY_STATUS__=${JSON.stringify(nativeOverlayMgr.getStatus()).replace(/</g, "\\u003c")};` +
+      `window.__PULSE_SNAPSHOT__=${currentSnapshotJson.replace(/</g, "\\u003c")};` +
+      `window.__PULSE_STYLE__=${JSON.stringify(currentStyle).replace(/</g, "\\u003c")};</script>`;
+    res.end(baseHtml.replace("<!--STAGE_CONFIG-->", stageBoot));
     return;
   }
 
@@ -1064,17 +1263,87 @@ const server = http.createServer(async (req, res) => {
   }
 
   if (url.pathname === "/api/cam-config") {
+    let slot = sanitizeCamSlot(url.searchParams.get("slot"));
     if (req.method === "POST") {
       const body = await readJsonBody(req);
-      const next = sanitizeCamConfig(body);
+      if (body && typeof body.slot === "string") slot = sanitizeCamSlot(body.slot);
+      const next = sanitizeCamConfig(body, getCamConfig(slot));
       if (next) {
-        currentCamConfig = next;
-        saveCamConfig();
-        broadcastCamConfig();
+        camConfigs.set(slot, next);
+        saveCamConfig(slot);
+        broadcastCamConfig(slot);
       }
     }
     res.writeHead(200, { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" });
-    res.end(JSON.stringify(currentCamConfig));
+    res.end(JSON.stringify(getCamConfig(slot)));
+    return;
+  }
+
+  if (url.pathname === "/api/gear-config") {
+    if (req.method === "POST") {
+      const body = await readJsonBody(req);
+      const next = sanitizeGearConfig(body, currentGearConfig);
+      if (next) {
+        currentGearConfig = next;
+        saveGearConfig();
+        broadcastGearConfig();
+      }
+    }
+    res.writeHead(200, { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" });
+    res.end(JSON.stringify(currentGearConfig));
+    return;
+  }
+
+  if (url.pathname === "/api/stage-config") {
+    if (req.method === "POST") {
+      const body = await readJsonBody(req);
+      const next = sanitizeStageConfig(body, currentStageConfig);
+      if (next) {
+        currentStageConfig = next;
+        saveStageConfig();
+        broadcastStageConfig();
+      }
+    }
+    res.writeHead(200, { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" });
+    res.end(JSON.stringify(currentStageConfig));
+    return;
+  }
+
+  if (url.pathname === "/api/native-overlay/status") {
+    res.writeHead(200, { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" });
+    res.end(JSON.stringify(nativeOverlayMgr.getStatus()));
+    return;
+  }
+
+  if (url.pathname === "/api/native-overlay/start" && req.method === "POST") {
+    const body = (await readJsonBody(req)) || {};
+    const status = nativeOverlayMgr.start({
+      module: typeof body.module === "string" ? body.module : "composite",
+      slot: typeof body.slot === "string" ? body.slot : "main",
+      width: body.width ?? currentStageConfig.canvasW,
+      height: body.height ?? currentStageConfig.canvasH,
+      edit: typeof body.edit === "boolean" ? body.edit : currentStageConfig.editMode,
+    });
+    res.writeHead(200, { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" });
+    res.end(JSON.stringify(status));
+    return;
+  }
+
+  if (url.pathname === "/api/native-overlay/stop" && req.method === "POST") {
+    const status = nativeOverlayMgr.stop();
+    res.writeHead(200, { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" });
+    res.end(JSON.stringify(status));
+    return;
+  }
+
+  if (url.pathname === "/api/native-overlay/toggle-edit" && req.method === "POST") {
+    const body = (await readJsonBody(req)) || {};
+    const nextEdit = typeof body.editMode === "boolean" ? body.editMode : !currentStageConfig.editMode;
+    currentStageConfig = sanitizeStageConfig({ ...currentStageConfig, editMode: nextEdit }, currentStageConfig);
+    saveStageConfig();
+    broadcastStageConfig();
+    res.writeHead(200, { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" });
+    res.end(JSON.stringify({ editMode: currentStageConfig.editMode, stage: currentStageConfig, overlay: nativeOverlayMgr.getStatus() }));
     return;
   }
 
@@ -1176,6 +1445,7 @@ const server = http.createServer(async (req, res) => {
         kps: inputSnap.kps,
         apm: inputSnap.apm,
       },
+      nativeOverlay: nativeOverlayMgr.getStatus(),
     }));
     return;
   }
@@ -1267,16 +1537,30 @@ server.on("upgrade", (req, socket) => {
 
   const wsRole = url.searchParams.get("role") || "all";
   socket._wsRole = wsRole;
+  socket._wantsCamInputPulse = url.searchParams.get("inputPulse") === "1";
   wsViewers.add(socket);
   socket.write(getSnapshotWsFrame());
   socket.write(encodeWsText(JSON.stringify({ type: "style", style: currentStyle })));
-  if (wsRole !== "pulse" && wsRole !== "input") {
-    socket.write(encodeWsText(JSON.stringify({ type: "cam_config", config: currentCamConfig })));
+  if (wsRole === "cam") {
+    const slot = sanitizeCamSlot(url.searchParams.get("slot"));
+    socket.write(encodeWsText(JSON.stringify({ type: "cam_config", slot, config: getCamConfig(slot) })));
+  } else if (wsRole === "stage" || wsRole === "overlay" || wsRole === "all") {
+    socket.write(encodeWsText(JSON.stringify({ type: "cam_config", slot: "main", config: getCamConfig("main") })));
+    socket.write(encodeWsText(JSON.stringify({ type: "cam_config", slot: "hand", config: getCamConfig("hand") })));
   }
-  if (wsRole !== "pulse" && wsRole !== "cam") {
+  if (wsRole === "input" || wsRole === "stage" || wsRole === "overlay" || wsRole === "all") {
     for (const frameObj of inputHub.getInitialWsFrames()) {
       socket.write(encodeWsText(JSON.stringify(frameObj)));
     }
+  } else if (wsRole === "gear") {
+    socket.write(encodeWsText(JSON.stringify({ type: "input_status", status: inputHub.getStatusSnapshot() })));
+  }
+  if (wsRole === "gear" || wsRole === "stage" || wsRole === "overlay" || wsRole === "all") {
+    socket.write(encodeWsText(JSON.stringify({ type: "gear_config", config: currentGearConfig })));
+  }
+  if (wsRole === "stage" || wsRole === "overlay" || wsRole === "all") {
+    socket.write(encodeWsText(JSON.stringify({ type: "stage_config", config: currentStageConfig })));
+    socket.write(encodeWsText(JSON.stringify({ type: "native_overlay_status", status: nativeOverlayMgr.getStatus() })));
   }
   const reader = createWsReader(
     (text) => {
@@ -1290,16 +1574,33 @@ server.on("upgrade", (req, socket) => {
             broadcastStyle(socket);
           }
         } else if (msg.type === "cam_config" && msg.config) {
-          const next = sanitizeCamConfig(msg.config);
+          const slot = sanitizeCamSlot(msg.slot || msg.config.slot);
+          const next = sanitizeCamConfig(msg.config, getCamConfig(slot));
           if (next) {
-            currentCamConfig = next;
-            saveCamConfig();
-            broadcastCamConfig(socket);
+            camConfigs.set(slot, next);
+            saveCamConfig(slot);
+            broadcastCamConfig(slot, socket);
           }
         } else if (msg.type === "input_config" && msg.config) {
           inputHub.updateConfig(msg.config, socket);
+        } else if (msg.type === "gear_config" && msg.config) {
+          const next = sanitizeGearConfig(msg.config, currentGearConfig);
+          if (next) {
+            currentGearConfig = next;
+            saveGearConfig();
+            broadcastGearConfig(socket);
+          }
+        } else if (msg.type === "stage_config" && msg.config) {
+          const next = sanitizeStageConfig(msg.config, currentStageConfig);
+          if (next) {
+            currentStageConfig = next;
+            saveStageConfig();
+            broadcastStageConfig(socket);
+          }
         } else if (msg.type === "input_event" || msg.type === "clear_all") {
           inputHub.handleAgentPayload(msg, "ws-test");
+        } else if (msg.type === "music_state" || msg.type === "danmaku_event" || msg.type === "highlight_event") {
+          broadcastViewerJson(msg, socket);
         } else if (msg.type === "command") {
           const frame = encodeWsText(JSON.stringify(msg));
           for (const p of wsPhoneRelays) {
@@ -1382,6 +1683,9 @@ server.on("error", (err) => {
     if (typeof inputHub !== "undefined" && inputHub) {
       inputHub.stop();
     }
+    if (typeof nativeOverlayMgr !== "undefined" && nativeOverlayMgr) {
+      nativeOverlayMgr.stop();
+    }
     process.exit(0);
   }
   console.error(`[SERVER ERROR] ${err?.message || err}`);
@@ -1390,16 +1694,31 @@ server.on("error", (err) => {
   if (typeof inputHub !== "undefined" && inputHub) {
     inputHub.stop();
   }
+  if (typeof nativeOverlayMgr !== "undefined" && nativeOverlayMgr) {
+    nativeOverlayMgr.stop();
+  }
   process.exit(1);
 });
 
 server.listen(PORT, "0.0.0.0", () => {
   startUdpDiscovery();
   inputHub.startChildAgentIfEnabled();
+  if (currentStageConfig.autoLaunchNative && process.env.DISABLE_NATIVE_OVERLAY !== "1") {
+    nativeOverlayMgr.start({
+      module: "composite",
+      slot: "main",
+      width: currentStageConfig.canvasW,
+      height: currentStageConfig.canvasH,
+      edit: false,
+    });
+  }
   const actualPort = server.address()?.port || PORT;
   console.log(`OBS Streamer Suite Server running on port ${actualPort}`);
   console.log(`  Pulse Overlay (OBS):  http://127.0.0.1:${actualPort}/?obs=1`);
   console.log(`  Cam Frame     (OBS):  http://127.0.0.1:${actualPort}/cam?obs=1`);
+  console.log(`  Handcam Frame (OBS):  http://127.0.0.1:${actualPort}/cam?slot=hand&obs=1`);
   console.log(`  Input Overlay (OBS):  http://127.0.0.1:${actualPort}/input?obs=1`);
+  console.log(`  Gear Card     (OBS):  http://127.0.0.1:${actualPort}/gear?obs=1`);
+  console.log(`  Douyin Stage  (Hub):  http://127.0.0.1:${actualPort}/stage`);
   console.log(`Local LAN IPs (enter in Phone App): ${listLanIps().join(" | ") || "127.0.0.1"}`);
 });

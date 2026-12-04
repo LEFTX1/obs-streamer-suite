@@ -51,6 +51,17 @@ class RepoQualityAndSafetyTests(unittest.TestCase):
         self.assertTrue(payload.get("ok"))
         self.assertEqual(payload.get("selfTest"), "passed")
 
+    def test_windows_native_overlay_self_test_when_present(self) -> None:
+        exe = ROOT / "overlay" / "bin" / "suite-overlay.exe"
+        if not exe.is_file():
+            self.skipTest("suite-overlay.exe not built yet")
+        proc = subprocess.run([str(exe), "--self-test"], capture_output=True, text=True, timeout=15)
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        payload = json.loads(proc.stdout.strip())
+        self.assertTrue(payload.get("ok"))
+        self.assertEqual(payload.get("selfTest"), "passed")
+        self.assertIn("composite", payload.get("modules", []))
+
 
 if __name__ == "__main__":
     unittest.main()

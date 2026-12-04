@@ -1,0 +1,412 @@
+#pragma once
+
+#include <algorithm>
+#include <cmath>
+#include <string>
+#include <string_view>
+#include <unordered_map>
+#include <unordered_set>
+#include <vector>
+
+#include "suite/json_lite.hpp"
+#include "suite/theme_palette.hpp"
+
+namespace suite {
+
+struct HudKeyCell {
+  std::string code;
+  std::string label;
+  float w = 42.0f;
+  float fontSize = 13.5f;
+  bool isSpace = false;
+  bool isSpacer = false;
+};
+
+struct InputHudConfig {
+  std::string layout = "wasd-minimal";
+  std::string theme = "cyber-outline";
+  std::string accent = "#38bdf8";
+  std::string pressColor = "#07101d";
+  std::string pressBg = "#ffffff";
+  int scale = 90;
+  int keyboardScale = 100;
+  int mouseScale = 100;
+  int slant = 10;
+  int mouseGap = 20;
+  float borderWidth = 1.5f;
+  int glow = 70;
+  int overallOpacity = 100;
+  int idleOpacity = 25;
+  int idleDelayMs = 3000;
+  int idleFill = 8;
+  int mouseBodyOpacity = 50;
+  bool showMouse = true;
+  bool showMove = false;
+  int moveSensitivity = 100;
+  bool showApm = false;
+  bool bpmSync = false;
+  int fadeMs = 75;
+};
+
+struct HudGeometry {
+  float vw = 360.0f;
+  float vh = 180.0f;
+  float scaledW = 324.0f;
+  float scaledH = 162.0f;
+  float totalScale = 0.9f;
+  float kbdW = 0.0f;
+  float kbdH = 0.0f;
+  float kbdCx = 0.0f;
+  float mouseW = 0.0f;
+  float mouseH = 0.0f;
+  float mouseCx = 0.0f;
+  float midY = 0.0f;
+  float ks = 1.0f;
+  float ms = 1.0f;
+  float mouseScale = 1.0f;
+  float halfSkew = 0.0f;
+  float apmHeight = 0.0f;
+  bool showMouse = true;
+};
+
+inline const std::vector<std::vector<HudKeyCell>>& GetHudLayoutRows(std::string_view layoutName) {
+  constexpr float kU = 42.0f;
+  constexpr float kG = 4.0f;
+  constexpr float kWMod = 60.0f;
+
+  auto spacer = [](float w) { return HudKeyCell{"", "", w, 13.5f, false, true}; };
+  auto key = [](const char* c, const char* lbl, float w = 42.0f, float fs = 13.5f, bool space = false) {
+    return HudKeyCell{c, lbl, w, fs, space, false};
+  };
+
+  static const std::vector<std::vector<HudKeyCell>> kWasdMinimal = {
+      {spacer(kWMod), key("Q", "Q"), key("W", "W"), key("E", "E")},
+      {key("LSHIFT", "SHIFT", kWMod, 11.5f), key("A", "A"), key("S", "S"), key("D", "D")},
+      {key("LCTRL", "CTRL", kWMod, 11.5f), key("SPACE", "", kU * 3.0f + kG * 2.0f, 13.5f, true)},
+  };
+  static const std::vector<std::vector<HudKeyCell>> kUltraSlim = {
+      {key("LSHIFT", "SHIFT", kWMod, 11.5f), key("Q", "Q"), key("W", "W"), key("E", "E")},
+      {key("LCTRL", "CTRL", kWMod, 11.5f), key("A", "A"), key("S", "S"), key("D", "D")},
+  };
+  static const std::vector<std::vector<HudKeyCell>> kOwCombat = {
+      {spacer(kWMod), key("1", "1"), key("2", "2"), key("3", "3"), key("V", "V")},
+      {key("TAB", "TAB", kWMod, 11.5f), key("Q", "Q"), key("W", "W"), key("E", "E"), key("R", "R")},
+      {key("LSHIFT", "SHIFT", kWMod, 11.5f), key("A", "A"), key("S", "S"), key("D", "D"), key("F", "F")},
+      {key("LCTRL", "CTRL", kWMod, 11.5f), key("LALT", "ALT", kU, 11.5f), key("SPACE", "", kU * 2.0f + kG, 13.5f, true), key("C", "C")},
+  };
+  static const std::vector<std::vector<HudKeyCell>> kMobaSkill = {
+      {spacer(kWMod), key("1", "1"), key("2", "2"), key("3", "3"), key("4", "4")},
+      {spacer(kWMod), key("Q", "Q"), key("W", "W"), key("E", "E"), key("R", "R")},
+      {key("LSHIFT", "SHIFT", kWMod, 11.5f), key("D", "D"), key("F", "F"), key("SPACE", "", kU * 2.0f + kG, 13.5f, true)},
+  };
+
+  if (layoutName == "ultra-slim") return kUltraSlim;
+  if (layoutName == "ow-combat") return kOwCombat;
+  if (layoutName == "moba-skill") return kMobaSkill;
+  return kWasdMinimal;  // "wasd-minimal" and "compact-keys" share identical key rows
+}
+
+class InputHudModel {
+ public:
+  static constexpr float kUnitW = 42.0f;
+  static constexpr float kKeyH = 36.0f;
+  static constexpr float kKeyGap = 4.0f;
+
+  void ApplyConfigJson(const JsonValue& raw) {
+    const JsonValue* src = &raw;
+    if (raw.GetString("type") == "input_config") {
+      if (const JsonValue* c = raw.Find("config")) src = c;
+    }
+    if (!src->IsObject()) return;
+
+    auto sLayout = src->GetString("layout", cfg_.layout);
+    if (sLayout == "wasd-minimal" || sLayout == "ultra-slim" || sLayout == "ow-combat" ||
+        sLayout == "moba-skill" || sLayout == "compact-keys") {
+      cfg_.layout = sLayout;
+    }
+    auto sTheme = src->GetString("theme", cfg_.theme);
+    if (sTheme == "cyber-outline" || sTheme == "neon-purple" || sTheme == "yt-red" ||
+        sTheme == "val-cyan" || sTheme == "glass-dark") {
+      cfg_.theme = sTheme;
+    }
+    auto accent = src->GetString("accent", cfg_.accent);
+    if (IsValidHex6(accent)) cfg_.accent = accent;
+    auto pressColor = src->GetString("pressColor", cfg_.pressColor);
+    if (IsValidHex6(pressColor)) cfg_.pressColor = pressColor;
+    auto pressBg = src->GetString("pressBg", cfg_.pressBg);
+    if (IsValidHex6(pressBg)) cfg_.pressBg = pressBg;
+
+    cfg_.scale = std::clamp(src->GetInt("scale", cfg_.scale), 50, 200);
+    cfg_.keyboardScale = std::clamp(src->GetInt("keyboardScale", cfg_.keyboardScale), 50, 200);
+    cfg_.mouseScale = std::clamp(src->GetInt("mouseScale", cfg_.mouseScale), 50, 200);
+    cfg_.slant = std::clamp(src->GetInt("slant", cfg_.slant), 0, 18);
+    cfg_.mouseGap = std::clamp(src->GetInt("mouseGap", cfg_.mouseGap), 0, 180);
+    double bw = std::clamp(src->GetDouble("borderWidth", cfg_.borderWidth), 1.0, 6.0);
+    cfg_.borderWidth = static_cast<float>(std::round(bw * 2.0) / 2.0);
+    cfg_.glow = std::clamp(src->GetInt("glow", cfg_.glow), 0, 100);
+    cfg_.overallOpacity = std::clamp(src->GetInt("overallOpacity", cfg_.overallOpacity), 15, 100);
+    cfg_.idleOpacity = std::clamp(src->GetInt("idleOpacity", cfg_.idleOpacity), 0, 100);
+    cfg_.idleDelayMs = std::clamp(src->GetInt("idleDelayMs", cfg_.idleDelayMs), 0, 15000);
+    cfg_.idleFill = std::clamp(src->GetInt("idleFill", cfg_.idleFill), 0, 85);
+    cfg_.mouseBodyOpacity = std::clamp(src->GetInt("mouseBodyOpacity", cfg_.mouseBodyOpacity), 0, 50);
+    cfg_.showMouse = src->GetBool("showMouse", cfg_.showMouse);
+    cfg_.showMove = src->GetBool("showMove", cfg_.showMove);
+    cfg_.moveSensitivity = std::clamp(src->GetInt("moveSensitivity", cfg_.moveSensitivity), 20, 300);
+    cfg_.showApm = src->GetBool("showApm", cfg_.showApm);
+    cfg_.bpmSync = src->GetBool("bpmSync", cfg_.bpmSync);
+    cfg_.fadeMs = std::clamp(src->GetInt("fadeMs", cfg_.fadeMs), 0, 350);
+  }
+
+  void ApplyInputStateJson(const JsonValue& msg, double nowSec) {
+    if (const JsonValue* keys = msg.Find("activeKeys"); keys && keys->IsArray()) {
+      std::unordered_set<std::string> nextActive;
+      for (const auto& item : keys->arrVal) {
+        if (item.IsString()) nextActive.insert(item.strVal);
+      }
+      for (const auto& prev : activeCodes_) {
+        if (nextActive.find(prev) == nextActive.end()) {
+          releasedAt_[prev] = nowSec;
+        }
+      }
+      for (const auto& cur : nextActive) {
+        if (activeCodes_.find(cur) == activeCodes_.end()) {
+          pressedAt_[cur] = nowSec;
+        }
+        excitedUntil_[cur] = nowSec + HoldSeconds();
+      }
+      activeCodes_ = std::move(nextActive);
+    }
+    if (msg.Has("kps")) kps_ = std::max(0, msg.GetInt("kps", kps_));
+    if (msg.Has("apm")) apm_ = std::max(0, msg.GetInt("apm", apm_));
+  }
+
+  void ApplyInputEventJson(const JsonValue& msg, double nowSec) {
+    if (msg.Has("kps")) kps_ = std::max(0, msg.GetInt("kps", kps_));
+    if (msg.Has("apm")) apm_ = std::max(0, msg.GetInt("apm", apm_));
+
+    std::string kind = msg.GetString("kind");
+    std::string code = msg.GetString("code");
+    std::string state = msg.GetString("state");
+
+    if (kind == "key" || kind == "mouse_btn") {
+      if (state == "down" && !code.empty()) {
+        if (activeCodes_.find(code) == activeCodes_.end()) {
+          pressedAt_[code] = nowSec;
+        }
+        activeCodes_.insert(code);
+        excitedUntil_[code] = nowSec + HoldSeconds();
+        if (kind == "mouse_btn") {
+          excitedUntil_["MOUSE_BODY"] = nowSec + HoldSeconds();
+        }
+      } else if (state == "up" && !code.empty()) {
+        activeCodes_.erase(code);
+        releasedAt_[code] = nowSec;
+        excitedUntil_[code] = nowSec + HoldSeconds();
+      }
+    } else if (kind == "mouse_wheel") {
+      std::string dir = msg.GetString("dir");
+      if (dir == "up" || code == "WHEEL_UP") {
+        wheelUpUntil_ = nowSec + 0.16;
+      } else if (dir == "down" || code == "WHEEL_DOWN") {
+        wheelDownUntil_ = nowSec + 0.16;
+      }
+      excitedUntil_["MOUSE3"] = nowSec + HoldSeconds();
+      excitedUntil_["MOUSE_BODY"] = nowSec + HoldSeconds();
+    } else if (kind == "mouse_move") {
+      double dx = msg.GetDouble("dx", 0.0);
+      double dy = msg.GetDouble("dy", 0.0);
+      double sens = static_cast<double>(cfg_.moveSensitivity) / 100.0;
+      float targetX = std::clamp(static_cast<float>(dx * 0.45 * sens), -13.0f, 13.0f);
+      float targetY = std::clamp(static_cast<float>(dy * 0.45 * sens), -13.0f, 13.0f);
+      moveDotX_ = targetX;
+      moveDotY_ = targetY;
+      moveHoldUntil_ = nowSec + 0.09;
+      double speed = std::hypot(dx, dy) * sens;
+      if (speed >= 8.0) {
+        excitedUntil_["MOUSE_BODY"] = nowSec + HoldSeconds();
+      }
+    } else if (kind == "clear_all" || msg.GetString("type") == "clear_all") {
+      for (const auto& c : activeCodes_) releasedAt_[c] = nowSec;
+      activeCodes_.clear();
+    }
+  }
+
+  void SetActiveForDemo(const std::vector<std::string>& codes, int demoKps, int demoApm, double nowSec) {
+    activeCodes_.clear();
+    for (const auto& c : codes) {
+      activeCodes_.insert(c);
+      pressedAt_[c] = nowSec;
+      excitedUntil_[c] = nowSec + HoldSeconds();
+    }
+    if (!codes.empty()) {
+      excitedUntil_["MOUSE_BODY"] = nowSec + HoldSeconds();
+    }
+    kps_ = demoKps;
+    apm_ = demoApm;
+  }
+
+  bool Tick(double nowSec) {
+    bool animating = !activeCodes_.empty();
+    if (nowSec < wheelUpUntil_ || nowSec < wheelDownUntil_) {
+      animating = true;
+    }
+    if (nowSec >= moveHoldUntil_ && (std::fabs(moveDotX_) > 0.15f || std::fabs(moveDotY_) > 0.15f)) {
+      moveDotX_ *= 0.80f;
+      moveDotY_ *= 0.80f;
+      if (std::fabs(moveDotX_) <= 0.15f) moveDotX_ = 0.0f;
+      if (std::fabs(moveDotY_) <= 0.15f) moveDotY_ = 0.0f;
+      animating = true;
+    } else if (nowSec < moveHoldUntil_) {
+      animating = true;
+    }
+    double decaySec = DecayDurationSec();
+    double fadeSec = static_cast<double>(cfg_.fadeMs) / 1000.0;
+    for (const auto& kv : excitedUntil_) {
+      if (nowSec <= kv.second + decaySec + 0.05) {
+        animating = true;
+        break;
+      }
+    }
+    if (!animating && fadeSec > 0.0) {
+      for (const auto& kv : releasedAt_) {
+        if (nowSec <= kv.second + fadeSec + 0.05) {
+          animating = true;
+          break;
+        }
+      }
+    }
+    return animating;
+  }
+
+  HudGeometry Measure() const {
+    const auto& rows = GetHudLayoutRows(cfg_.layout);
+    float rad = static_cast<float>(cfg_.slant) * 3.14159265f / 180.0f;
+    float halfSkew = 0.5f * kKeyH * std::tan(rad);
+
+    float kbdW = 0.0f;
+    for (const auto& row : rows) {
+      float sum = 0.0f;
+      for (size_t i = 0; i < row.size(); ++i) {
+        sum += row[i].w;
+        if (i > 0) sum += kKeyGap;
+      }
+      kbdW = std::max(kbdW, sum);
+    }
+    float kbdH = static_cast<float>(rows.size()) * kKeyH +
+                 static_cast<float>(rows.empty() ? 0 : rows.size() - 1) * kKeyGap;
+
+    bool showMouse = (cfg_.layout != "compact-keys") && cfg_.showMouse;
+    float ks = static_cast<float>(cfg_.keyboardScale) / 100.0f;
+    float ms = static_cast<float>(cfg_.mouseScale) / 100.0f;
+    float mouseH = rows.size() <= 2 ? 98.0f : 118.0f;
+    float mouseW = std::round((mouseH / 162.0f) * 112.0f);
+    float mouseGap = static_cast<float>(cfg_.mouseGap);
+    float skewBleed = std::ceil(halfSkew) + 2.0f;
+
+    float padLeft = std::ceil(24.0f * std::max(1.0f, ks));
+    float padRight = std::ceil(24.0f * std::max(1.0f, showMouse ? ms : ks));
+    float padY = std::ceil(24.0f * std::max(1.0f, showMouse ? std::max(ks, ms) : ks));
+
+    float kbdHalfSpan = (kbdW * 0.5f + skewBleed) * ks;
+    float mouseHalfSpan = (mouseW * 0.5f) * ms;
+    float contentH = std::max(kbdH * ks, showMouse ? mouseH * ms : 0.0f);
+    float kbdCx = padLeft + kbdHalfSpan;
+    float midY = padY + contentH * 0.5f;
+    float mouseCx = kbdCx + kbdHalfSpan + mouseGap + mouseHalfSpan;
+
+    HudGeometry g;
+    g.vw = std::ceil(padLeft + kbdHalfSpan * 2.0f + (showMouse ? mouseGap + mouseHalfSpan * 2.0f : 0.0f) + padRight);
+    g.vh = std::ceil(padY * 2.0f + contentH);
+    g.totalScale = static_cast<float>(cfg_.scale) / 100.0f;
+    g.apmHeight = cfg_.showApm ? 32.0f : 0.0f;
+    g.scaledW = std::round(g.vw * g.totalScale);
+    g.scaledH = std::round(g.vh * g.totalScale + g.apmHeight);
+    g.kbdW = kbdW;
+    g.kbdH = kbdH;
+    g.kbdCx = kbdCx;
+    g.mouseW = mouseW;
+    g.mouseH = mouseH;
+    g.mouseCx = mouseCx;
+    g.midY = midY;
+    g.ks = ks;
+    g.ms = ms;
+    g.mouseScale = (mouseH / 162.0f) * ms;
+    g.halfSkew = halfSkew;
+    g.showMouse = showMouse;
+    return g;
+  }
+
+  bool IsActive(std::string_view code) const {
+    return activeCodes_.find(std::string(code)) != activeCodes_.end();
+  }
+
+  float PressFlash(std::string_view code, double nowSec) const {
+    if (IsActive(code)) return 1.0f;
+    if (cfg_.fadeMs <= 0) return 0.0f;
+    auto it = releasedAt_.find(std::string(code));
+    if (it == releasedAt_.end()) return 0.0f;
+    double elapsed = std::max(0.0, nowSec - it->second);
+    double fadeSec = static_cast<double>(cfg_.fadeMs) / 1000.0;
+    if (elapsed >= fadeSec) return 0.0f;
+    return static_cast<float>(1.0 - (elapsed / fadeSec));
+  }
+
+  float ComputeElementOpacity(std::string_view code, double nowSec) const {
+    float master = static_cast<float>(cfg_.overallOpacity) / 100.0f;
+    float idleFloor = static_cast<float>(cfg_.idleOpacity) / 100.0f;
+    float bodyCap = static_cast<float>(cfg_.mouseBodyOpacity) / 100.0f;
+    bool isBody = (code == "MOUSE_BODY");
+
+    float excitedLevel = isBody ? bodyCap : 1.0f;
+    float idleLevel = isBody ? std::min(idleFloor, bodyCap) : idleFloor;
+
+    float local = idleLevel;
+    if (!isBody && IsActive(code)) {
+      local = excitedLevel;
+    } else {
+      auto it = excitedUntil_.find(std::string(code));
+      if (it != excitedUntil_.end()) {
+        if (nowSec <= it->second) {
+          local = excitedLevel;
+        } else {
+          double decaySec = DecayDurationSec();
+          double dt = nowSec - it->second;
+          if (dt < decaySec) {
+            float t = static_cast<float>(dt / decaySec);
+            // Smooth ease matching CSS cubic-bezier(0.32, 0.14, 0.48, 0.96)
+            float eased = t * t * (3.0f - 2.0f * t);
+            local = excitedLevel + (idleLevel - excitedLevel) * eased;
+          }
+        }
+      }
+    }
+    return std::clamp(local * master, 0.0f, 1.0f);
+  }
+
+  bool IsWheelUpActive(double nowSec) const { return nowSec < wheelUpUntil_; }
+  bool IsWheelDownActive(double nowSec) const { return nowSec < wheelDownUntil_; }
+  float MoveDotX() const { return moveDotX_; }
+  float MoveDotY() const { return moveDotY_; }
+  int Kps() const { return kps_; }
+  int Apm() const { return apm_; }
+  const InputHudConfig& Config() const { return cfg_; }
+
+ private:
+  double HoldSeconds() const { return cfg_.idleDelayMs <= 0 ? 0.12 : 0.65; }
+  double DecayDurationSec() const { return std::max(0.28, static_cast<double>(cfg_.idleDelayMs) / 1000.0); }
+
+  InputHudConfig cfg_;
+  std::unordered_set<std::string> activeCodes_;
+  std::unordered_map<std::string, double> pressedAt_;
+  std::unordered_map<std::string, double> releasedAt_;
+  std::unordered_map<std::string, double> excitedUntil_;
+  double wheelUpUntil_ = 0.0;
+  double wheelDownUntil_ = 0.0;
+  double moveHoldUntil_ = 0.0;
+  float moveDotX_ = 0.0f;
+  float moveDotY_ = 0.0f;
+  int kps_ = 0;
+  int apm_ = 0;
+};
+
+}  // namespace suite

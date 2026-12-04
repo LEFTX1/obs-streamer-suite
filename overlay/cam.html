@@ -32,6 +32,45 @@
     background: transparent !important;
   }
 
+  body.chroma-green,
+  html:has(body.chroma-green),
+  body.chroma-green #studio-shell {
+    background: #00ff00 !important;
+  }
+
+  .slot-pill-bar {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 3px;
+    border-radius: 9px;
+    background: rgba(255, 255, 255, 0.04);
+    border: 1px solid rgba(255, 255, 255, 0.1);
+  }
+
+  .slot-pill-btn {
+    padding: 4px 10px;
+    border-radius: 6px;
+    font-size: 11px;
+    font-weight: 800;
+    color: #94a3b8;
+    text-decoration: none;
+    transition: all 0.14s ease;
+  }
+
+  .slot-pill-btn:hover { color: #f8fafc; }
+  .slot-pill-btn.active {
+    background: rgba(56, 189, 248, 0.2);
+    color: #e0f2fe;
+    border: 1px solid rgba(56, 189, 248, 0.45);
+  }
+
+  .s-grid-4 {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 5px;
+  }
+
   /* Preview workbench stage (hidden completely in ?obs=1 clean mode) */
   #studio-shell {
     position: fixed;
@@ -617,11 +656,17 @@
         </div>
       </div>
       <div class="topbar-actions">
-        <a class="tb-btn" href="/">💓 心率叠加</a>
-        <a class="tb-btn" href="/input">⌨ 键鼠映射</a>
-        <button type="button" class="tb-btn" id="btn-export-svg">⬇ 导出矢量 SVG</button>
-        <button type="button" class="tb-btn" id="btn-export-png">⬇ 导出透明 PNG</button>
-        <button type="button" class="tb-btn primary" id="btn-copy-obs">📋 复制 OBS 透明链接</button>
+        <div class="slot-pill-bar" id="slot-switcher">
+          <a class="slot-pill-btn" data-slot="main" href="/cam">🎥 主摄</a>
+          <a class="slot-pill-btn" data-slot="hand" href="/cam?slot=hand">🖱 副摄露手</a>
+        </div>
+        <a class="tb-btn" href="/">💓 心率</a>
+        <a class="tb-btn" href="/input">⌨ 键鼠</a>
+        <a class="tb-btn" href="/gear">⚙ 外设</a>
+        <a class="tb-btn" href="/stage">🧩 全屏层</a>
+        <button type="button" class="tb-btn" id="btn-export-svg">⬇ SVG</button>
+        <button type="button" class="tb-btn" id="btn-export-png">⬇ PNG</button>
+        <button type="button" class="tb-btn primary" id="btn-copy-obs">📋 复制链接</button>
       </div>
     </header>
 
@@ -715,10 +760,18 @@
 
         <div class="s-section">
           <div class="s-head">直播标识与动效</div>
-          <div class="s-row"><label><input type="checkbox" id="cfg-live" checked /> 左上角 LIVE 直播胶囊</label></div>
+          <div class="s-row"><label><input type="checkbox" id="cfg-live" checked /> LIVE 直播胶囊</label></div>
+          <div class="s-row"><span>胶囊角标位置 (避让直播间界面)</span></div>
+          <div class="s-grid-4" id="badge-pos-grid">
+            <button type="button" class="chip-btn active" data-bpos="tl">左上</button>
+            <button type="button" class="chip-btn" data-bpos="tr">右上</button>
+            <button type="button" class="chip-btn" data-bpos="bl">左下</button>
+            <button type="button" class="chip-btn" data-bpos="br">右下</button>
+          </div>
           <div class="s-row"><label><input type="checkbox" id="cfg-bar" checked /> 底部红线进度条装饰</label></div>
           <div class="s-row"><label><input type="checkbox" id="cfg-brackets" checked /> 四角战术校准包角 + 边框流光</label></div>
           <div class="s-row"><label><input type="checkbox" id="cfg-bpm-sync" /> 💓 心率高能自动联动变红/加速</label></div>
+          <div class="s-row"><label><input type="checkbox" id="cfg-input-pulse" /> 🖱 鼠标/点击爆发脉冲 (副摄手部推荐)</label></div>
           <div class="s-row"><label><input type="checkbox" id="cfg-obs-fit" checked /> OBS 中同步网页拖拽比例（关闭则铺满 OBS 浏览器框）</label></div>
           <div class="s-row"><span>主播角标文字 (留空隐藏)</span></div>
           <input type="text" id="cfg-tag" maxlength="24" value="GAMING LIVE" placeholder="输入频道名/ID 或留空" />
@@ -740,7 +793,9 @@
 (function () {
   'use strict';
 
-  var STORAGE_KEY = 'miband_pulse_camframe_v1';
+  var params = new URLSearchParams(location.search);
+  var camSlot = (window.__CAM_SLOT__ || params.get('slot') || 'main').toLowerCase().replace(/[^a-z0-9_-]/g, '') || 'main';
+  var STORAGE_KEY = camSlot === 'main' ? 'miband_pulse_camframe_v1' : ('miband_pulse_camframe_v1_' + camSlot);
   var PRESETS = {
     'yt-red':    { c1: '#ff0033', c2: '#ff4d6d', corner: 'chamfer', thick: 6, cornerSize: 18, glow: 70, showLive: true, showBar: true, showBrackets: true, tag: 'GAMING LIVE' },
     'yt-gold':   { c1: '#fbbf24', c2: '#fde68a', corner: 'chamfer', thick: 5, cornerSize: 16, glow: 55, showLive: true, showBar: true, showBrackets: true, tag: 'CREATOR CAM' },
@@ -748,7 +803,27 @@
     'minimal':   { c1: '#ff0033', c2: '#f8fafc', corner: 'round',   thick: 3, cornerSize: 12, glow: 35, showLive: true, showBar: false, showBrackets: true, tag: '' }
   };
 
-  var DEFAULTS = {
+  var DEFAULTS = camSlot === 'hand' ? {
+    preset: 'val-clove',
+    w: 380,
+    h: 285,
+    corner: 'chamfer',
+    thick: 4.5,
+    cornerSize: 14,
+    glow: 60,
+    c1: '#38bdf8',
+    c2: '#e879f9',
+    showLive: true,
+    showBar: false,
+    showBrackets: true,
+    bpmSync: false,
+    lockRatio: true,
+    obsFit: 'ratio',
+    tag: 'HANDCAM',
+    badgePos: 'tl',
+    inputPulse: true,
+    hidePh: false
+  } : {
     preset: 'yt-red',
     w: 640,
     h: 360,
@@ -765,15 +840,23 @@
     lockRatio: false,
     obsFit: 'ratio',
     tag: 'GAMING LIVE',
+    badgePos: 'tl',
+    inputPulse: false,
     hidePh: false
   };
 
-  var params = new URLSearchParams(location.search);
   var isObs = /OBS\/|obs-project\.com/i.test(navigator.userAgent) || params.get('obs') === '1';
   var lockedToUrl = params.get('lock') === '1';
   if (isObs && params.get('panel') !== '1') {
     document.body.classList.add('obs-clean');
   }
+  if (params.get('chroma') === 'green') {
+    document.body.classList.add('chroma-green');
+  }
+
+  document.querySelectorAll('#slot-switcher .slot-pill-btn').forEach(function (a) {
+    a.classList.toggle('active', a.dataset.slot === camSlot);
+  });
 
   function clamp(v, min, max) { return Math.max(min, Math.min(max, v)); }
 
@@ -794,6 +877,8 @@
     if (params.get('lockratio') !== null) c.lockRatio = params.get('lockratio') === '1';
     if (params.get('obsfit') === 'fill' || params.get('obsfit') === 'ratio') c.obsFit = params.get('obsfit');
     if (params.get('tag') !== null) c.tag = params.get('tag');
+    if (params.get('badgepos') === 'tl' || params.get('badgepos') === 'tr' || params.get('badgepos') === 'bl' || params.get('badgepos') === 'br') c.badgePos = params.get('badgepos');
+    if (params.get('inputpulse') !== null) c.inputPulse = params.get('inputpulse') === '1';
     if (params.get('w')) c.w = clamp(parseInt(params.get('w'), 10) || 640, 180, 1920);
     if (params.get('h')) c.h = clamp(parseInt(params.get('h'), 10) || 360, 120, 1080);
   }
@@ -817,6 +902,8 @@
     if (typeof raw.lockRatio === 'boolean') out.lockRatio = raw.lockRatio;
     if (raw.obsFit === 'fill' || raw.obsFit === 'ratio') out.obsFit = raw.obsFit;
     if (typeof raw.tag === 'string') out.tag = raw.tag.slice(0, 24);
+    if (raw.badgePos === 'tl' || raw.badgePos === 'tr' || raw.badgePos === 'bl' || raw.badgePos === 'br') out.badgePos = raw.badgePos;
+    if (typeof raw.inputPulse === 'boolean') out.inputPulse = raw.inputPulse;
     return out;
   }
 
@@ -872,6 +959,7 @@
 
   function buildSyncPayload() {
     return {
+      slot: camSlot,
       preset: cfg.preset,
       w: Math.round(cfg.w),
       h: Math.round(cfg.h),
@@ -888,6 +976,8 @@
       lockRatio: !!cfg.lockRatio,
       obsFit: cfg.obsFit === 'fill' ? 'fill' : 'ratio',
       tag: String(cfg.tag || '').slice(0, 24),
+      badgePos: cfg.badgePos || 'tl',
+      inputPulse: !!cfg.inputPulse,
       editorId: CLIENT_ID
     };
   }
@@ -896,10 +986,10 @@
     if (isObs || (location.protocol !== 'http:' && location.protocol !== 'https:')) return;
     var payload = buildSyncPayload();
     if (wsConn && wsConn.readyState === 1) {
-      try { wsConn.send(JSON.stringify({ type: 'cam_config', config: payload })); } catch (e) {}
+      try { wsConn.send(JSON.stringify({ type: 'cam_config', slot: camSlot, config: payload })); } catch (e) {}
     }
     try {
-      fetch('/api/cam-config', {
+      fetch('/api/cam-config?slot=' + encodeURIComponent(camSlot), {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(payload),
@@ -916,7 +1006,7 @@
         pushServerCfgNow();
       } else {
         if (wsConn && wsConn.readyState === 1) {
-          try { wsConn.send(JSON.stringify({ type: 'cam_config', config: buildSyncPayload() })); } catch (e) {}
+          try { wsConn.send(JSON.stringify({ type: 'cam_config', slot: camSlot, config: buildSyncPayload() })); } catch (e) {}
         }
         if (saveTimer) clearTimeout(saveTimer);
         saveTimer = setTimeout(function () {
@@ -1050,13 +1140,15 @@
       out.push('<path d="M ' + (bOff + bw - arm * 0.55) + ',' + (bOff + bh - 4) + ' L ' + (bOff + bw - 4) + ',' + (bOff + bh - 4) + ' L ' + (bOff + bw - 4) + ',' + (bOff + bh - arm * 0.55) + '" fill="none" stroke="' + c2 + '" stroke-width="2"/>');
     }
 
-    // Top-left LIVE pill badge
+    // LIVE pill badge (4-corner selectable via badgePos)
     lastLiveDotGeom = null;
+    var bPos = cfg.badgePos || 'tl';
+    var edgeOff = Math.max(12, cs * 0.72);
     if (cfg.showLive) {
-      var lx = pad + Math.max(12, cs * 0.72);
       var ph = Math.round(clamp(22 + Math.max(0, T - 10) * 0.24, 22, 28));
-      var ly = Math.max(2, pad - Math.round(ph / 2));
       var pw = 68;
+      var lx = (bPos === 'tr' || bPos === 'br') ? (pad + fw - pw - edgeOff) : (pad + edgeOff);
+      var ly = (bPos === 'bl' || bPos === 'br') ? Math.min(H - ph - 2, pad + fh - Math.round(ph / 2)) : Math.max(2, pad - Math.round(ph / 2));
       var dotX = lx + 13;
       var dotY = ly + ph / 2;
       out.push('<g>');
@@ -1088,13 +1180,15 @@
       }
     }
 
-    // Bottom-right Creator Nameplate / BPM optional badge
+    // Bottom Creator Nameplate / BPM optional badge (moves to left if LIVE pill is at br)
     var tagStr = (cfg.tag || '').trim();
     var displayTag = cols.bpmTag ? (tagStr ? (tagStr + ' · ' + cols.bpmTag) : cols.bpmTag) : tagStr;
     if (displayTag) {
       var tw = Math.max(76, Math.min(fw * 0.56, displayTag.length * 8.2 + 26));
       var th = Math.round(clamp(23 + Math.max(0, T - 10) * 0.22, 23, 29));
-      var tx = pad + fw - tw - Math.max(12, cs * 0.65);
+      var tx = (cfg.showLive && bPos === 'br')
+        ? (pad + Math.max(12, cs * 0.65))
+        : (pad + fw - tw - Math.max(12, cs * 0.65));
       var ty = Math.min(H - th - 2, pad + fh - Math.round(th / 2));
       var plateD = 'M ' + (tx + 7) + ',' + ty + ' L ' + (tx + tw) + ',' + ty + ' L ' + (tx + tw - 7) + ',' + (ty + th) + ' L ' + tx + ',' + (ty + th) + ' Z';
       out.push('<g id="cam-tag-group">');
@@ -1160,7 +1254,7 @@
 
     var structKey = [
       targetW, targetH, sMul.toFixed(3), cfg.preset, cfg.corner, cfg.thick, cfg.cornerSize,
-      cfg.glow, cols.c1, cols.c2, cols.speed, cfg.showLive, cfg.showBar, cfg.showBrackets,
+      cfg.glow, cols.c1, cols.c2, cols.speed, cfg.showLive, cfg.badgePos, cfg.showBar, cfg.showBrackets,
       (cfg.tag || '').trim(), !!cols.bpmTag, boxW, boxH
     ].join('|');
     var fullKey = structKey + '|' + cols.bpmTag;
@@ -1308,8 +1402,12 @@
     document.getElementById('cfg-bar').checked = cfg.showBar;
     document.getElementById('cfg-brackets').checked = cfg.showBrackets;
     document.getElementById('cfg-bpm-sync').checked = cfg.bpmSync;
+    document.getElementById('cfg-input-pulse').checked = !!cfg.inputPulse;
     document.getElementById('cfg-obs-fit').checked = cfg.obsFit !== 'fill';
     document.getElementById('cfg-tag').value = cfg.tag;
+    document.querySelectorAll('#badge-pos-grid .chip-btn').forEach(function (b) {
+      b.classList.toggle('active', b.dataset.bpos === (cfg.badgePos || 'tl'));
+    });
     document.getElementById('cfg-hide-ph').checked = cfg.hidePh;
     phEl.classList.toggle('hidden-bg', cfg.hidePh);
     syncLockAndScaleUi();
@@ -1517,6 +1615,17 @@
   document.getElementById('cfg-bar').addEventListener('change', function () { cfg.showBar = this.checked; saveCfg(true); renderFrame(); });
   document.getElementById('cfg-brackets').addEventListener('change', function () { cfg.showBrackets = this.checked; saveCfg(true); renderFrame(); });
   document.getElementById('cfg-bpm-sync').addEventListener('change', function () { cfg.bpmSync = this.checked; saveCfg(true); renderFrame(); });
+  document.getElementById('cfg-input-pulse').addEventListener('change', function () {
+    cfg.inputPulse = this.checked;
+    saveCfg(true);
+    if (wsConn) { try { wsConn.close(); } catch (e) {} }
+  });
+  document.getElementById('badge-pos-grid').addEventListener('click', function (e) {
+    var b = e.target.closest('.chip-btn[data-bpos]');
+    if (!b) return;
+    cfg.badgePos = b.dataset.bpos;
+    syncInputs(); saveCfg(true); renderFrame();
+  });
   document.getElementById('cfg-obs-fit').addEventListener('change', function () { cfg.obsFit = this.checked ? 'ratio' : 'fill'; saveCfg(true); });
   document.getElementById('cfg-tag').addEventListener('input', function () { cfg.tag = this.value; saveCfg(false); renderFrame(); });
   document.getElementById('cfg-tag').addEventListener('change', function () { saveCfg(true); });
@@ -1569,10 +1678,11 @@
 
   document.getElementById('btn-copy-obs').addEventListener('click', function () {
     saveCfg(true);
-    var finalUrl = location.href.split('?')[0] + '?obs=1';
+    var basePath = location.href.split('?')[0];
+    var finalUrl = camSlot === 'main' ? (basePath + '?obs=1') : (basePath + '?slot=' + encodeURIComponent(camSlot) + '&obs=1');
     if (navigator.clipboard && navigator.clipboard.writeText) {
       navigator.clipboard.writeText(finalUrl).then(function () {
-        showToast('已复制实时联动 OBS 链接（?obs=1）：网页改比例/厚度 OBS 自动更新');
+        showToast('已复制透明链接 (' + camSlot + ')');
       }).catch(function () { showToast(finalUrl); });
     } else {
       showToast(finalUrl);
@@ -1582,23 +1692,37 @@
   // Bidirectional /ws listener: live heart-rate accent + instant OBS cam-config sync!
   function pollCamConfig() {
     if (lockedToUrl || (location.protocol !== 'http:' && location.protocol !== 'https:')) return;
-    fetch('/api/cam-config', { cache: 'no-store' })
+    fetch('/api/cam-config?slot=' + encodeURIComponent(camSlot), { cache: 'no-store' })
       .then(function (r) { return r.ok ? r.json() : null; })
       .then(function (d) { if (d && !dragState) applyExternalConfig(d); })
       .catch(function () {});
+  }
+
+  var inputPulseTimer = null;
+  function triggerWebInputPulse() {
+    if (!cfg.inputPulse) return;
+    camBoxEl.style.filter = 'brightness(1.16)';
+    clearTimeout(inputPulseTimer);
+    inputPulseTimer = setTimeout(function () { camBoxEl.style.filter = ''; }, 180);
   }
 
   function startWsSync() {
     if (location.protocol !== 'http:' && location.protocol !== 'https:') return;
     try {
       var wsProto = location.protocol === 'https:' ? 'wss://' : 'ws://';
-      var ws = new WebSocket(wsProto + location.host + '/ws?role=cam');
+      var wsPath = wsProto + location.host + '/ws?role=cam&slot=' + encodeURIComponent(camSlot) + (cfg.inputPulse ? '&inputPulse=1' : '');
+      var ws = new WebSocket(wsPath);
       wsConn = ws;
       ws.onmessage = function (ev) {
         try {
           var d = JSON.parse(ev.data);
           if (d && d.type === 'cam_config' && d.config) {
+            if (d.slot && d.slot !== camSlot) return;
             if (!dragState) applyExternalConfig(d.config);
+            return;
+          }
+          if (d && d.type === 'input_event' && cfg.inputPulse) {
+            if (d.kind === 'mouse_btn' && d.state === 'down') triggerWebInputPulse();
             return;
           }
           if (d && d.type === 'style' && d.style) {

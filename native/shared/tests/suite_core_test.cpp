@@ -1,0 +1,148 @@
+#include <cassert>
+#include <cmath>
+#include <iostream>
+#include <string>
+
+#include "suite/cam_geometry.hpp"
+#include "suite/gear_model.hpp"
+#include "suite/input_hud_model.hpp"
+#include "suite/json_lite.hpp"
+#include "suite/pulse_model.hpp"
+#include "suite/stage_model.hpp"
+#include "suite/theme_palette.hpp"
+
+int main() {
+  using namespace suite;
+
+  // 1. JSON parser & UTF-8 Chinese literal handling
+  {
+    JsonValue v;
+    const std::string sample =
+        "{\"mouse\":\"毒蝰 Mini 有线\",\"keyboard\":\"醉鹿 G60\",\"dpi\":800,\"sens\":0.3,\"ok\":true}";
+    assert(ParseJson(sample, v));
+    assert(v.IsObject());
+    assert(v.GetString("mouse") == "毒蝰 Mini 有线");
+    assert(v.GetString("keyboard") == "醉鹿 G60");
+    assert(v.GetInt("dpi") == 800);
+    assert(std::fabs(v.GetDouble("sens") - 0.3) < 1e-6);
+    assert(v.GetBool("ok") == true);
+
+    JsonValue uni;
+    assert(ParseJson("{\"u\":\"\\u4e2d\\u6587\"}", uni));
+    assert(uni.GetString("u") == "中文");
+  }
+
+  // 2. Theme & 3-tier HR visuals
+  {
+    auto low = ResolveHrTier(78, 92, 105, false, true);
+    auto mid = ResolveHrTier(96, 92, 105, false, true);
+    auto high = ResolveHrTier(118, 92, 105, false, true);
+    assert(low.active && low.tier == HrTier::Low);
+    assert(mid.active && mid.tier == HrTier::Mid);
+    assert(high.active && high.tier == HrTier::High);
+    assert(high.camSpeedSec < low.camSpeedSec);
+    auto staleHr = ResolveHrTier(120, 92, 105, true, true);
+    assert(!staleHr.active);
+  }
+
+  // 3. InputHudModel geometry, MOUSE_BODY <= 50% clamp, center scaling
+  {
+    InputHudModel hud;
+    JsonValue cfg;
+    assert(ParseJson(
+        "{\"layout\":\"wasd-minimal\",\"mouseBodyOpacity\":95,\"keyboardScale\":150,\"mouseScale\":80,\"idleOpacity\":10,\"idleDelayMs\":1000}",
+        cfg));
+    hud.ApplyConfigJson(cfg);
+    assert(hud.Config().mouseBodyOpacity == 50);
+    assert(hud.Config().keyboardScale == 150);
+    assert(hud.Config().mouseScale == 80);
+
+    auto g = hud.Measure();
+    assert(g.vw > 250.0f && g.vh > 140.0f);
+    assert(std::fabs(g.ks - 1.5f) < 1e-4f);
+    assert(std::fabs(g.ms - 0.8f) < 1e-4f);
+    assert(g.mouseCx > g.kbdCx);
+
+    JsonValue evDown;
+    assert(ParseJson("{\"kind\":\"mouse_btn\",\"code\":\"MOUSE1\",\"state\":\"down\",\"kps\":6,\"apm\":120}", evDown));
+    hud.ApplyInputEventJson(evDown, 10.0);
+    assert(hud.IsActive("MOUSE1"));
+    assert(hud.ComputeElementOpacity("MOUSE1", 10.0) > 0.99f);
+    assert(hud.ComputeElementOpacity("MOUSE_BODY", 10.0) <= 0.501f);
+
+    JsonValue evUp;
+    assert(ParseJson("{\"kind\":\"mouse_btn\",\"code\":\"MOUSE1\",\"state\":\"up\"}", evUp));
+    hud.ApplyInputEventJson(evUp, 10.1);
+    assert(!hud.IsActive("MOUSE1"));
+    // Decayed after hold + delay
+    assert(hud.ComputeElementOpacity("MOUSE1", 13.0) < 0.15f);
+  }
+
+  // 4. CamGeometry main vs hand slot + 4 corner badge positions + inputPulse
+  {
+    CamModel hand("hand");
+    assert(hand.Config().slot == "hand");
+    assert(hand.Config().inputPulse == true);
+    JsonValue patch;
+    assert(ParseJson("{\"type\":\"cam_config\",\"slot\":\"hand\",\"config\":{\"badgePos\":\"br\",\"tag\":\"MOUSE CAM\",\"w\":400,\"h\":300}}", patch));
+    hand.ApplyConfigJson(patch);
+    assert(hand.Config().badgePos == "br");
+    assert(hand.Config().tag == "MOUSE CAM");
+    hand.TriggerInputPulse(5.0, 1.0f);
+    assert(hand.pulseStrength(5.05) > 0.7f);
+    assert(hand.pulseStrength(6.0) == 0.0f);
+    auto geom = hand.ComputeGeometry(5.05, 85, 92, 105, false, true, "#ff3b6b");
+    assert(geom.livePill.x > geom.W * 0.5f && geom.livePill.y > geom.H * 0.5f);
+    assert(geom.tagPlate.x < geom.W * 0.5f);  // moved away from br LIVE pill
+  }
+
+  // 5. GearModel defaults & eDPI / cm360 calculation
+  {
+    GearModel gear;
+    assert(gear.ActiveGame().dpi == 800);
+    assert(std::fabs(gear.ActiveGame().sens - 0.30) < 1e-6);
+    assert(std::fabs(ComputeEdpi(gear.ActiveGame().dpi, gear.ActiveGame().sens) - 240.0) < 1e-4);
+    assert(std::fabs(ComputeCm360(800, 0.30, 0.07) - 54.42857) < 0.05);
+    assert(gear.Config().peripherals.mouse == "毒蝰 Mini 有线");
+    assert(gear.Config().peripherals.keyboard == "醉鹿 G60");
+    assert(gear.Config().peripherals.mousepad == "国产剑匠零 20r");
+    assert(gear.CurrentPageId() == "sens");
+    gear.Tick(1.0);
+    gear.Tick(10.0);
+    assert(gear.CurrentPageId() == "gear");
+  }
+
+  // 6. PulseModel ECG wave generation
+  {
+    PulseModel pulse;
+    pulse.SetDemo(98, false);
+    for (int i = 0; i < 30; ++i) {
+      assert(pulse.Tick(1.0 + i * 0.02));
+    }
+    assert(pulse.Visuals().tier == HrTier::Mid);
+  }
+
+  // 7. StageModel hit-test z-order, snapping, serialization round-trip
+  {
+    StageModel st;
+    std::vector<StageWidgetRect> rects = {
+        {"cam-main", 40, 40, 400, 300, 10, true, false},
+        {"input", 100, 100, 320, 160, 30, true, false},
+    };
+    assert(StageModel::HitTestWidget(150, 150, rects) == "input");
+    float snapped = StageModel::SnapCoordinate(35.0f, 300.0f, 1920.0f, {40.0f, 960.0f}, 10.0f);
+    assert(std::fabs(snapped - 40.0f) < 1e-4f);
+
+    std::string msg = st.SerializeStageConfigMessage("test");
+    JsonValue parsed;
+    assert(ParseJson(msg, parsed));
+    assert(parsed.GetString("type") == "stage_config");
+    StageModel st2;
+    st2.ApplyConfigJson(parsed);
+    assert(st2.FindWidget("gear") != nullptr);
+    assert(std::fabs(st2.FindWidget("gear")->x - 1560.0f) < 1e-4f);
+  }
+
+  std::cout << "suite_core_test: ALL ASSERTIONS PASSED\n";
+  return 0;
+}

@@ -13,6 +13,14 @@ import {
   createInputHub,
   sanitizeInputConfig,
 } from "../overlay/lib/input-hub.mjs";
+import {
+  DEFAULT_GEAR_CONFIG,
+  DEFAULT_STAGE_CONFIG,
+  sanitizeCamConfig,
+  sanitizeCamSlot,
+  sanitizeGearConfig,
+  sanitizeStageConfig,
+} from "../overlay/lib/suite-configs.mjs";
 
 const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 
@@ -242,6 +250,7 @@ test("unified overlay server integrates /, /cam, /input, /ws-input, and /api/inp
       HISTORY_DIR: tmpDir,
       DISABLE_UDP_DISCOVERY: "1",
       AUTO_SPAWN_INPUT_AGENT: "0",
+      DISABLE_NATIVE_OVERLAY: "1",
     },
     stdio: ["ignore", "pipe", "pipe"],
   });
@@ -265,22 +274,41 @@ test("unified overlay server integrates /, /cam, /input, /ws-input, and /api/inp
     });
 
     const base = `http://127.0.0.1:${port}`;
-    const [rootRes, camRes, inputRes, healthRes] = await Promise.all([
+    const [rootRes, camRes, camHandRes, inputRes, gearRes, stageRes, assetRes, healthRes] = await Promise.all([
       fetch(`${base}/`),
       fetch(`${base}/cam`),
+      fetch(`${base}/cam?slot=hand`),
       fetch(`${base}/input`),
+      fetch(`${base}/gear`),
+      fetch(`${base}/stage`),
+      fetch(`${base}/assets/clove_low.png`),
       fetch(`${base}/api/health`),
     ]);
 
     assert.equal(rootRes.status, 200);
     assert.equal(camRes.status, 200);
+    assert.equal(camHandRes.status, 200);
     assert.equal(inputRes.status, 200);
+    assert.equal(gearRes.status, 200);
+    assert.equal(stageRes.status, 200);
+    assert.equal(assetRes.status, 200);
+    assert.equal(assetRes.headers.get("content-type"), "image/png");
     assert.equal(healthRes.status, 200);
 
     const rootHtml = await rootRes.text();
     const camHtml = await camRes.text();
+    const camHandHtml = await camHandRes.text();
     const inputHtml = await inputRes.text();
+    const gearHtml = await gearRes.text();
+    const stageHtml = await stageRes.text();
     const health = await healthRes.json();
+
+    assert.ok(camHandHtml.includes('window.__CAM_SLOT__="hand"'));
+    assert.ok(gearHtml.includes('window.__GEAR_CONFIG__='));
+    assert.ok(!gearHtml.includes('color-mix('));
+    assert.ok(!gearHtml.includes('<animate '));
+    assert.ok(stageHtml.includes('window.__STAGE_CONFIG__='));
+    assert.equal(typeof health.nativeOverlay, "object");
 
     assert.ok(rootHtml.includes('id="input-btn"'));
     assert.ok(rootHtml.includes("msg.type === 'hr'"));
@@ -401,11 +429,56 @@ test("unified overlay server integrates /, /cam, /input, /ws-input, and /api/inp
       const hist = await (await fetch(`${base}/api/history?range=all`)).json();
       assert.equal(hist.summary.highPct, 100);
       await pulseViewer.waitFor((m) => m.bpm === 100 && m.stale === false);
+      // Test handcam slot isolation, gear carousel defaults, and stage drag persistence
+      const gearInit = await (await fetch(`${base}/api/gear-config`)).json();
+      assert.equal(gearInit.games[0].dpi, 800);
+      assert.equal(gearInit.games[0].sens, 0.3);
+      assert.equal(gearInit.peripherals.mouse, "毒蝰 Mini 有线");
+      assert.equal(gearInit.peripherals.keyboard, "醉鹿 G60");
+      assert.equal(gearInit.peripherals.mousepad, "国产剑匠零 20r");
+
+      const handRes = await fetch(`${base}/api/cam-config?slot=hand`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ slot: "hand", tag: "MOUSE CAM", badgePos: "br", inputPulse: true, w: 400, h: 300 }),
+      });
+      assert.equal(handRes.status, 200);
+      const handBroadcast = await viewer.waitFor(
+        (m) => m.type === "cam_config" && m.slot === "hand" && m.config?.badgePos === "br"
+      );
+      assert.equal(handBroadcast.config.tag, "MOUSE CAM");
+      assert.ok(fs.existsSync(path.join(tmpDir, "cam-config-hand.json")));
+      const mainStillIntact = await (await fetch(`${base}/api/cam-config?slot=main`)).json();
+      assert.equal(mainStillIntact.tag, "GAMING LIVE");
+
+      const gearPost = await (await fetch(`${base}/api/gear-config`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ stats: { wins: 3, losses: 1 }, intervalSec: 6 }),
+      })).json();
+      assert.equal(gearPost.stats.wins, 3);
+      await viewer.waitFor((m) => m.type === "gear_config" && m.config?.stats?.wins === 3);
+
+      const stagePost = await (await fetch(`${base}/api/stage-config`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ widgets: { gear: { x: 1420, y: 80 } } }),
+      })).json();
+      assert.equal(stagePost.widgets.gear.x, 1420);
+      await viewer.waitFor((m) => m.type === "stage_config" && m.config?.widgets?.gear?.x === 1420);
+
       const pulseSeenTypes = pulseViewer.messages.map((m) => m && m.type).filter(Boolean);
       assert.ok(pulseSeenTypes.includes("style"));
       assert.ok(
-        !pulseSeenTypes.some((t) => t.startsWith("input_") || t === "cam_config"),
-        `pulse viewer should ignore input/cam frames, saw: ${pulseSeenTypes.join(",")}`
+        !pulseSeenTypes.some(
+          (t) =>
+            t.startsWith("input_") ||
+            t === "cam_config" ||
+            t === "gear_config" ||
+            t === "stage_config" ||
+            t === "native_overlay_status"
+        ),
+        `pulse viewer should ignore input/cam/gear/stage frames, saw: ${pulseSeenTypes.join(",")}`
       );
     } finally {
       agent.close();
@@ -425,6 +498,29 @@ test("unified overlay server integrates /, /cam, /input, /ws-input, and /api/inp
     }
     fs.rmSync(tmpDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   }
+});
+
+test("sanitizeGearConfig, sanitizeCamSlot, and sanitizeStageConfig enforce bounds", () => {
+  assert.equal(sanitizeCamSlot("../bad"), "main");
+  assert.equal(sanitizeCamSlot("HAND"), "hand");
+
+  const cam = sanitizeCamConfig({ badgePos: "tr", inputPulse: true, thick: 4.5 }, undefined);
+  assert.equal(cam.badgePos, "tr");
+  assert.equal(cam.inputPulse, true);
+
+  const gear = sanitizeGearConfig(
+    { intervalSec: 2, opacity: 5, width: 999, games: [{ id: "g1", name: "Test", dpi: 999999, sens: 0 }] },
+    DEFAULT_GEAR_CONFIG
+  );
+  assert.equal(gear.intervalSec, 3);
+  assert.equal(gear.opacity, 20);
+  assert.equal(gear.width, 560);
+  assert.equal(gear.games[0].dpi, 32000);
+  assert.equal(gear.games[0].sens, 0.01);
+
+  const stage = sanitizeStageConfig({ widgets: { input: { x: 9999, scale: 9 } } }, DEFAULT_STAGE_CONFIG);
+  assert.equal(stage.widgets.input.x, 1920);
+  assert.equal(stage.widgets.input.scale, 2.5);
 });
 
 test("server exits gracefully (code 0) on EADDRINUSE without crash loop", async () => {
@@ -469,4 +565,27 @@ test("server exits gracefully (code 0) on EADDRINUSE without crash loop", async 
     await new Promise((resolve) => occupied.close(() => resolve()));
     fs.rmSync(tmpDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   }
+});
+
+test("sanitizeGearConfig, sanitizeCamSlot, and sanitizeStageConfig enforce bounds", () => {
+  assert.equal(sanitizeCamSlot("../bad"), "main");
+  assert.equal(sanitizeCamSlot("HAND"), "hand");
+
+  const cam = sanitizeCamConfig({ badgePos: "tr", inputPulse: true, thick: 4.5 }, undefined);
+  assert.equal(cam.badgePos, "tr");
+  assert.equal(cam.inputPulse, true);
+
+  const gear = sanitizeGearConfig(
+    { intervalSec: 2, opacity: 5, width: 999, games: [{ id: "g1", name: "Test", dpi: 999999, sens: 0 }] },
+    DEFAULT_GEAR_CONFIG
+  );
+  assert.equal(gear.intervalSec, 3);
+  assert.equal(gear.opacity, 20);
+  assert.equal(gear.width, 560);
+  assert.equal(gear.games[0].dpi, 32000);
+  assert.equal(gear.games[0].sens, 0.01);
+
+  const stage = sanitizeStageConfig({ widgets: { input: { x: 9999, scale: 9 } } }, DEFAULT_STAGE_CONFIG);
+  assert.equal(stage.widgets.input.x, 1920);
+  assert.equal(stage.widgets.input.scale, 2.5);
 });

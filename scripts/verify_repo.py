@@ -28,13 +28,23 @@ REQUIRED_FILES = (
     "overlay/server.mjs",
     "overlay/preview-server.mjs",
     "overlay/lib/input-hub.mjs",
+    "overlay/lib/suite-configs.mjs",
+    "overlay/lib/native-overlay-manager.mjs",
     "overlay/index.html",
     "overlay/cam.html",
     "overlay/input.html",
+    "overlay/gear.html",
+    "overlay/stage.html",
+    "overlay/assets/clove_low.png",
+    "overlay/assets/clove_mid.png",
+    "overlay/assets/clove_high.png",
+    "native/shared/tests/suite_core_test.cpp",
     "native/rawinput-agent/src/main.cpp",
     "native/rawinput-agent/src/rawinput_codec.hpp",
     "native/rawinput-agent/src/ws_client.hpp",
     "native/rawinput-agent/tests/rawinput_codec_test.cpp",
+    "native/overlay-renderer/src/main.cpp",
+    "native/overlay-renderer/src/d3d_d2d_host.hpp",
 )
 EXECUTABLE_TRACKED_FILES = frozenset({"android/gradlew", "install.sh"})
 DELEGATE_OR_OPERATOR_IMPORTS = frozenset({"getValue", "setValue"})

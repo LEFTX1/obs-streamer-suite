@@ -1,0 +1,249 @@
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#ifndef WIN32_LEAN_AND_MEAN
+#define WIN32_LEAN_AND_MEAN
+#endif
+#include <windows.h>
+
+#include <chrono>
+#include <cstdio>
+#include <memory>
+#include <string>
+#include <thread>
+
+#include "d3d_d2d_host.hpp"
+#include "module_registry.hpp"
+#include "suite/json_lite.hpp"
+#include "ws_state_sync.hpp"
+
+namespace {
+
+std::wstring ResolveAssetsDir() {
+  wchar_t exePath[MAX_PATH]{};
+  DWORD len = GetModuleFileNameW(nullptr, exePath, MAX_PATH);
+  if (len == 0 || len >= MAX_PATH) return L"overlay\\assets";
+  std::wstring p(exePath, len);
+  auto slash1 = p.find_last_of(L"\\/");
+  if (slash1 == std::wstring::npos) return L"assets";
+  std::wstring binDir = p.substr(0, slash1);
+  std::wstring trySibling = binDir + L"\\..\\assets";
+  if (GetFileAttributesW(trySibling.c_str()) != INVALID_FILE_ATTRIBUTES) return trySibling;
+  return binDir + L"\\assets";
+}
+
+void UpdatePulseClock(const suite::JsonValue& msg, suite::native::SharedPulseClock& clock) {
+  std::string t = msg.GetString("type");
+  if (t == "style") {
+    const suite::JsonValue* st = msg.Find("style");
+    if (st && st->IsObject()) {
+      clock.midBpm = st->GetInt("midBpm", clock.midBpm);
+      clock.highBpm = st->GetInt("highBpm", clock.highBpm);
+      clock.zoneColor = st->GetBool("zoneColor", clock.zoneColor);
+      clock.customColor = st->GetString("customColor", clock.customColor);
+    }
+  } else if (msg.Has("bpm") || msg.Has("heart_rate")) {
+    int b = msg.Has("bpm") ? msg.GetInt("bpm", clock.bpm) : msg.GetInt("heart_rate", clock.bpm);
+    clock.bpm = b;
+    clock.stale = msg.GetBool("stale", b <= 0);
+    if (clock.bpm <= 0) clock.stale = true;
+  }
+}
+
+double SteadySec() {
+  using namespace std::chrono;
+  static const auto t0 = steady_clock::now();
+  return duration_cast<duration<double>>(steady_clock::now() - t0).count();
+}
+
+}  // namespace
+
+int main(int argc, char** argv) {
+  std::string modName = "composite";
+  std::string slot = "main";
+  int port = 3030;
+  uint32_t width = 1920;
+  uint32_t height = 1080;
+  bool editMode = false;
+  bool demo = false;
+  bool selfTest = false;
+  std::string dumpPngPath;
+
+  for (int i = 1; i < argc; ++i) {
+    std::string arg = argv[i];
+    if (arg == "--module" && i + 1 < argc) modName = argv[++i];
+    else if (arg == "--slot" && i + 1 < argc) slot = argv[++i];
+    else if (arg == "--port" && i + 1 < argc) port = std::atoi(argv[++i]);
+    else if (arg == "--width" && i + 1 < argc) width = static_cast<uint32_t>(std::atoi(argv[++i]));
+    else if (arg == "--height" && i + 1 < argc) height = static_cast<uint32_t>(std::atoi(argv[++i]));
+    else if (arg == "--edit") editMode = true;
+    else if (arg == "--demo") demo = true;
+    else if (arg == "--self-test") selfTest = true;
+    else if (arg == "--dump-png" && i + 1 < argc) dumpPngPath = argv[++i];
+  }
+
+  auto& reg = suite::native::ModuleRegistry::Instance();
+  auto mod = reg.Create(modName, slot);
+  if (!mod) {
+    std::fprintf(stderr, "{\"ok\":false,\"error\":\"unknown module\"}\n");
+    return 1;
+  }
+
+  if (selfTest) {
+    suite::native::D3dD2dHost host;
+    if (!host.Init(640, 360, false, false, false)) {
+      std::fprintf(stderr, "{\"ok\":false,\"error\":\"d3d/d2d init failed\"}\n");
+      mod->ReleaseGpuResources();
+      mod.reset();
+      host.Shutdown();
+      return 2;
+    }
+    suite::native::SharedPulseClock clk;
+    clk.bpm = 96;
+    clk.stale = false;
+    mod->EnableDemo(1.0);
+    mod->Tick(1.05);
+    bool rendered = host.RenderAndPresent(1.05, clk, ResolveAssetsDir(), *mod);
+    auto names = reg.ListNames();
+    std::printf("{\"ok\":%s,\"selfTest\":\"%s\",\"modules\":[",
+                rendered ? "true" : "false", rendered ? "passed" : "failed");
+    for (size_t i = 0; i < names.size(); ++i) {
+      std::printf("%s\"%s\"", i > 0 ? "," : "", names[i].c_str());
+    }
+    std::printf("]}\n");
+    std::fflush(stdout);
+    mod->ReleaseGpuResources();
+    mod.reset();
+    host.Shutdown();
+    return rendered ? 0 : 3;
+  }
+
+  if (!dumpPngPath.empty()) {
+    suite::native::D3dD2dHost host;
+    if (!host.Init(width, height, false, editMode, false)) {
+      std::fprintf(stderr, "{\"ok\":false,\"error\":\"offscreen init failed\"}\n");
+      mod->ReleaseGpuResources();
+      mod.reset();
+      host.Shutdown();
+      return 2;
+    }
+    suite::native::SharedPulseClock clk;
+    if (demo) {
+      clk.bpm = 98;
+      clk.stale = false;
+      mod->EnableDemo(2.0);
+      mod->Tick(2.1);
+    }
+    host.RenderAndPresent(2.1, clk, ResolveAssetsDir(), *mod);
+    suite::native::AlphaDumpStats stats;
+    std::wstring wpath = suite::native::Utf8ToWide(dumpPngPath);
+    if (!host.DumpFrameToPng(wpath, stats)) {
+      std::fprintf(stderr, "{\"ok\":false,\"error\":\"png encode failed\"}\n");
+      mod->ReleaseGpuResources();
+      mod.reset();
+      host.Shutdown();
+      return 4;
+    }
+    std::printf(
+        "{\"ok\":true,\"png\":\"%s\",\"width\":%u,\"height\":%u,"
+        "\"transparentPixels\":%llu,\"semiTransparentPixels\":%llu,\"opaquePixels\":%llu}\n",
+        suite::JsonEscape(dumpPngPath).c_str(),
+        stats.width, stats.height,
+        static_cast<unsigned long long>(stats.transparentPixels),
+        static_cast<unsigned long long>(stats.semiTransparentPixels),
+        static_cast<unsigned long long>(stats.opaquePixels));
+    std::fflush(stdout);
+    mod->ReleaseGpuResources();
+    mod.reset();
+    host.Shutdown();
+    return 0;
+  }
+
+  suite::native::D3dD2dHost host;
+  if (!host.Init(width, height, true, editMode, false)) {
+    std::fprintf(stderr, "Failed to initialize D3D11 + DirectComposition overlay window.\n");
+    mod->ReleaseGpuResources();
+    mod.reset();
+    host.Shutdown();
+    return 2;
+  }
+  host.SetModule(mod.get());
+
+  std::string wsPath = "/ws?role=overlay";
+  if (modName == "cam") wsPath += "&slot=" + slot + "&inputPulse=1";
+  suite::native::WsStateSync ws("127.0.0.1", port, wsPath);
+  ws.Start();
+
+  suite::native::SharedPulseClock pulseClock;
+  std::wstring assetsDir = ResolveAssetsDir();
+  if (demo) {
+    pulseClock.bpm = 98;
+    pulseClock.stale = false;
+    mod->EnableDemo(SteadySec());
+  }
+
+  bool dirty = true;
+  double lastPresentSec = -1.0;
+
+  MSG msg{};
+  while (true) {
+    while (PeekMessageW(&msg, nullptr, 0, 0, PM_REMOVE)) {
+      if (msg.message == WM_QUIT) {
+        ws.Stop();
+        host.SetModule(nullptr);
+        mod->ReleaseGpuResources();
+        mod.reset();
+        host.Shutdown();
+        return 0;
+      }
+      TranslateMessage(&msg);
+      DispatchMessageW(&msg);
+      dirty = true;
+    }
+
+    double nowSec = SteadySec();
+    auto inbound = ws.DrainInbound();
+    for (const auto& raw : inbound) {
+      suite::JsonValue jv;
+      if (suite::ParseJson(raw, jv)) {
+        UpdatePulseClock(jv, pulseClock);
+        mod->OnMessage(jv, nowSec);
+        dirty = true;
+      }
+    }
+
+    bool reqEdit = false;
+    if (mod->ConsumeEditModeRequest(reqEdit)) {
+      host.SetEditMode(reqEdit);
+      dirty = true;
+    }
+    if (host.ConsumeHotkeyToggle(reqEdit)) {
+      suite::JsonValue patch;
+      std::string s = std::string("{\"type\":\"stage_config\",\"config\":{\"editMode\":") +
+                      (reqEdit ? "true" : "false") + "}}";
+      if (suite::ParseJson(s, patch)) mod->OnMessage(patch, nowSec);
+      ws.SendText(s);
+      dirty = true;
+    }
+    for (auto& dragMsg : host.DrainEditedStagePayloads()) {
+      ws.SendText(std::move(dragMsg));
+      dirty = true;
+    }
+
+    if (modName != "composite") {
+      D2D1_SIZE_F pref = mod->MeasurePreferredSize();
+      host.ResizeIfNeeded(static_cast<uint32_t>(pref.width), static_cast<uint32_t>(pref.height));
+    }
+
+    bool activeAnim = mod->Tick(nowSec);
+    double intervalSec = (dirty || activeAnim) ? (1.0 / 60.0) : 0.5;
+    if (dirty || (nowSec - lastPresentSec) >= intervalSec) {
+      host.RenderAndPresent(nowSec, pulseClock, assetsDir, *mod);
+      lastPresentSec = nowSec;
+      dirty = false;
+    }
+
+    DWORD waitMs = activeAnim ? 8 : 30;
+    MsgWaitForMultipleObjectsEx(0, nullptr, waitMs, QS_ALLINPUT, MWMO_INPUTAVAILABLE);
+  }
+}

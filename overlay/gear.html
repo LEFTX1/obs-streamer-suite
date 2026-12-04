@@ -1,0 +1,901 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate" />
+<title>DPI / 游戏灵敏度 / 外设轮播卡 · OBS & 抖音直播伴侣</title>
+<!--GEAR_CONFIG-->
+<style>
+  :root {
+    --font-ui: "Bahnschrift", "DIN Next LT Pro", "Segoe UI", "PingFang SC", "Microsoft YaHei", system-ui, sans-serif;
+    --font-mono: "JetBrains Mono", "Cascadia Mono", Consolas, monospace;
+    --accent: #38bdf8;
+    --card-bg: rgba(8, 13, 24, 0.82);
+    --card-border: rgba(56, 189, 248, 0.45);
+    --card-op: 0.92;
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+
+  html, body {
+    width: 100%;
+    height: 100%;
+    overflow: hidden;
+    font-family: var(--font-ui);
+    background: #060911;
+    color: #f8fafc;
+  }
+
+  body.obs-clean,
+  html:has(body.obs-clean) {
+    background: transparent !important;
+  }
+
+  body.chroma-green,
+  html:has(body.chroma-green),
+  body.chroma-green #workbench {
+    background: #00ff00 !important;
+  }
+
+  body.obs-clean #topbar,
+  body.obs-clean #sidebar,
+  body.obs-clean #stage-tip {
+    display: none !important;
+  }
+
+  body.obs-clean #stage {
+    padding: 8px;
+    background: transparent !important;
+    background-image: none !important;
+    align-items: flex-start;
+    justify-content: flex-start;
+  }
+
+  #workbench {
+    position: fixed;
+    inset: 0;
+    display: flex;
+    flex-direction: column;
+    background:
+      radial-gradient(circle at 16% 18%, rgba(56, 189, 248, 0.12), transparent 45%),
+      radial-gradient(circle at 86% 80%, rgba(232, 121, 249, 0.10), transparent 44%),
+      #060911;
+  }
+
+  #topbar {
+    height: 52px;
+    padding: 0 18px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    background: rgba(11, 15, 25, 0.92);
+    border-bottom: 1px solid rgba(148, 163, 184, 0.16);
+    flex-shrink: 0;
+  }
+
+  .brand {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+
+  .brand-badge {
+    width: 30px;
+    height: 30px;
+    border-radius: 8px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: rgba(56, 189, 248, 0.16);
+    border: 1px solid rgba(56, 189, 248, 0.45);
+    color: #38bdf8;
+    font-size: 16px;
+    font-weight: 800;
+  }
+
+  .brand-title { font-size: 14px; font-weight: 800; }
+  .brand-sub { font-size: 11px; color: #94a3b8; }
+
+  .top-actions {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+
+  .tb-btn {
+    height: 32px;
+    padding: 0 12px;
+    border-radius: 8px;
+    border: 1px solid rgba(148, 163, 184, 0.24);
+    background: rgba(30, 41, 59, 0.56);
+    color: #e2e8f0;
+    font-size: 12px;
+    font-weight: 700;
+    font-family: var(--font-ui);
+    cursor: pointer;
+    text-decoration: none;
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+  }
+
+  .tb-btn:hover { border-color: rgba(56, 189, 248, 0.55); color: #ffffff; }
+  .tb-btn.primary {
+    background: #0284c7;
+    border-color: #38bdf8;
+    color: #ffffff;
+  }
+
+  #main-split {
+    flex: 1;
+    display: flex;
+    min-height: 0;
+  }
+
+  #stage {
+    flex: 1;
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    padding: 28px;
+    background-image:
+      linear-gradient(45deg, rgba(255, 255, 255, 0.02) 25%, transparent 25%),
+      linear-gradient(-45deg, rgba(255, 255, 255, 0.02) 25%, transparent 25%),
+      linear-gradient(45deg, transparent 75%, rgba(255, 255, 255, 0.02) 75%),
+      linear-gradient(-45deg, transparent 75%, rgba(255, 255, 255, 0.02) 75%);
+    background-size: 26px 26px;
+    background-position: 0 0, 0 13px, 13px -13px, -13px 0;
+  }
+
+  #gear-card-wrap {
+    width: 320px;
+    opacity: var(--card-op);
+    transform-origin: top left;
+    transition: opacity 0.2s ease;
+  }
+
+  #gear-card {
+    position: relative;
+    border-radius: 14px;
+    background: var(--card-bg);
+    border: 1.5px solid var(--card-border);
+    box-shadow: 0 12px 28px rgba(0, 0, 0, 0.45);
+    padding: 13px 15px 11px;
+    overflow: hidden;
+  }
+
+  body.solid-mode #gear-card {
+    background: #0a0f1c;
+    box-shadow: none;
+  }
+
+  .gc-top-bar {
+    position: absolute;
+    left: 14px;
+    right: 14px;
+    top: 0;
+    height: 2.5px;
+    border-radius: 0 0 3px 3px;
+    background: var(--accent);
+  }
+
+  .gc-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    margin-bottom: 9px;
+  }
+
+  .gc-badge {
+    font-size: 10.5px;
+    font-weight: 900;
+    letter-spacing: 0.1em;
+    color: var(--accent);
+    text-transform: uppercase;
+  }
+
+  .gc-dots {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+  }
+
+  .gc-dot {
+    width: 6px;
+    height: 6px;
+    border-radius: 999px;
+    background: rgba(148, 163, 184, 0.35);
+    transition: width 0.2s ease, background 0.2s ease;
+  }
+
+  .gc-dot.active {
+    width: 16px;
+    background: var(--accent);
+  }
+
+  .gc-body {
+    min-height: 92px;
+    transition: opacity 0.22s ease, transform 0.22s ease;
+  }
+
+  .gc-body.fading {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+
+  .sens-hero {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 8px;
+    margin-bottom: 8px;
+  }
+
+  .sens-game {
+    font-size: 15px;
+    font-weight: 900;
+    letter-spacing: 0.04em;
+    color: #ffffff;
+  }
+
+  .sens-pair {
+    font-family: var(--font-mono);
+    font-size: 19px;
+    font-weight: 900;
+    color: var(--accent);
+    font-variant-numeric: tabular-nums;
+  }
+
+  .sens-pills {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 7px;
+    margin-bottom: 7px;
+  }
+
+  .sens-pill {
+    padding: 6px 9px;
+    border-radius: 8px;
+    background: rgba(255, 255, 255, 0.05);
+    border: 1px solid rgba(255, 255, 255, 0.08);
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    font-size: 11.5px;
+  }
+
+  .sens-pill span { color: #94a3b8; }
+  .sens-pill b { font-family: var(--font-mono); color: #f8fafc; font-variant-numeric: tabular-nums; }
+
+  .sens-note {
+    font-size: 11px;
+    color: #cbd5e1;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .gear-list {
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+  }
+
+  .gear-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    padding: 4px 8px;
+    border-radius: 7px;
+    background: rgba(255, 255, 255, 0.04);
+    font-size: 12px;
+  }
+
+  .gear-row .k { color: #94a3b8; font-weight: 700; flex-shrink: 0; }
+  .gear-row .v { color: #f8fafc; font-weight: 800; text-align: right; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+  .stats-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+  }
+
+  .stat-tile {
+    padding: 8px 10px;
+    border-radius: 9px;
+    background: rgba(255, 255, 255, 0.05);
+    border: 1px solid rgba(255, 255, 255, 0.08);
+  }
+
+  .stat-tile .lbl { font-size: 10.5px; color: #94a3b8; font-weight: 700; }
+  .stat-tile .val { font-family: var(--font-mono); font-size: 17px; font-weight: 900; color: #ffffff; margin-top: 2px; }
+
+  #stage-tip {
+    position: absolute;
+    bottom: 14px;
+    padding: 7px 14px;
+    border-radius: 8px;
+    background: rgba(11, 16, 28, 0.9);
+    border: 1px solid rgba(148, 163, 184, 0.22);
+    font-size: 11.5px;
+    color: #94a3b8;
+  }
+
+  #sidebar {
+    width: 368px;
+    flex-shrink: 0;
+    background: rgba(12, 16, 26, 0.96);
+    border-left: 1px solid rgba(148, 163, 184, 0.16);
+    padding: 16px;
+    overflow-y: auto;
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+  }
+
+  .sec {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    padding-bottom: 12px;
+    border-bottom: 1px solid rgba(148, 163, 184, 0.12);
+  }
+
+  .sec:last-child { border-bottom: none; padding-bottom: 0; }
+  .sec-title { font-size: 11px; font-weight: 800; letter-spacing: 0.08em; text-transform: uppercase; color: #94a3b8; }
+
+  .chip-row { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+  .chip {
+    padding: 7px 6px;
+    border-radius: 7px;
+    border: 1px solid rgba(148, 163, 184, 0.24);
+    background: rgba(30, 41, 59, 0.48);
+    color: #cbd5e1;
+    font-size: 11.5px;
+    font-weight: 700;
+    cursor: pointer;
+    font-family: var(--font-ui);
+    text-align: center;
+  }
+  .chip.active { border-color: #38bdf8; background: rgba(14, 165, 233, 0.22); color: #e0f2fe; }
+
+  .f-grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .field { display: flex; flex-direction: column; gap: 4px; font-size: 11.5px; color: #cbd5e1; }
+  .field input[type="text"], .field input[type="number"] {
+    width: 100%;
+    padding: 6px 8px;
+    border-radius: 7px;
+    border: 1px solid rgba(148, 163, 184, 0.25);
+    background: rgba(15, 23, 42, 0.85);
+    color: #f8fafc;
+    font-size: 12px;
+    font-family: var(--font-ui);
+  }
+
+  .ctrl-row { display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: #cbd5e1; }
+  .ctrl-label { display: flex; justify-content: space-between; font-weight: 600; }
+  .ctrl-val { color: #38bdf8; font-family: var(--font-mono); }
+
+  .toggle-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    font-size: 12px;
+    color: #e2e8f0;
+    cursor: pointer;
+  }
+
+  #toast {
+    position: fixed;
+    left: 50%;
+    bottom: 24px;
+    transform: translateX(-50%);
+    padding: 8px 16px;
+    border-radius: 999px;
+    background: rgba(15, 23, 42, 0.96);
+    border: 1px solid rgba(56, 189, 248, 0.55);
+    color: #e0f2fe;
+    font-size: 12px;
+    font-weight: 700;
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.18s ease;
+    z-index: 90;
+  }
+  #toast.show { opacity: 1; }
+</style>
+</head>
+<body>
+  <div id="workbench">
+    <header id="topbar">
+      <div class="brand">
+        <div class="brand-badge">⚙</div>
+        <div>
+          <div class="brand-title">DPI / 灵敏度 / 外设轮播卡</div>
+          <div class="brand-sub">支持伴侣全屏层直出 + 实底无边框小窗裁边 + OBS 透明源</div>
+        </div>
+      </div>
+      <div class="top-actions">
+        <a class="tb-btn" href="/">💓 心率</a>
+        <a class="tb-btn" href="/cam">📷 摄像头</a>
+        <a class="tb-btn" href="/input">⌨ 键鼠</a>
+        <a class="tb-btn" href="/stage">🧩 伴侣全屏层</a>
+        <button type="button" class="tb-btn" id="btn-next-page">⏭ 切换预览页</button>
+        <button type="button" class="tb-btn primary" id="btn-copy-solid">📋 复制实底小窗地址</button>
+      </div>
+    </header>
+
+    <div id="main-split">
+      <main id="stage">
+        <div id="gear-card-wrap">
+          <div id="gear-card">
+            <div class="gc-top-bar"></div>
+            <div class="gc-header">
+              <span class="gc-badge" id="gc-badge">SENS &amp; AIM</span>
+              <div class="gc-dots" id="gc-dots"></div>
+            </div>
+            <div class="gc-body" id="gc-body"></div>
+          </div>
+        </div>
+        <div id="stage-tip">提示：开播仅用抖音直播伴侣时，也可复制「实底小窗地址」并用 Edge <code>--app</code> 窗口捕获裁边；启用伴侣全屏层后会自动真透明合入游戏画面。</div>
+      </main>
+
+      <aside id="sidebar">
+        <div class="sec">
+          <div class="sec-title">当前游戏灵敏度档案</div>
+          <div class="chip-row" id="game-grid"></div>
+          <div class="f-grid-2">
+            <label class="field">游戏显示名
+              <input type="text" id="inp-game-name" maxlength="24" />
+            </label>
+            <label class="field">鼠标 DPI
+              <input type="number" id="inp-dpi" min="100" max="32000" step="50" />
+            </label>
+          </div>
+          <div class="f-grid-2">
+            <label class="field">游戏内灵敏度
+              <input type="number" id="inp-sens" min="0.01" max="200" step="0.01" />
+            </label>
+            <label class="field">Yaw 系数 (cm/360)
+              <input type="number" id="inp-yaw" min="0.001" max="1" step="0.001" />
+            </label>
+          </div>
+          <label class="field">开镜/补充备注
+            <input type="text" id="inp-scope-note" maxlength="48" placeholder="例: 800 × 0.30 / 裂空 4.8" />
+          </label>
+          <label class="field">准星代码 (留空自动隐藏)
+            <input type="text" id="inp-crosshair" maxlength="64" placeholder="粘贴准星代码" />
+          </label>
+        </div>
+
+        <div class="sec">
+          <div class="sec-title">外设清单 (留空自动隐藏该行)</div>
+          <label class="field">鼠标
+            <input type="text" id="inp-mouse" maxlength="48" />
+          </label>
+          <label class="field">键盘
+            <input type="text" id="inp-keyboard" maxlength="48" />
+          </label>
+          <label class="field">鼠标垫
+            <input type="text" id="inp-mousepad" maxlength="48" />
+          </label>
+          <div class="f-grid-2">
+            <label class="field">耳机/声卡
+              <input type="text" id="inp-headset" maxlength="48" placeholder="可选" />
+            </label>
+            <label class="field">显示器
+              <input type="text" id="inp-monitor" maxlength="48" placeholder="可选" />
+            </label>
+          </div>
+        </div>
+
+        <div class="sec">
+          <div class="sec-title">轮播控制 &amp; 今日战绩</div>
+          <label class="toggle-row"><span>启用灵敏度页</span><input type="checkbox" id="pg-sens" checked /></label>
+          <label class="toggle-row"><span>启用外设硬件页</span><input type="checkbox" id="pg-gear" checked /></label>
+          <label class="toggle-row"><span>启用战绩与峰值数据页</span><input type="checkbox" id="pg-stats" /></label>
+          <div class="f-grid-2" style="margin-top:4px;">
+            <button type="button" class="chip" id="btn-win-plus">🏆 +1 胜 (<span id="lbl-wins">0</span>)</button>
+            <button type="button" class="chip" id="btn-loss-plus">💀 +1 负 (<span id="lbl-losses">0</span>)</button>
+          </div>
+          <button type="button" class="chip" id="btn-stats-reset">重置今日胜负</button>
+          <div class="ctrl-row">
+            <div class="ctrl-label"><span>轮播切换间隔</span><span class="ctrl-val" id="lbl-interval">8 秒</span></div>
+            <input type="range" id="cfg-interval" min="3" max="30" step="1" value="8" />
+          </div>
+        </div>
+
+        <div class="sec">
+          <div class="sec-title">外观与联动</div>
+          <div class="ctrl-row">
+            <div class="ctrl-label"><span>卡片宽度</span><span class="ctrl-val" id="lbl-width">320 px</span></div>
+            <input type="range" id="cfg-width" min="240" max="520" step="10" value="320" />
+          </div>
+          <div class="ctrl-row">
+            <div class="ctrl-label"><span>整体不透明度</span><span class="ctrl-val" id="lbl-opacity">92%</span></div>
+            <input type="range" id="cfg-opacity" min="25" max="100" step="2" value="92" />
+          </div>
+          <label class="toggle-row"><span>强调色</span><input type="color" id="cfg-accent" value="#38bdf8" /></label>
+          <label class="toggle-row"><span>💓 联动心率变色</span><input type="checkbox" id="cfg-bpmsync" checked /></label>
+          <label class="toggle-row"><span>实底卡片 (免抠像纯黑底)</span><input type="checkbox" id="cfg-solid" /></label>
+        </div>
+      </aside>
+    </div>
+  </div>
+  <div id="toast"></div>
+
+<script>
+(function () {
+  'use strict';
+
+  var params = new URLSearchParams(location.search);
+  var isObs = /OBS\/|obs-project\.com/i.test(navigator.userAgent) || params.get('obs') === '1';
+  if (isObs && params.get('panel') !== '1') document.body.classList.add('obs-clean');
+  if (params.get('chroma') === 'green') document.body.classList.add('chroma-green');
+
+  var CLIENT_ID = 'gear-' + Math.random().toString(36).slice(2, 10);
+  var cfg = Object.assign({
+    activeGameId: 'valorant',
+    games: [
+      { id: 'valorant', name: 'VALORANT', dpi: 800, sens: 0.30, yaw: 0.07, scopeNote: '800 × 0.30', crosshair: '' },
+      { id: 'ow2', name: 'OVERWATCH 2', dpi: 800, sens: 4.5, yaw: 0.0066, scopeNote: '全英雄通用', crosshair: '' },
+      { id: 'cs2', name: 'CS2', dpi: 800, sens: 0.95, yaw: 0.022, scopeNote: '', crosshair: '' }
+    ],
+    peripherals: {
+      mouse: '毒蝰 Mini 有线',
+      keyboard: '醉鹿 G60',
+      mousepad: '国产剑匠零 20r',
+      headset: '',
+      monitor: '',
+      extra: ''
+    },
+    stats: { showStats: false, wins: 0, losses: 0, showPeakHr: true, showPeakKps: true },
+    pages: ['sens', 'gear'],
+    intervalSec: 8,
+    theme: 'cyber-outline',
+    accent: '#38bdf8',
+    bpmSync: true,
+    opacity: 92,
+    solidBg: false,
+    width: 320,
+    scale: 100
+  }, window.__GEAR_CONFIG__ || {});
+
+  if (params.get('solid') === '1') cfg.solidBg = true;
+
+  var liveBpm = 0, liveMid = 92, liveHigh = 105, liveZoneColor = true, liveCustom = '#ff3b6b', liveStale = true;
+  var peakBpm = 0, peakKps = 0;
+  if (window.__PULSE_STYLE__) {
+    if (typeof window.__PULSE_STYLE__.midBpm === 'number') liveMid = window.__PULSE_STYLE__.midBpm;
+    if (typeof window.__PULSE_STYLE__.highBpm === 'number') liveHigh = window.__PULSE_STYLE__.highBpm;
+    if (typeof window.__PULSE_STYLE__.zoneColor === 'boolean') liveZoneColor = window.__PULSE_STYLE__.zoneColor;
+    if (typeof window.__PULSE_STYLE__.customColor === 'string') liveCustom = window.__PULSE_STYLE__.customColor;
+  }
+  if (window.__PULSE_SNAPSHOT__) {
+    var b = Number(window.__PULSE_SNAPSHOT__.bpm || window.__PULSE_SNAPSHOT__.heart_rate || 0);
+    if (Number.isFinite(b) && b > 0) {
+      liveBpm = b;
+      liveStale = window.__PULSE_SNAPSHOT__.stale === true;
+      if (!liveStale) peakBpm = b;
+    }
+  }
+  if (window.__INPUT_STATUS__ && typeof window.__INPUT_STATUS__.kps === 'number') {
+    peakKps = Math.max(peakKps, window.__INPUT_STATUS__.kps);
+  }
+
+  var pageIdx = 0;
+  var wsConn = null;
+  var saveTimer = null;
+  var rotateTimer = null;
+  var lastUpdatedAt = cfg.updatedAt || 0;
+
+  var wrapEl = document.getElementById('gear-card-wrap');
+  var badgeEl = document.getElementById('gc-badge');
+  var dotsEl = document.getElementById('gc-dots');
+  var bodyEl = document.getElementById('gc-body');
+  var toastEl = document.getElementById('toast');
+
+  function showToast(msg) {
+    toastEl.textContent = msg;
+    toastEl.classList.add('show');
+    setTimeout(function () { if (toastEl.textContent === msg) toastEl.classList.remove('show'); }, 2400);
+  }
+
+  function escHtml(s) {
+    return String(s || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+  }
+
+  function activeGame() {
+    for (var i = 0; i < cfg.games.length; i++) {
+      if (cfg.games[i].id === cfg.activeGameId) return cfg.games[i];
+    }
+    return cfg.games[0];
+  }
+
+  function resolveAccent() {
+    if (cfg.bpmSync && !liveStale && liveBpm > 0) {
+      if (!liveZoneColor && /^#[0-9a-fA-F]{6}$/.test(liveCustom)) return liveCustom;
+      if (liveBpm >= liveHigh) return '#ff3b6b';
+      if (liveBpm >= liveMid) return '#e879f9';
+      return '#38bdf8';
+    }
+    return cfg.accent || '#38bdf8';
+  }
+
+  function renderCard() {
+    var acc = resolveAccent();
+    document.documentElement.style.setProperty('--accent', acc);
+    document.documentElement.style.setProperty('--card-border', acc);
+    document.documentElement.style.setProperty('--card-op', String(Math.max(0.2, Math.min(1, (cfg.opacity || 92) / 100))));
+    document.body.classList.toggle('solid-mode', !!cfg.solidBg);
+    wrapEl.style.width = (cfg.width || 320) + 'px';
+
+    var pages = Array.isArray(cfg.pages) && cfg.pages.length ? cfg.pages : ['sens'];
+    pageIdx = pageIdx % pages.length;
+    var curPage = pages[pageIdx];
+
+    dotsEl.innerHTML = pages.length > 1
+      ? pages.map(function (_, idx) { return '<span class="gc-dot' + (idx === pageIdx ? ' active' : '') + '"></span>'; }).join('')
+      : '';
+
+    if (curPage === 'sens') {
+      badgeEl.textContent = 'AIM & SENSITIVITY';
+      var g = activeGame();
+      var edpi = Math.round(g.dpi * g.sens * 10) / 10;
+      var cm360 = (g.dpi > 0 && g.sens > 0 && g.yaw > 0) ? ((360 / (g.dpi * g.sens * g.yaw)) * 2.54).toFixed(1) + ' cm' : '--';
+      var sensStr = Number(g.sens).toFixed(2).replace(/\.?0+$/, '');
+      if (sensStr.indexOf('.') === -1 && Number(g.sens) < 1) sensStr = Number(g.sens).toFixed(2);
+      var noteParts = [];
+      if (g.scopeNote) noteParts.push(g.scopeNote);
+      if (g.crosshair) noteParts.push('准星: ' + g.crosshair);
+      bodyEl.innerHTML =
+        '<div class="sens-hero"><span class="sens-game">' + escHtml(g.name) + '</span><span class="sens-pair">' + g.dpi + ' × ' + escHtml(sensStr) + '</span></div>' +
+        '<div class="sens-pills"><div class="sens-pill"><span>eDPI</span><b>' + edpi + '</b></div><div class="sens-pill"><span>360° 距离</span><b>' + cm360 + '</b></div></div>' +
+        (noteParts.length ? '<div class="sens-note">' + escHtml(noteParts.join(' · ')) + '</div>' : '');
+    } else if (curPage === 'gear') {
+      badgeEl.textContent = 'PERIPHERALS // 外设';
+      var p = cfg.peripherals || {};
+      var rows = [
+        ['鼠标', p.mouse],
+        ['键盘', p.keyboard],
+        ['鼠标垫', p.mousepad],
+        ['耳机', p.headset],
+        ['显示器', p.monitor],
+        ['其他', p.extra]
+      ].filter(function (item) { return item[1] && String(item[1]).trim(); });
+      bodyEl.innerHTML = '<div class="gear-list">' + rows.map(function (r) {
+        return '<div class="gear-row"><span class="k">' + escHtml(r[0]) + '</span><span class="v">' + escHtml(r[1]) + '</span></div>';
+      }).join('') + '</div>';
+    } else {
+      badgeEl.textContent = 'SESSION // 今日状态';
+      var st = cfg.stats || {};
+      bodyEl.innerHTML = '<div class="stats-grid">' +
+        '<div class="stat-tile"><div class="lbl">今日战绩</div><div class="val">' + (st.wins || 0) + 'W - ' + (st.losses || 0) + 'L</div></div>' +
+        '<div class="stat-tile"><div class="lbl">当前心率</div><div class="val">' + (liveStale || liveBpm <= 0 ? '--' : liveBpm + ' BPM') + '</div></div>' +
+        '<div class="stat-tile"><div class="lbl">峰值心率</div><div class="val">' + (peakBpm > 0 ? peakBpm + ' BPM' : '--') + '</div></div>' +
+        '<div class="stat-tile"><div class="lbl">峰值手速</div><div class="val">' + peakKps + ' KPS</div></div>' +
+        '</div>';
+    }
+  }
+
+  function syncSidebar() {
+    var gGrid = document.getElementById('game-grid');
+    gGrid.innerHTML = cfg.games.map(function (g) {
+      return '<button type="button" class="chip' + (g.id === cfg.activeGameId ? ' active' : '') + '" data-gid="' + escHtml(g.id) + '">' + escHtml(g.name) + '</button>';
+    }).join('');
+
+    var ag = activeGame();
+    document.getElementById('inp-game-name').value = ag.name;
+    document.getElementById('inp-dpi').value = String(ag.dpi);
+    document.getElementById('inp-sens').value = String(ag.sens);
+    document.getElementById('inp-yaw').value = String(ag.yaw);
+    document.getElementById('inp-scope-note').value = ag.scopeNote || '';
+    document.getElementById('inp-crosshair').value = ag.crosshair || '';
+
+    var p = cfg.peripherals || {};
+    document.getElementById('inp-mouse').value = p.mouse || '';
+    document.getElementById('inp-keyboard').value = p.keyboard || '';
+    document.getElementById('inp-mousepad').value = p.mousepad || '';
+    document.getElementById('inp-headset').value = p.headset || '';
+    document.getElementById('inp-monitor').value = p.monitor || '';
+
+    document.getElementById('pg-sens').checked = cfg.pages.indexOf('sens') !== -1;
+    document.getElementById('pg-gear').checked = cfg.pages.indexOf('gear') !== -1;
+    document.getElementById('pg-stats').checked = cfg.pages.indexOf('stats') !== -1;
+    document.getElementById('lbl-wins').textContent = String(cfg.stats.wins || 0);
+    document.getElementById('lbl-losses').textContent = String(cfg.stats.losses || 0);
+
+    document.getElementById('cfg-interval').value = String(cfg.intervalSec);
+    document.getElementById('lbl-interval').textContent = cfg.intervalSec + ' 秒';
+    document.getElementById('cfg-width').value = String(cfg.width);
+    document.getElementById('lbl-width').textContent = cfg.width + ' px';
+    document.getElementById('cfg-opacity').value = String(cfg.opacity);
+    document.getElementById('lbl-opacity').textContent = cfg.opacity + '%';
+    document.getElementById('cfg-accent').value = cfg.accent || '#38bdf8';
+    document.getElementById('cfg-bpmsync').checked = !!cfg.bpmSync;
+    document.getElementById('cfg-solid').checked = !!cfg.solidBg;
+  }
+
+  function pushConfig(immediate) {
+    var payload = Object.assign({}, cfg, { editorId: CLIENT_ID });
+    if (wsConn && wsConn.readyState === 1) {
+      try { wsConn.send(JSON.stringify({ type: 'gear_config', config: payload })); } catch (e) {}
+    }
+    var sendHttp = function () {
+      fetch('/api/gear-config', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+        keepalive: true
+      }).catch(function () {});
+    };
+    if (immediate) {
+      clearTimeout(saveTimer);
+      sendHttp();
+    } else {
+      clearTimeout(saveTimer);
+      saveTimer = setTimeout(sendHttp, 90);
+    }
+  }
+
+  function resetRotationTimer() {
+    clearInterval(rotateTimer);
+    rotateTimer = setInterval(function () {
+      if (!Array.isArray(cfg.pages) || cfg.pages.length <= 1) return;
+      bodyEl.classList.add('fading');
+      setTimeout(function () {
+        pageIdx = (pageIdx + 1) % cfg.pages.length;
+        renderCard();
+        bodyEl.classList.remove('fading');
+      }, 180);
+    }, Math.max(3, Number(cfg.intervalSec) || 8) * 1000);
+  }
+
+  function updatePagesFromChecks() {
+    var next = [];
+    if (document.getElementById('pg-sens').checked) next.push('sens');
+    if (document.getElementById('pg-gear').checked) next.push('gear');
+    if (document.getElementById('pg-stats').checked) next.push('stats');
+    if (!next.length) {
+      next = ['sens'];
+      document.getElementById('pg-sens').checked = true;
+    }
+    cfg.pages = next;
+    cfg.stats.showStats = next.indexOf('stats') !== -1;
+    pageIdx = 0;
+    renderCard();
+    resetRotationTimer();
+    pushConfig(true);
+  }
+
+  document.getElementById('game-grid').addEventListener('click', function (e) {
+    var b = e.target.closest('[data-gid]');
+    if (!b) return;
+    cfg.activeGameId = b.dataset.gid;
+    syncSidebar(); renderCard(); pushConfig(true);
+  });
+
+  function bindGameInput(id, fn) {
+    document.getElementById(id).addEventListener('input', function () {
+      fn(activeGame(), this.value);
+      renderCard(); pushConfig(false);
+    });
+    document.getElementById(id).addEventListener('change', function () { syncSidebar(); pushConfig(true); });
+  }
+  bindGameInput('inp-game-name', function (g, v) { g.name = v; });
+  bindGameInput('inp-dpi', function (g, v) { g.dpi = Math.max(100, Math.min(32000, parseInt(v, 10) || 800)); });
+  bindGameInput('inp-sens', function (g, v) { g.sens = Math.max(0.01, Math.min(200, parseFloat(v) || 0.3)); });
+  bindGameInput('inp-yaw', function (g, v) { g.yaw = Math.max(0.001, Math.min(1, parseFloat(v) || 0.07)); });
+  bindGameInput('inp-scope-note', function (g, v) { g.scopeNote = v; });
+  bindGameInput('inp-crosshair', function (g, v) { g.crosshair = v; });
+
+  ['mouse', 'keyboard', 'mousepad', 'headset', 'monitor'].forEach(function (k) {
+    var el = document.getElementById('inp-' + k);
+    el.addEventListener('input', function () { cfg.peripherals[k] = this.value; renderCard(); pushConfig(false); });
+    el.addEventListener('change', function () { pushConfig(true); });
+  });
+
+  ['pg-sens', 'pg-gear', 'pg-stats'].forEach(function (id) {
+    document.getElementById(id).addEventListener('change', updatePagesFromChecks);
+  });
+
+  document.getElementById('btn-win-plus').addEventListener('click', function () {
+    cfg.stats.wins = (cfg.stats.wins || 0) + 1; syncSidebar(); renderCard(); pushConfig(true);
+  });
+  document.getElementById('btn-loss-plus').addEventListener('click', function () {
+    cfg.stats.losses = (cfg.stats.losses || 0) + 1; syncSidebar(); renderCard(); pushConfig(true);
+  });
+  document.getElementById('btn-stats-reset').addEventListener('click', function () {
+    cfg.stats.wins = 0; cfg.stats.losses = 0; syncSidebar(); renderCard(); pushConfig(true);
+  });
+
+  document.getElementById('cfg-interval').addEventListener('input', function () {
+    cfg.intervalSec = parseInt(this.value, 10) || 8;
+    document.getElementById('lbl-interval').textContent = cfg.intervalSec + ' 秒';
+    resetRotationTimer(); pushConfig(false);
+  });
+  document.getElementById('cfg-interval').addEventListener('change', function () { pushConfig(true); });
+  document.getElementById('cfg-width').addEventListener('input', function () {
+    cfg.width = parseInt(this.value, 10) || 320;
+    document.getElementById('lbl-width').textContent = cfg.width + ' px';
+    renderCard(); pushConfig(false);
+  });
+  document.getElementById('cfg-width').addEventListener('change', function () { pushConfig(true); });
+  document.getElementById('cfg-opacity').addEventListener('input', function () {
+    cfg.opacity = parseInt(this.value, 10) || 92;
+    document.getElementById('lbl-opacity').textContent = cfg.opacity + '%';
+    renderCard(); pushConfig(false);
+  });
+  document.getElementById('cfg-opacity').addEventListener('change', function () { pushConfig(true); });
+  document.getElementById('cfg-accent').addEventListener('input', function () { cfg.accent = this.value; renderCard(); pushConfig(false); });
+  document.getElementById('cfg-bpmsync').addEventListener('change', function () { cfg.bpmSync = this.checked; renderCard(); pushConfig(true); });
+  document.getElementById('cfg-solid').addEventListener('change', function () { cfg.solidBg = this.checked; renderCard(); pushConfig(true); });
+
+  document.getElementById('btn-next-page').addEventListener('click', function () {
+    pageIdx = (pageIdx + 1) % Math.max(1, cfg.pages.length);
+    renderCard(); resetRotationTimer();
+  });
+
+  document.getElementById('btn-copy-solid').addEventListener('click', function () {
+    var url = location.href.split('?')[0] + '?obs=1&solid=1';
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(url).then(function () { showToast('已复制实底小窗地址：可用伴侣窗口捕获裁边'); });
+    } else {
+      showToast(url);
+    }
+  });
+
+  function startWs() {
+    if (location.protocol !== 'http:' && location.protocol !== 'https:') return;
+    try {
+      var wsProto = location.protocol === 'https:' ? 'wss://' : 'ws://';
+      var ws = new WebSocket(wsProto + location.host + '/ws?role=gear');
+      wsConn = ws;
+      ws.onmessage = function (ev) {
+        try {
+          var d = JSON.parse(ev.data);
+          if (d.type === 'gear_config' && d.config) {
+            if (d.config.editorId === CLIENT_ID) return;
+            if (typeof d.config.updatedAt === 'number' && d.config.updatedAt <= lastUpdatedAt) return;
+            lastUpdatedAt = d.config.updatedAt || Date.now();
+            cfg = Object.assign(cfg, d.config);
+            if (!isObs) syncSidebar();
+            renderCard();
+            resetRotationTimer();
+          } else if (d.type === 'style' && d.style) {
+            if (typeof d.style.midBpm === 'number') liveMid = d.style.midBpm;
+            if (typeof d.style.highBpm === 'number') liveHigh = d.style.highBpm;
+            if (typeof d.style.zoneColor === 'boolean') liveZoneColor = d.style.zoneColor;
+            if (typeof d.style.customColor === 'string') liveCustom = d.style.customColor;
+            renderCard();
+          } else if (d.type === 'input_event' || d.type === 'input_status') {
+            var k = d.kps ?? d.status?.kps;
+            if (typeof k === 'number' && k > peakKps) { peakKps = k; renderCard(); }
+          } else if (typeof d.bpm === 'number' || typeof d.heart_rate === 'number') {
+            liveBpm = typeof d.bpm === 'number' ? d.bpm : d.heart_rate;
+            liveStale = d.stale === true || liveBpm <= 0;
+            if (!liveStale && liveBpm > peakBpm) peakBpm = liveBpm;
+            renderCard();
+          }
+        } catch (e) {}
+      };
+      ws.onclose = function () { if (wsConn === ws) wsConn = null; setTimeout(startWs, 2500); };
+      ws.onerror = function () { try { ws.close(); } catch (e) {} };
+    } catch (e) {}
+  }
+
+  if (!isObs) syncSidebar();
+  renderCard();
+  resetRotationTimer();
+  startWs();
+})();
+</script>
+</body>
+</html>

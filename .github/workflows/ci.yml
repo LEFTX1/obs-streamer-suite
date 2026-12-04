@@ -20,14 +20,18 @@ jobs:
         with:
           node-version: "20"
 
-      - name: Compile and run portable Raw Input codec test
+      - name: Compile and run portable Raw Input & Shared Core tests
         run: |
           g++ -std=c++17 -Wall -Wextra -Werror -O2 native/rawinput-agent/tests/rawinput_codec_test.cpp -o /tmp/rawinput_codec_test
           /tmp/rawinput_codec_test
+          g++ -std=c++17 -Wall -Wextra -Werror -O2 -I native/shared/include native/shared/tests/suite_core_test.cpp -o /tmp/suite_core_test
+          /tmp/suite_core_test
 
       - name: Node syntax and unit/integration checks
         run: |
           node --check overlay/lib/input-hub.mjs
+          node --check overlay/lib/suite-configs.mjs
+          node --check overlay/lib/native-overlay-manager.mjs
           node --check overlay/server.mjs
           node --check overlay/preview-server.mjs
           node --test tests/test_server_and_input.mjs
@@ -51,20 +55,25 @@ jobs:
         with:
           arch: x64
 
-      - name: Build MIT rawinput-agent.exe and run self-test
+      - name: Build MIT native Windows binaries and run self-test
         shell: pwsh
         run: |
           ./scripts/build_native.ps1 -RunSelfTest
           node --test tests/test_server_and_input.mjs
           New-Item -ItemType Directory -Force -Path native/rawinput-agent/build | Out-Null
+          New-Item -ItemType Directory -Force -Path native/shared/build | Out-Null
           cl /nologo /EHsc /O2 /W4 /std:c++17 /Fo:native/rawinput-agent/build/ /Fe:native/rawinput-agent/build/codec_test.exe native/rawinput-agent/tests/rawinput_codec_test.cpp
           ./native/rawinput-agent/build/codec_test.exe
+          cl /nologo /EHsc /O2 /W4 /WX /utf-8 /std:c++17 /I native/shared/include /Fo:native/shared/build/ /Fe:native/shared/build/suite_core_test.exe native/shared/tests/suite_core_test.cpp
+          ./native/shared/build/suite_core_test.exe
 
-      - name: Upload Windows binary artifact
+      - name: Upload Windows binary artifacts
         uses: actions/upload-artifact@v4
         with:
-          name: rawinput-agent-win64
-          path: overlay/bin/rawinput-agent.exe
+          name: windows-native-binaries
+          path: |
+            overlay/bin/rawinput-agent.exe
+            overlay/bin/suite-overlay.exe
 
   android:
     runs-on: ubuntu-latest

@@ -1,16 +1,11 @@
 param(
   [string]$OutPath = "",
+  [ValidateSet("all", "rawinput", "overlay")][string]$Target = "all",
   [switch]$RunSelfTest
 )
 
 $ErrorActionPreference = "Stop"
 $RepoRoot = Split-Path -Parent $PSScriptRoot
-$Src = Join-Path $RepoRoot "native\rawinput-agent\src\main.cpp"
-if (-not $OutPath) {
-  $OutPath = Join-Path $RepoRoot "overlay\bin\rawinput-agent.exe"
-}
-$OutDir = Split-Path -Parent $OutPath
-New-Item -ItemType Directory -Force -Path $OutDir | Out-Null
 
 $VcVars = @(
   "C:\Program Files (x86)\Microsoft Visual Studio\2022\BuildTools\VC\Auxiliary\Build\vcvars64.bat",
@@ -19,29 +14,55 @@ $VcVars = @(
   "C:\Program Files\Microsoft Visual Studio\2022\Enterprise\VC\Auxiliary\Build\vcvars64.bat"
 ) | Where-Object { Test-Path $_ } | Select-Object -First 1
 
-$TmpObjDir = Join-Path $RepoRoot "native\rawinput-agent\build"
-New-Item -ItemType Directory -Force -Path $TmpObjDir | Out-Null
-$ObjFile = Join-Path $TmpObjDir "main.obj"
-
-$CompileCmd = "cl /nologo /EHsc /O2 /MT /W4 /std:c++17 /Fo`"$ObjFile`" /Fe`"$OutPath`" `"$Src`" user32.lib ws2_32.lib advapi32.lib"
-if ($VcVars) {
-  Write-Host "==> Compiling rawinput-agent.exe with MSVC ($VcVars)..."
-  cmd /c "call `"$VcVars`" >nul && $CompileCmd"
-} elseif (Get-Command cl.exe -ErrorAction SilentlyContinue) {
-  Write-Host "==> Compiling rawinput-agent.exe with active cl.exe..."
-  cmd /c $CompileCmd
-} else {
+if (-not $VcVars -and -not (Get-Command cl.exe -ErrorAction SilentlyContinue)) {
   throw "MSVC x64 Build Tools (cl.exe / vcvars64.bat) not found. Please install Visual Studio 2022 C++ Build Tools."
 }
 
-if ($LASTEXITCODE -ne 0 -or -not (Test-Path $OutPath)) {
-  throw "Failed to compile $OutPath (exit code $LASTEXITCODE)"
+function Invoke-MsvcCompile {
+  param(
+    [string]$Label,
+    [string]$CompileCmd,
+    [string]$BinPath
+  )
+  $OutDir = Split-Path -Parent $BinPath
+  New-Item -ItemType Directory -Force -Path $OutDir | Out-Null
+  if ($VcVars) {
+    Write-Host "==> Compiling $Label with MSVC ($VcVars)..."
+    cmd /c "call `"$VcVars`" >nul && $CompileCmd"
+  } else {
+    Write-Host "==> Compiling $Label with active cl.exe..."
+    cmd /c $CompileCmd
+  }
+  if ($LASTEXITCODE -ne 0 -or -not (Test-Path $BinPath)) {
+    throw "Failed to compile $BinPath (exit code $LASTEXITCODE)"
+  }
+  Write-Host "==> Built: $BinPath ($((Get-Item $BinPath).Length) bytes)"
+  if ($RunSelfTest) {
+    & $BinPath --self-test
+    if ($LASTEXITCODE -ne 0) {
+      throw "$Label --self-test failed with exit code $LASTEXITCODE"
+    }
+  }
 }
 
-Write-Host "==> Built: $OutPath ($((Get-Item $OutPath).Length) bytes)"
-if ($RunSelfTest) {
-  & $OutPath --self-test
-  if ($LASTEXITCODE -ne 0) {
-    throw "rawinput-agent.exe --self-test failed with exit code $LASTEXITCODE"
-  }
+if ($Target -eq "all" -or $Target -eq "rawinput") {
+  $RawSrc = Join-Path $RepoRoot "native\rawinput-agent\src\main.cpp"
+  $RawOut = if ($OutPath -and $Target -eq "rawinput") { $OutPath } else { Join-Path $RepoRoot "overlay\bin\rawinput-agent.exe" }
+  $RawObjDir = Join-Path $RepoRoot "native\rawinput-agent\build"
+  New-Item -ItemType Directory -Force -Path $RawObjDir | Out-Null
+  $RawObj = Join-Path $RawObjDir "main.obj"
+  $RawCmd = "cl /nologo /EHsc /O2 /MT /W4 /std:c++17 /Fo`"$RawObj`" /Fe`"$RawOut`" `"$RawSrc`" user32.lib ws2_32.lib advapi32.lib"
+  Invoke-MsvcCompile -Label "rawinput-agent.exe" -CompileCmd $RawCmd -BinPath $RawOut
+}
+
+if ($Target -eq "all" -or $Target -eq "overlay") {
+  $OvSrc = Join-Path $RepoRoot "native\overlay-renderer\src\main.cpp"
+  $OvOut = if ($OutPath -and $Target -eq "overlay") { $OutPath } else { Join-Path $RepoRoot "overlay\bin\suite-overlay.exe" }
+  $OvInc = Join-Path $RepoRoot "native\overlay-renderer\src"
+  $SharedInc = Join-Path $RepoRoot "native\shared\include"
+  $OvObjDir = Join-Path $RepoRoot "native\overlay-renderer\build"
+  New-Item -ItemType Directory -Force -Path $OvObjDir | Out-Null
+  $OvObj = Join-Path $OvObjDir "main.obj"
+  $OvCmd = "cl /nologo /EHsc /O2 /MT /W4 /WX /utf-8 /std:c++17 /DNOMINMAX /DUNICODE /D_UNICODE /I `"$OvInc`" /I `"$SharedInc`" /Fo`"$OvObj`" /Fe`"$OvOut`" `"$OvSrc`" d3d11.lib dxgi.lib d2d1.lib dwrite.lib dcomp.lib windowscodecs.lib ole32.lib user32.lib gdi32.lib ws2_32.lib"
+  Invoke-MsvcCompile -Label "suite-overlay.exe" -CompileCmd $OvCmd -BinPath $OvOut
 }

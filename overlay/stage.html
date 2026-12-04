@@ -1,0 +1,564 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate" />
+<title>伴侣全屏透明层控制台 · 统一拖拽排版与原生直出</title>
+<!--STAGE_CONFIG-->
+<style>
+  :root {
+    --font-ui: "Bahnschrift", "DIN Next LT Pro", "Segoe UI", "PingFang SC", "Microsoft YaHei", system-ui, sans-serif;
+    --font-mono: "JetBrains Mono", "Cascadia Mono", Consolas, monospace;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body {
+    width: 100%; height: 100%; overflow: hidden;
+    font-family: var(--font-ui);
+    background: #060911;
+    color: #f8fafc;
+    user-select: none;
+  }
+  #shell { position: fixed; inset: 0; display: flex; flex-direction: column; }
+  #topbar {
+    height: 52px; padding: 0 18px;
+    display: flex; align-items: center; justify-content: space-between; gap: 12px;
+    background: rgba(11, 15, 25, 0.94);
+    border-bottom: 1px solid rgba(148, 163, 184, 0.16);
+    flex-shrink: 0;
+  }
+  .brand { display: flex; align-items: center; gap: 10px; }
+  .brand-badge {
+    width: 30px; height: 30px; border-radius: 8px;
+    display: flex; align-items: center; justify-content: center;
+    background: rgba(56, 189, 248, 0.16);
+    border: 1px solid rgba(56, 189, 248, 0.45);
+    color: #38bdf8; font-size: 16px;
+  }
+  .brand-title { font-size: 14px; font-weight: 800; }
+  .brand-sub { font-size: 11px; color: #94a3b8; }
+  .top-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+  .tb-btn {
+    height: 32px; padding: 0 12px; border-radius: 8px;
+    border: 1px solid rgba(148, 163, 184, 0.24);
+    background: rgba(30, 41, 59, 0.56);
+    color: #e2e8f0; font-size: 12px; font-weight: 700;
+    cursor: pointer; text-decoration: none;
+    display: inline-flex; align-items: center; gap: 5px;
+    font-family: var(--font-ui);
+  }
+  .tb-btn:hover { border-color: rgba(56, 189, 248, 0.58); color: #fff; }
+  .tb-btn.primary { background: #0284c7; border-color: #38bdf8; color: #fff; }
+  .tb-btn.danger { background: rgba(225, 29, 72, 0.25); border-color: rgba(244, 63, 94, 0.55); color: #fecdd3; }
+  .tb-btn.active { background: rgba(16, 185, 129, 0.24); border-color: #34d399; color: #d1fae5; }
+
+  #workspace { flex: 1; display: flex; min-height: 0; }
+  #canvas-stage {
+    flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center;
+    padding: 20px; position: relative; overflow: hidden;
+    background: radial-gradient(circle at 50% 45%, rgba(56, 189, 248, 0.08), transparent 62%), #070b14;
+  }
+
+  #stage-frame {
+    position: relative;
+    width: min(100%, 1040px);
+    aspect-ratio: 16 / 9;
+    max-height: calc(100vh - 130px);
+    border-radius: 12px;
+    border: 1.5px solid rgba(56, 189, 248, 0.35);
+    background-image:
+      linear-gradient(45deg, rgba(255,255,255,0.03) 25%, transparent 25%),
+      linear-gradient(-45deg, rgba(255,255,255,0.03) 25%, transparent 25%),
+      linear-gradient(45deg, transparent 75%, rgba(255,255,255,0.03) 75%),
+      linear-gradient(-45deg, transparent 75%, rgba(255,255,255,0.03) 75%);
+    background-size: 28px 28px;
+    background-position: 0 0, 0 14px, 14px -14px, -14px 0;
+    background-color: #0b1120;
+    overflow: hidden;
+    box-shadow: 0 20px 56px rgba(0, 0, 0, 0.55);
+  }
+
+  #safe-zones-layer {
+    position: absolute; inset: 0; pointer-events: none; display: none; z-index: 4;
+  }
+  #safe-zones-layer.visible { display: block; }
+  .safe-zone {
+    position: absolute;
+    border: 1.5px dashed rgba(251, 191, 36, 0.65);
+    background: rgba(251, 191, 36, 0.08);
+    border-radius: 8px;
+    color: #fde68a;
+    font-size: 11px;
+    font-weight: 800;
+    padding: 6px 8px;
+  }
+
+  .snap-line {
+    position: absolute;
+    pointer-events: none;
+    background: rgba(56, 189, 248, 0.78);
+    display: none;
+    z-index: 80;
+  }
+  .snap-line.v { top: 0; bottom: 0; width: 1px; }
+  .snap-line.h { left: 0; right: 0; height: 1px; }
+
+  .widget-box {
+    position: absolute;
+    border-radius: 10px;
+    border: 1.5px solid rgba(56, 189, 248, 0.72);
+    background: rgba(15, 23, 42, 0.78);
+    cursor: grab;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    padding: 6px 8px;
+    transition: border-color 0.12s ease, box-shadow 0.12s ease;
+  }
+  .widget-box:hover { border-color: #7dd3fc; box-shadow: 0 0 16px rgba(56, 189, 248, 0.28); }
+  .widget-box.selected { border-color: #e879f9; box-shadow: 0 0 18px rgba(232, 121, 249, 0.35); }
+  .widget-box.locked { border-style: dashed; border-color: rgba(148, 163, 184, 0.5); cursor: not-allowed; }
+  .widget-box.disabled { display: none; }
+
+  .wb-title { font-size: 11px; font-weight: 800; color: #f8fafc; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .wb-meta { font-size: 10px; font-family: var(--font-mono); color: #94a3b8; }
+
+  #stage-status-bar {
+    margin-top: 10px; font-size: 11.5px; color: #94a3b8;
+    display: flex; align-items: center; gap: 14px; flex-wrap: wrap;
+  }
+  .status-pill {
+    display: inline-flex; align-items: center; gap: 6px;
+    padding: 4px 10px; border-radius: 999px;
+    background: rgba(15, 23, 42, 0.9); border: 1px solid rgba(148, 163, 184, 0.24);
+  }
+  .dot { width: 8px; height: 8px; border-radius: 50%; background: #64748b; }
+  .dot.on { background: #22c55e; }
+
+  #sidebar {
+    width: 356px; flex-shrink: 0;
+    background: rgba(12, 16, 26, 0.96);
+    border-left: 1px solid rgba(148, 163, 184, 0.16);
+    padding: 16px; overflow-y: auto;
+    display: flex; flex-direction: column; gap: 14px;
+  }
+  .sec { display: flex; flex-direction: column; gap: 8px; padding-bottom: 12px; border-bottom: 1px solid rgba(148, 163, 184, 0.12); }
+  .sec:last-child { border-bottom: none; padding-bottom: 0; }
+  .sec-title { font-size: 11px; font-weight: 800; letter-spacing: 0.08em; text-transform: uppercase; color: #94a3b8; }
+
+  .widget-item {
+    padding: 9px 10px; border-radius: 9px;
+    background: rgba(30, 41, 59, 0.48);
+    border: 1px solid rgba(148, 163, 184, 0.18);
+    display: flex; flex-direction: column; gap: 6px;
+  }
+  .widget-item.active { border-color: rgba(232, 121, 249, 0.55); }
+  .wi-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+  .wi-name { font-size: 12.5px; font-weight: 800; }
+  .wi-btns { display: flex; align-items: center; gap: 6px; }
+  .mini-btn {
+    padding: 3px 7px; border-radius: 5px; font-size: 10.5px; font-weight: 700;
+    border: 1px solid rgba(148, 163, 184, 0.25);
+    background: rgba(15, 23, 42, 0.8); color: #cbd5e1; cursor: pointer;
+  }
+  .mini-btn.on { border-color: #38bdf8; color: #bae6fd; background: rgba(14, 165, 233, 0.22); }
+  .wi-coords { display: flex; align-items: center; justify-content: space-between; font-size: 11px; color: #94a3b8; font-family: var(--font-mono); }
+
+  .toggle-row { display: flex; align-items: center; justify-content: space-between; font-size: 12px; color: #e2e8f0; cursor: pointer; }
+  .guide-box {
+    border-radius: 9px; padding: 10px 12px;
+    background: rgba(15, 23, 42, 0.78);
+    border: 1px solid rgba(56, 189, 248, 0.24);
+    font-size: 11.5px; line-height: 1.55; color: #cbd5e1;
+  }
+  .guide-box code { color: #bae6fd; background: rgba(30, 41, 59, 0.85); padding: 1px 5px; border-radius: 4px; }
+  #toast {
+    position: fixed; left: 50%; bottom: 22px; transform: translateX(-50%);
+    padding: 8px 16px; border-radius: 999px;
+    background: rgba(15, 23, 42, 0.96); border: 1px solid rgba(56, 189, 248, 0.55);
+    color: #e0f2fe; font-size: 12px; font-weight: 700; opacity: 0; pointer-events: none; transition: opacity 0.18s; z-index: 95;
+  }
+  #toast.show { opacity: 1; }
+</style>
+</head>
+<body>
+  <div id="shell">
+    <header id="topbar">
+      <div class="brand">
+        <div class="brand-badge">🧩</div>
+        <div>
+          <div class="brand-title">抖音直播伴侣全屏透明层 · 自由拖拽排版控制台</div>
+          <div class="brand-sub">单一 1920×1080 真 Alpha D3D11 游戏进程层，网页或热键均可单独拖动任意挂件</div>
+        </div>
+      </div>
+      <div class="top-actions">
+        <a class="tb-btn" href="/">💓 心率</a>
+        <a class="tb-btn" href="/cam">📷 摄像头</a>
+        <a class="tb-btn" href="/input">⌨ 键鼠</a>
+        <a class="tb-btn" href="/gear">⚙ 外设轮播</a>
+        <button type="button" class="tb-btn" id="btn-toggle-edit">✋ 桌面直接拖拽: 关</button>
+        <button type="button" class="tb-btn primary" id="btn-start-native">🚀 启动全屏透明层</button>
+        <button type="button" class="tb-btn danger" id="btn-stop-native">⏹ 停止</button>
+      </div>
+    </header>
+
+    <div id="workspace">
+      <main id="canvas-stage">
+        <div id="stage-frame">
+          <div id="safe-zones-layer">
+            <div class="safe-zone" style="left:1.5%;bottom:3%;width:24%;height:26%;">抖音公屏弹幕避让区 (参考)</div>
+            <div class="safe-zone" style="right:1.5%;bottom:3%;width:18%;height:22%;">小黄车 / 福袋避让区</div>
+          </div>
+          <div class="snap-line v" id="snap-v"></div>
+          <div class="snap-line h" id="snap-h"></div>
+        </div>
+        <div id="stage-status-bar">
+          <span class="status-pill"><span class="dot" id="native-dot"></span><span id="native-status-text">检测原生透明层状态...</span></span>
+          <span>快捷键：<code>Ctrl + Alt + F9</code> 在屏幕直接切换拖拽模式</span>
+        </div>
+      </main>
+
+      <aside id="sidebar">
+        <div class="sec">
+          <div class="sec-title">画布辅助</div>
+          <label class="toggle-row"><span>显示抖音 UI 安全避让区</span><input type="checkbox" id="cfg-safe-zones" /></label>
+          <label class="toggle-row"><span>服务端启动时自动拉起原生透明层</span><input type="checkbox" id="cfg-auto-launch" /></label>
+          <button type="button" class="tb-btn" id="btn-reset-stage" style="justify-content:center;">↺ 重置为推荐布局</button>
+        </div>
+
+        <div class="sec">
+          <div class="sec-title">挂件列表 (可单独开关、拖动、缩放、锁定)</div>
+          <div id="widget-list" style="display:flex;flex-direction:column;gap:8px;"></div>
+        </div>
+
+        <div class="sec">
+          <div class="guide-box">
+            <b>抖音直播伴侣零 OBS 接入步骤：</b><br />
+            1. 点上方 <b>「🚀 启动全屏透明层」</b>；<br />
+            2. 在抖音直播伴侣点 <b>「添加素材 → 游戏进程」</b>；<br />
+            3. 选中 <code>OBS Streamer Suite Overlay</code> 并勾选 <b>「允许透明」</b>；<br />
+            4. 日常锁定穿透不挡游戏鼠标，需要挪某个挂件就在本页拖或按 <code>Ctrl+Alt+F9</code>！
+          </div>
+        </div>
+      </aside>
+    </div>
+  </div>
+  <div id="toast"></div>
+
+<script>
+(function () {
+  'use strict';
+
+  var WIDGET_META = {
+    pulse: { label: '💓 心率 & Clove 立绘', baseW: 360, baseH: 190 },
+    input: { label: '⌨ 原生键鼠 HUD', baseW: 380, baseH: 175 },
+    'cam-main': { label: '📷 主摄像头边框', baseW: 640, baseH: 360 },
+    'cam-hand': { label: '🖱 副摄露手边框', baseW: 380, baseH: 285 },
+    gear: { label: '⚙ DPI / 外设轮播卡', baseW: 320, baseH: 175 }
+  };
+
+  var CLIENT_ID = 'stage-' + Math.random().toString(36).slice(2, 10);
+  var cfg = Object.assign({
+    canvasW: 1920,
+    canvasH: 1080,
+    editMode: false,
+    showSafeZones: false,
+    autoLaunchNative: false,
+    widgets: {
+      pulse: { enabled: true, x: 40, y: 820, scale: 1, zIndex: 20, locked: false },
+      input: { enabled: true, x: 640, y: 820, scale: 1, zIndex: 30, locked: false },
+      'cam-main': { enabled: false, x: 40, y: 40, scale: 1, zIndex: 10, locked: false },
+      'cam-hand': { enabled: true, x: 1480, y: 670, scale: 1, zIndex: 15, locked: false },
+      gear: { enabled: true, x: 1560, y: 40, scale: 1, zIndex: 25, locked: false }
+    }
+  }, window.__STAGE_CONFIG__ || {});
+
+  var camSlots = window.__CAM_SLOTS__ || {};
+  if (camSlots.main) {
+    WIDGET_META['cam-main'].baseW = camSlots.main.w || 640;
+    WIDGET_META['cam-main'].baseH = camSlots.main.h || 360;
+  }
+  if (camSlots.hand) {
+    WIDGET_META['cam-hand'].baseW = camSlots.hand.w || 380;
+    WIDGET_META['cam-hand'].baseH = camSlots.hand.h || 285;
+  }
+  if (window.__GEAR_CONFIG__ && window.__GEAR_CONFIG__.width) {
+    WIDGET_META.gear.baseW = window.__GEAR_CONFIG__.width;
+  }
+
+  var nativeStatus = window.__NATIVE_OVERLAY_STATUS__ || { binaryPresent: false, running: false, pid: 0 };
+  var selectedId = 'input';
+  var wsConn = null;
+  var saveTimer = null;
+  var dragState = null;
+
+  var frameEl = document.getElementById('stage-frame');
+  var safeEl = document.getElementById('safe-zones-layer');
+  var snapVEl = document.getElementById('snap-v');
+  var snapHEl = document.getElementById('snap-h');
+  var listEl = document.getElementById('widget-list');
+  var toastEl = document.getElementById('toast');
+
+  function showToast(msg) {
+    toastEl.textContent = msg;
+    toastEl.classList.add('show');
+    setTimeout(function () { if (toastEl.textContent === msg) toastEl.classList.remove('show'); }, 2400);
+  }
+
+  function widgetSize(id, slot) {
+    var meta = WIDGET_META[id] || { baseW: 300, baseH: 180 };
+    var sc = Number(slot.scale) || 1;
+    return { w: Math.round(meta.baseW * sc), h: Math.round(meta.baseH * sc) };
+  }
+
+  function renderNativeStatus() {
+    var dot = document.getElementById('native-dot');
+    var txt = document.getElementById('native-status-text');
+    var btnEdit = document.getElementById('btn-toggle-edit');
+    dot.classList.toggle('on', !!nativeStatus.running);
+    if (!nativeStatus.binaryPresent) {
+      txt.textContent = '原生程序未编译 (需构建 suite-overlay.exe)';
+    } else if (nativeStatus.running) {
+      txt.textContent = '原生透明层运行中 · PID ' + nativeStatus.pid + ' (' + (cfg.editMode ? '拖拽调整中' : '穿透锁定中') + ')';
+    } else {
+      txt.textContent = nativeStatus.lastError ? ('未运行: ' + nativeStatus.lastError) : '原生透明层未启动 (就绪)';
+    }
+    btnEdit.classList.toggle('active', !!cfg.editMode);
+    btnEdit.textContent = cfg.editMode ? '✋ 桌面直接拖拽: 开' : '✋ 桌面直接拖拽: 关';
+  }
+
+  var boxEls = {};
+  function ensureBox(id) {
+    if (boxEls[id]) return boxEls[id];
+    var el = document.createElement('div');
+    el.className = 'widget-box';
+    el.dataset.id = id;
+    el.innerHTML = '<div class="wb-title">' + WIDGET_META[id].label + '</div><div class="wb-meta"></div>';
+    el.addEventListener('pointerdown', function (e) {
+      e.preventDefault();
+      selectedId = id;
+      var slot = cfg.widgets[id];
+      if (!slot || slot.locked) { renderStageBoxes(); renderSidebar(); return; }
+      var rect = frameEl.getBoundingClientRect();
+      dragState = {
+        id: id,
+        startX: e.clientX,
+        startY: e.clientY,
+        origX: slot.x,
+        origY: slot.y,
+        scaleX: (cfg.canvasW || 1920) / Math.max(1, rect.width),
+        scaleY: (cfg.canvasH || 1080) / Math.max(1, rect.height)
+      };
+      renderStageBoxes(); renderSidebar();
+    });
+    frameEl.appendChild(el);
+    boxEls[id] = el;
+    return el;
+  }
+
+  function renderStageBoxes() {
+    var cw = cfg.canvasW || 1920;
+    var ch = cfg.canvasH || 1080;
+    safeEl.classList.toggle('visible', !!cfg.showSafeZones);
+    document.getElementById('cfg-safe-zones').checked = !!cfg.showSafeZones;
+    document.getElementById('cfg-auto-launch').checked = !!cfg.autoLaunchNative;
+
+    Object.keys(WIDGET_META).forEach(function (id) {
+      var slot = cfg.widgets[id];
+      var el = ensureBox(id);
+      var sz = widgetSize(id, slot);
+      el.classList.toggle('disabled', !slot.enabled);
+      el.classList.toggle('selected', selectedId === id);
+      el.classList.toggle('locked', !!slot.locked);
+      el.style.left = ((slot.x / cw) * 100).toFixed(2) + '%';
+      el.style.top = ((slot.y / ch) * 100).toFixed(2) + '%';
+      el.style.width = ((sz.w / cw) * 100).toFixed(2) + '%';
+      el.style.height = ((sz.h / ch) * 100).toFixed(2) + '%';
+      el.style.zIndex = String(10 + (slot.zIndex || 10));
+      el.querySelector('.wb-meta').textContent = slot.x + ', ' + slot.y + ' · ' + Math.round((slot.scale || 1) * 100) + '%';
+    });
+  }
+
+  function renderSidebar() {
+    listEl.innerHTML = Object.keys(WIDGET_META).map(function (id) {
+      var slot = cfg.widgets[id];
+      var sz = widgetSize(id, slot);
+      return '<div class="widget-item' + (selectedId === id ? ' active' : '') + '" data-wid="' + id + '">' +
+        '<div class="wi-top">' +
+          '<span class="wi-name">' + WIDGET_META[id].label + '</span>' +
+          '<div class="wi-btns">' +
+            '<button type="button" class="mini-btn' + (slot.enabled ? ' on' : '') + '" data-act="toggle">' + (slot.enabled ? '显示' : '隐藏') + '</button>' +
+            '<button type="button" class="mini-btn' + (slot.locked ? ' on' : '') + '" data-act="lock">' + (slot.locked ? '🔒' : '🔓') + '</button>' +
+          '</div>' +
+        '</div>' +
+        '<div class="wi-coords"><span>(' + slot.x + ', ' + slot.y + ') · ' + sz.w + '×' + sz.h + '</span><span>缩放 ' + Math.round((slot.scale || 1) * 100) + '%</span></div>' +
+        '<input type="range" min="40" max="200" step="5" value="' + Math.round((slot.scale || 1) * 100) + '" data-act="scale" />' +
+      '</div>';
+    }).join('');
+  }
+
+  function pushConfig(immediate) {
+    var payload = Object.assign({}, cfg, { editorId: CLIENT_ID });
+    if (wsConn && wsConn.readyState === 1) {
+      try { wsConn.send(JSON.stringify({ type: 'stage_config', config: payload })); } catch (e) {}
+    }
+    var post = function () {
+      fetch('/api/stage-config', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+        keepalive: true
+      }).catch(function () {});
+    };
+    if (immediate) { clearTimeout(saveTimer); post(); }
+    else { clearTimeout(saveTimer); saveTimer = setTimeout(post, 80); }
+  }
+
+  function snapCoord(pos, size, canvasLen, guides) {
+    var best = pos, bestDist = 12, snappedTo = null;
+    var trySnap = function (cand, linePos) {
+      var d = Math.abs(pos - cand);
+      if (d < bestDist) { bestDist = d; best = cand; snappedTo = linePos; }
+    };
+    trySnap(0, 0);
+    trySnap(canvasLen - size, canvasLen);
+    guides.forEach(function (g) { trySnap(g, g); trySnap(g - size, g); });
+    return { val: Math.round(Math.max(0, Math.min(canvasLen - size, best))), line: snappedTo };
+  }
+
+  window.addEventListener('pointermove', function (e) {
+    if (!dragState) return;
+    var slot = cfg.widgets[dragState.id];
+    var sz = widgetSize(dragState.id, slot);
+    var rawX = dragState.origX + (e.clientX - dragState.startX) * dragState.scaleX;
+    var rawY = dragState.origY + (e.clientY - dragState.startY) * dragState.scaleY;
+    var sx = snapCoord(rawX, sz.w, cfg.canvasW || 1920, [40, 960, 1880]);
+    var sy = snapCoord(rawY, sz.h, cfg.canvasH || 1080, [40, 540, 1040]);
+    slot.x = sx.val;
+    slot.y = sy.val;
+    snapVEl.style.display = sx.line !== null ? 'block' : 'none';
+    if (sx.line !== null) snapVEl.style.left = ((sx.line / (cfg.canvasW || 1920)) * 100) + '%';
+    snapHEl.style.display = sy.line !== null ? 'block' : 'none';
+    if (sy.line !== null) snapHEl.style.top = ((sy.line / (cfg.canvasH || 1080)) * 100) + '%';
+    renderStageBoxes(); renderSidebar(); pushConfig(false);
+  });
+
+  window.addEventListener('pointerup', function () {
+    if (!dragState) return;
+    dragState = null;
+    snapVEl.style.display = 'none';
+    snapHEl.style.display = 'none';
+    pushConfig(true);
+  });
+
+  listEl.addEventListener('click', function (e) {
+    var item = e.target.closest('.widget-item');
+    if (!item) return;
+    var id = item.dataset.wid;
+    selectedId = id;
+    var actBtn = e.target.closest('[data-act]');
+    if (actBtn) {
+      var act = actBtn.dataset.act;
+      if (act === 'toggle') cfg.widgets[id].enabled = !cfg.widgets[id].enabled;
+      else if (act === 'lock') cfg.widgets[id].locked = !cfg.widgets[id].locked;
+      pushConfig(true);
+    }
+    renderStageBoxes(); renderSidebar();
+  });
+
+  listEl.addEventListener('input', function (e) {
+    if (e.target.dataset.act !== 'scale') return;
+    var item = e.target.closest('.widget-item');
+    if (!item) return;
+    var id = item.dataset.wid;
+    cfg.widgets[id].scale = Math.max(0.4, Math.min(2.0, (parseInt(e.target.value, 10) || 100) / 100));
+    renderStageBoxes();
+    item.querySelector('.wi-coords').children[1].textContent = '缩放 ' + Math.round(cfg.widgets[id].scale * 100) + '%';
+    pushConfig(false);
+  });
+  listEl.addEventListener('change', function (e) { if (e.target.dataset.act === 'scale') pushConfig(true); });
+
+  document.getElementById('cfg-safe-zones').addEventListener('change', function () {
+    cfg.showSafeZones = this.checked; renderStageBoxes(); pushConfig(true);
+  });
+  document.getElementById('cfg-auto-launch').addEventListener('change', function () {
+    cfg.autoLaunchNative = this.checked; pushConfig(true);
+  });
+  document.getElementById('btn-reset-stage').addEventListener('click', function () {
+    cfg.widgets = {
+      pulse: { enabled: true, x: 40, y: 820, scale: 1, zIndex: 20, locked: false },
+      input: { enabled: true, x: 640, y: 820, scale: 1, zIndex: 30, locked: false },
+      'cam-main': { enabled: false, x: 40, y: 40, scale: 1, zIndex: 10, locked: false },
+      'cam-hand': { enabled: true, x: 1480, y: 670, scale: 1, zIndex: 15, locked: false },
+      gear: { enabled: true, x: 1560, y: 40, scale: 1, zIndex: 25, locked: false }
+    };
+    renderStageBoxes(); renderSidebar(); pushConfig(true);
+    showToast('已恢复推荐位置布局');
+  });
+
+  document.getElementById('btn-start-native').addEventListener('click', function () {
+    fetch('/api/native-overlay/start', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ module: 'composite', width: cfg.canvasW, height: cfg.canvasH, edit: cfg.editMode })
+    }).then(function (r) { return r.json(); }).then(function (st) {
+      nativeStatus = st; renderNativeStatus();
+      showToast(st.running ? '已启动全屏透明层（可在伴侣选游戏进程→允许透明）' : (st.lastError || '启动失败'));
+    });
+  });
+
+  document.getElementById('btn-stop-native').addEventListener('click', function () {
+    fetch('/api/native-overlay/stop', { method: 'POST' })
+      .then(function (r) { return r.json(); })
+      .then(function (st) { nativeStatus = st; renderNativeStatus(); showToast('已停止原生透明层'); });
+  });
+
+  document.getElementById('btn-toggle-edit').addEventListener('click', function () {
+    fetch('/api/native-overlay/toggle-edit', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' })
+      .then(function (r) { return r.json(); })
+      .then(function (res) {
+        if (res && typeof res.editMode === 'boolean') cfg.editMode = res.editMode;
+        if (res && res.overlay) nativeStatus = res.overlay;
+        renderNativeStatus();
+      });
+  });
+
+  function startWs() {
+    if (location.protocol !== 'http:' && location.protocol !== 'https:') return;
+    try {
+      var wsProto = location.protocol === 'https:' ? 'wss://' : 'ws://';
+      var ws = new WebSocket(wsProto + location.host + '/ws?role=stage');
+      wsConn = ws;
+      ws.onmessage = function (ev) {
+        try {
+          var d = JSON.parse(ev.data);
+          if (d.type === 'stage_config' && d.config) {
+            if (d.config.editorId === CLIENT_ID && dragState) return;
+            cfg = Object.assign(cfg, d.config);
+            renderStageBoxes(); renderSidebar(); renderNativeStatus();
+          } else if (d.type === 'native_overlay_status' && d.status) {
+            nativeStatus = d.status; renderNativeStatus();
+          } else if (d.type === 'cam_config' && d.config) {
+            var k = d.slot === 'hand' ? 'cam-hand' : 'cam-main';
+            WIDGET_META[k].baseW = d.config.w || WIDGET_META[k].baseW;
+            WIDGET_META[k].baseH = d.config.h || WIDGET_META[k].baseH;
+            renderStageBoxes(); renderSidebar();
+          } else if (d.type === 'gear_config' && d.config && d.config.width) {
+            WIDGET_META.gear.baseW = d.config.width;
+            renderStageBoxes(); renderSidebar();
+          }
+        } catch (e) {}
+      };
+      ws.onclose = function () { if (wsConn === ws) wsConn = null; setTimeout(startWs, 2500); };
+      ws.onerror = function () { try { ws.close(); } catch (e) {} };
+    } catch (e) {}
+  }
+
+  renderStageBoxes();
+  renderSidebar();
+  renderNativeStatus();
+  startWs();
+})();
+</script>
+</body>
+</html>
