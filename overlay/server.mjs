@@ -368,8 +368,53 @@ function queryHistoryJsonCached(rangeKey = "all", maxOutputPoints = 420, endMsPa
   return JSON.stringify(queryHistoryPayload(normalizedRange, maxOutputPoints, endMsParam));
 }
 
+const pendingAsyncSaves = new Map();
+
+function cancelPendingAsyncSave(key) {
+  const entry = pendingAsyncSaves.get(key);
+  if (entry) {
+    clearTimeout(entry.timer);
+    pendingAsyncSaves.delete(key);
+  }
+}
+
+function scheduleAsyncSave(key, filePath, getJson) {
+  const prev = pendingAsyncSaves.get(key);
+  if (prev) clearTimeout(prev.timer);
+  const timer = setTimeout(async () => {
+    const cur = pendingAsyncSaves.get(key);
+    if (!cur || cur.timer !== timer) return;
+    pendingAsyncSaves.delete(key);
+    const tmpPath = `${filePath}.tmp`;
+    try {
+      await fs.promises.mkdir(HISTORY_DIR, { recursive: true });
+      await fs.promises.writeFile(tmpPath, cur.getJson(), "utf8");
+      await fs.promises.rename(tmpPath, filePath);
+    } catch (err) {
+      try { fs.unlinkSync(tmpPath); } catch {}
+      console.warn(`[ASYNC-CFG:${key}] Save failed: ${err.message}`);
+    }
+  }, 180);
+  if (typeof timer.unref === "function") timer.unref();
+  pendingAsyncSaves.set(key, { timer, filePath, getJson });
+}
+
+function flushPendingAsyncSavesSync() {
+  for (const [key, entry] of pendingAsyncSaves.entries()) {
+    clearTimeout(entry.timer);
+    try {
+      fs.mkdirSync(HISTORY_DIR, { recursive: true });
+      fs.writeFileSync(entry.filePath, entry.getJson(), "utf8");
+    } catch (err) {
+      console.warn(`[ASYNC-CFG:${key}] Flush failed: ${err.message}`);
+    }
+  }
+  pendingAsyncSaves.clear();
+}
+
 function shutdownGracefully() {
   clearInterval(historyFlushTimer);
+  flushPendingAsyncSavesSync();
   flushPersistedHistorySync();
   if (typeof inputHub !== "undefined" && inputHub) {
     inputHub.stop();
@@ -459,6 +504,7 @@ function loadAllCamConfigs() {
 
 function saveCamConfig(slot = "main") {
   const s = sanitizeCamSlot(slot);
+  cancelPendingAsyncSave(`cam:${s}`);
   const cfg = getCamConfig(s);
   try {
     fs.mkdirSync(HISTORY_DIR, { recursive: true });
@@ -466,6 +512,11 @@ function saveCamConfig(slot = "main") {
   } catch (err) {
     console.warn(`[CAM-CFG:${s}] Save failed: ${err.message}`);
   }
+}
+
+function scheduleCamConfigSave(slot = "main") {
+  const s = sanitizeCamSlot(slot);
+  scheduleAsyncSave(`cam:${s}`, camConfigPathForSlot(s), () => JSON.stringify(getCamConfig(s), null, 2));
 }
 
 loadAllCamConfigs();
@@ -494,12 +545,17 @@ function loadGearConfig() {
 }
 
 function saveGearConfig() {
+  cancelPendingAsyncSave("gear");
   try {
     fs.mkdirSync(HISTORY_DIR, { recursive: true });
     fs.writeFileSync(GEAR_CONFIG_FILE, JSON.stringify(currentGearConfig, null, 2), "utf8");
   } catch (err) {
     console.warn(`[GEAR-CFG] Save failed: ${err.message}`);
   }
+}
+
+function scheduleGearConfigSave() {
+  scheduleAsyncSave("gear", GEAR_CONFIG_FILE, () => JSON.stringify(currentGearConfig, null, 2));
 }
 
 loadGearConfig();
@@ -527,12 +583,17 @@ function loadStageConfig() {
 }
 
 function saveStageConfig() {
+  cancelPendingAsyncSave("stage");
   try {
     fs.mkdirSync(HISTORY_DIR, { recursive: true });
     fs.writeFileSync(STAGE_CONFIG_FILE, JSON.stringify(currentStageConfig, null, 2), "utf8");
   } catch (err) {
     console.warn(`[STAGE-CFG] Save failed: ${err.message}`);
   }
+}
+
+function scheduleStageConfigSave() {
+  scheduleAsyncSave("stage", STAGE_CONFIG_FILE, () => JSON.stringify(currentStageConfig, null, 2));
 }
 
 loadStageConfig();
@@ -723,12 +784,17 @@ function loadPersistedStyle() {
 }
 
 function savePersistedStyle() {
+  cancelPendingAsyncSave("style");
   try {
     fs.mkdirSync(HISTORY_DIR, { recursive: true });
     fs.writeFileSync(STYLE_CONFIG_FILE, JSON.stringify(currentStyle, null, 2), "utf8");
   } catch (err) {
     console.warn(`[STYLE-CFG] Save failed: ${err.message}`);
   }
+}
+
+function scheduleStyleSave() {
+  scheduleAsyncSave("style", STYLE_CONFIG_FILE, () => JSON.stringify(currentStyle, null, 2));
 }
 
 loadPersistedStyle();
@@ -807,55 +873,36 @@ function broadcastStyle(excludeSocket = null) {
 
 function broadcastCamConfig(slot = "main", excludeSocket = null) {
   const s = sanitizeCamSlot(slot);
-  const cfg = getCamConfig(s);
-  let hasTarget = false;
-  for (const sock of wsViewers) {
-    if (sock !== excludeSocket && (sock._wsRole === "cam" || sock._wsRole === "stage" || sock._wsRole === "overlay" || sock._wsRole === "all")) {
-      hasTarget = true;
-      break;
-    }
-  }
-  if (!hasTarget) return;
-  const frame = encodeWsText(JSON.stringify({ type: "cam_config", slot: s, config: cfg }));
+  let frame = null;
   for (const sock of wsViewers) {
     if (sock === excludeSocket) continue;
-    if (sock._wsRole === "cam" || sock._wsRole === "stage" || sock._wsRole === "overlay" || sock._wsRole === "all") {
+    const role = sock._wsRole;
+    if (role === "cam" || role === "stage" || role === "overlay" || role === "all") {
+      if (!frame) frame = encodeWsText(JSON.stringify({ type: "cam_config", slot: s, config: getCamConfig(s) }));
       writeWsFrame(wsViewers, sock, frame);
     }
   }
 }
 
 function broadcastGearConfig(excludeSocket = null) {
-  let hasTarget = false;
-  for (const sock of wsViewers) {
-    if (sock !== excludeSocket && (sock._wsRole === "gear" || sock._wsRole === "stage" || sock._wsRole === "overlay" || sock._wsRole === "all")) {
-      hasTarget = true;
-      break;
-    }
-  }
-  if (!hasTarget) return;
-  const frame = encodeWsText(JSON.stringify({ type: "gear_config", config: currentGearConfig }));
+  let frame = null;
   for (const sock of wsViewers) {
     if (sock === excludeSocket) continue;
-    if (sock._wsRole === "gear" || sock._wsRole === "stage" || sock._wsRole === "overlay" || sock._wsRole === "all") {
+    const role = sock._wsRole;
+    if (role === "gear" || role === "stage" || role === "overlay" || role === "all") {
+      if (!frame) frame = encodeWsText(JSON.stringify({ type: "gear_config", config: currentGearConfig }));
       writeWsFrame(wsViewers, sock, frame);
     }
   }
 }
 
 function broadcastStageConfig(excludeSocket = null) {
-  let hasTarget = false;
-  for (const sock of wsViewers) {
-    if (sock !== excludeSocket && (sock._wsRole === "stage" || sock._wsRole === "overlay" || sock._wsRole === "all")) {
-      hasTarget = true;
-      break;
-    }
-  }
-  if (!hasTarget) return;
-  const frame = encodeWsText(JSON.stringify({ type: "stage_config", config: currentStageConfig }));
+  let frame = null;
   for (const sock of wsViewers) {
     if (sock === excludeSocket) continue;
-    if (sock._wsRole === "stage" || sock._wsRole === "overlay" || sock._wsRole === "all") {
+    const role = sock._wsRole;
+    if (role === "stage" || role === "overlay" || role === "all") {
+      if (!frame) frame = encodeWsText(JSON.stringify({ type: "stage_config", config: currentStageConfig }));
       writeWsFrame(wsViewers, sock, frame);
     }
   }
@@ -863,17 +910,11 @@ function broadcastStageConfig(excludeSocket = null) {
 
 function broadcastNativeOverlayStatus() {
   if (typeof nativeOverlayMgr === "undefined" || !nativeOverlayMgr) return;
-  let hasTarget = false;
+  let frame = null;
   for (const sock of wsViewers) {
-    if (sock._wsRole === "stage" || sock._wsRole === "overlay" || sock._wsRole === "all") {
-      hasTarget = true;
-      break;
-    }
-  }
-  if (!hasTarget) return;
-  const frame = encodeWsText(JSON.stringify({ type: "native_overlay_status", status: nativeOverlayMgr.getStatus() }));
-  for (const sock of wsViewers) {
-    if (sock._wsRole === "stage" || sock._wsRole === "overlay" || sock._wsRole === "all") {
+    const role = sock._wsRole;
+    if (role === "stage" || role === "overlay" || role === "all") {
+      if (!frame) frame = encodeWsText(JSON.stringify({ type: "native_overlay_status", status: nativeOverlayMgr.getStatus() }));
       writeWsFrame(wsViewers, sock, frame);
     }
   }
@@ -882,30 +923,22 @@ function broadcastNativeOverlayStatus() {
 function broadcastViewerJson(obj, excludeSocket = null) {
   const t = obj && typeof obj.type === "string" ? obj.type : "";
   const isInputFrame = t.startsWith("input_");
-  const wantSocket = (sock) => {
-    if (sock === excludeSocket) return false;
+  let frame = null;
+  for (const sock of wsViewers) {
+    if (sock === excludeSocket) continue;
     const role = sock._wsRole || "all";
-    if (role === "pulse") return false;
+    if (role === "pulse") continue;
+    let match = false;
     if (isInputFrame) {
-      if (role === "cam") return !!sock._wantsCamInputPulse;
-      if (role === "gear") return t === "input_status" || t === "input_event";
-      return true;
+      if (role === "cam") match = !!sock._wantsCamInputPulse;
+      else if (role === "gear") match = t === "input_status" || t === "input_event";
+      else match = true;
+    } else {
+      match = role === "stage" || role === "overlay" || role === "all";
     }
-    return role === "stage" || role === "overlay" || role === "all";
-  };
-  let hasTarget = false;
-  for (const sock of wsViewers) {
-    if (wantSocket(sock)) {
-      hasTarget = true;
-      break;
-    }
-  }
-  if (!hasTarget) return;
-  const frame = encodeWsText(JSON.stringify(obj));
-  for (const sock of wsViewers) {
-    if (wantSocket(sock)) {
-      writeWsFrame(wsViewers, sock, frame);
-    }
+    if (!match) continue;
+    if (!frame) frame = encodeWsText(JSON.stringify(obj));
+    writeWsFrame(wsViewers, sock, frame);
   }
 }
 
@@ -937,6 +970,28 @@ function applyIncomingSnapshot(data) {
     appendHistorySample(current.ts, bpm);
   }
   broadcastSnapshot();
+}
+
+const assetCache = new Map();
+
+function getCachedAsset(assetName) {
+  const assetPath = path.join(ASSETS_DIR, assetName);
+  try {
+    const stat = fs.statSync(assetPath);
+    if (!stat.isFile()) return null;
+    const prev = assetCache.get(assetName);
+    if (prev && prev.mtimeMs === stat.mtimeMs && prev.size === stat.size) {
+      return prev;
+    }
+    const data = fs.readFileSync(assetPath);
+    const etag = `"${stat.size.toString(16)}-${Math.trunc(stat.mtimeMs).toString(16)}"`;
+    const entry = { data, etag, mtimeMs: stat.mtimeMs, size: stat.size };
+    assetCache.set(assetName, entry);
+    return entry;
+  } catch {
+    assetCache.delete(assetName);
+    return null;
+  }
 }
 
 let mockTimer = null;
@@ -1040,15 +1095,23 @@ const server = http.createServer(async (req, res) => {
   if (url.pathname.startsWith("/assets/")) {
     const assetName = url.pathname.slice("/assets/".length);
     if (/^[a-z0-9_-]+\.png$/i.test(assetName)) {
-      const assetPath = path.join(ASSETS_DIR, assetName);
-      if (fs.existsSync(assetPath)) {
-        const data = fs.readFileSync(assetPath);
+      const cached = getCachedAsset(assetName);
+      if (cached) {
+        if (req.headers["if-none-match"] === cached.etag) {
+          res.writeHead(304, {
+            ETag: cached.etag,
+            "Cache-Control": "public, max-age=3600",
+          });
+          res.end();
+          return;
+        }
         res.writeHead(200, {
           "Content-Type": "image/png",
-          "Content-Length": data.length,
+          "Content-Length": cached.data.length,
+          ETag: cached.etag,
           "Cache-Control": "public, max-age=3600",
         });
-        res.end(req.method === "HEAD" ? "" : data);
+        res.end(req.method === "HEAD" ? "" : cached.data);
         return;
       }
     }
@@ -1567,7 +1630,7 @@ server.on("upgrade", (req, socket) => {
           const next = sanitizeStyle(msg.style);
           if (next) {
             currentStyle = next;
-            savePersistedStyle();
+            scheduleStyleSave();
             broadcastStyle(socket);
           }
         } else if (msg.type === "cam_config" && msg.config) {
@@ -1575,7 +1638,7 @@ server.on("upgrade", (req, socket) => {
           const next = sanitizeCamConfig(msg.config, getCamConfig(slot));
           if (next) {
             camConfigs.set(slot, next);
-            saveCamConfig(slot);
+            scheduleCamConfigSave(slot);
             broadcastCamConfig(slot, socket);
           }
         } else if (msg.type === "input_config" && msg.config) {
@@ -1584,14 +1647,14 @@ server.on("upgrade", (req, socket) => {
           const next = sanitizeGearConfig(msg.config, currentGearConfig);
           if (next) {
             currentGearConfig = next;
-            saveGearConfig();
+            scheduleGearConfigSave();
             broadcastGearConfig(socket);
           }
         } else if (msg.type === "stage_config" && msg.config) {
           const next = sanitizeStageConfig(msg.config, currentStageConfig);
           if (next) {
             currentStageConfig = next;
-            saveStageConfig();
+            scheduleStageConfigSave();
             broadcastStageConfig(socket);
           }
         } else if (msg.type === "input_event" || msg.type === "clear_all") {

@@ -39,7 +39,38 @@
     justify-content: center;
   }
 
+  body:not(.obs-clean) {
+    background-color: #080c14 !important;
+    background-image:
+      radial-gradient(640px 360px at 50% 44%, rgba(56, 189, 248, 0.12), transparent 68%),
+      radial-gradient(420px 260px at 78% 18%, rgba(255, 70, 85, 0.08), transparent 70%),
+      radial-gradient(rgba(148, 163, 184, 0.14) 1px, transparent 1px) !important;
+    background-size: 100% 100%, 100% 100%, 22px 22px !important;
+    color: #f8fafc;
+  }
+
+  body:not(.obs-clean)[data-preview-bg="checker"] {
+    background-color: #0f1522 !important;
+    background-image:
+      linear-gradient(45deg, rgba(255, 255, 255, 0.055) 25%, transparent 25%),
+      linear-gradient(-45deg, rgba(255, 255, 255, 0.055) 25%, transparent 25%),
+      linear-gradient(45deg, transparent 75%, rgba(255, 255, 255, 0.055) 75%),
+      linear-gradient(-45deg, transparent 75%, rgba(255, 255, 255, 0.055) 75%) !important;
+    background-size: 24px 24px !important;
+    background-position: 0 0, 0 12px, 12px -12px, -12px 0 !important;
+  }
+
+  body:not(.obs-clean)[data-preview-bg="light"] {
+    background-color: #cbd5e1 !important;
+    background-image:
+      radial-gradient(560px 320px at 50% 45%, rgba(255, 255, 255, 0.55), transparent 70%),
+      linear-gradient(rgba(15, 23, 42, 0.06) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(15, 23, 42, 0.06) 1px, transparent 1px) !important;
+    background-size: 100% 100%, 24px 24px, 24px 24px !important;
+  }
+
   body.obs-clean {
+    background: transparent !important;
     justify-content: flex-start;
     padding-left: 12px;
   }
@@ -342,18 +373,22 @@
   /* Status dot & OBS Interact controls */
   #status-pill {
     position: fixed;
-    left: 10px;
-    bottom: 10px;
-    display: flex;
-    align-items: center;
-    gap: 6px;
-    padding: 4px 10px;
-    border-radius: 999px;
-    background: rgba(15, 20, 30, 0.72);
-    color: #cbd5e1;
-    font-size: 11px;
+    top: 14px;
+    left: 16px;
     z-index: 900;
-    border: 1px solid rgba(255, 255, 255, 0.1);
+    height: 36px;
+    padding: 0 13px;
+    border-radius: 999px;
+    background: rgba(15, 21, 34, 0.88);
+    border: 1px solid rgba(148, 163, 184, 0.16);
+    backdrop-filter: blur(12px);
+    box-shadow: 0 10px 28px rgba(0, 0, 0, 0.38);
+    color: #e2e8f0;
+    font-size: 12px;
+    font-weight: 600;
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
   }
 
   #status-dot {
@@ -369,37 +404,28 @@
 
   #top-actions {
     position: fixed;
-    top: 10px;
-    right: 10px;
+    top: 14px;
+    right: 16px;
     display: flex;
     align-items: center;
-    gap: 8px;
+    gap: 6px;
+    padding: 4px 5px;
+    border-radius: 999px;
+    background: rgba(15, 21, 34, 0.88);
+    border: 1px solid rgba(148, 163, 184, 0.18);
+    backdrop-filter: blur(14px);
+    box-shadow: 0 14px 36px rgba(0, 0, 0, 0.48), inset 0 1px 0 rgba(255, 255, 255, 0.05);
     z-index: 1000;
   }
-
-  #gear-btn {
-    width: 36px;
-    height: 36px;
-    border-radius: 50%;
-    border: 1px solid rgba(255, 255, 255, 0.18);
-    background: rgba(15, 20, 30, 0.85);
-    color: #ffffff;
-    font-size: 17px;
-    cursor: pointer;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    flex-shrink: 0;
-    transition: transform 0.2s, opacity 0.2s;
-  }
-
-  #gear-btn:hover { transform: rotate(45deg); }
 
   body.obs-clean #top-actions,
   body.obs-clean #gear-btn,
   body.obs-clean #history-btn,
   body.obs-clean #cam-btn,
   body.obs-clean #input-btn,
+  body.obs-clean #peripherals-btn,
+  body.obs-clean #stage-btn,
+  body.obs-clean #studio-dock,
   body.obs-clean #history-modal,
   body.obs-clean #status-pill {
     opacity: 0;
@@ -408,61 +434,157 @@
   }
 
   #cam-btn,
-  #input-btn {
-    height: 36px;
-    padding: 0 12px;
+  #input-btn,
+  #peripherals-btn,
+  #stage-btn,
+  #history-btn {
+    height: 30px;
+    padding: 0 11px;
     border-radius: 999px;
-    border: 1px solid rgba(255, 0, 51, 0.42);
-    background: rgba(18, 16, 28, 0.90);
-    color: #ffe4e6;
+    border: 1px solid rgba(148, 163, 184, 0.18);
+    background: rgba(22, 31, 50, 0.85);
+    color: #e2e8f0;
     font-size: 12px;
     font-weight: 700;
     text-decoration: none;
     cursor: pointer;
-    display: none;
-    align-items: center;
-    gap: 6px;
-    backdrop-filter: blur(8px);
-    transition: border-color 0.2s, background 0.2s, box-shadow 0.2s;
-  }
-
-  #input-btn {
-    border-color: rgba(56, 189, 248, 0.42);
-    color: #e0f2fe;
-  }
-
-  #cam-btn:hover {
-    border-color: #ff2a55;
-    background: rgba(34, 15, 28, 0.96);
-    box-shadow: 0 0 14px rgba(255, 0, 51, 0.28);
-  }
-
-  #input-btn:hover {
-    border-color: #38bdf8;
-    background: rgba(14, 30, 48, 0.96);
-    box-shadow: 0 0 14px rgba(56, 189, 248, 0.28);
-  }
-
-  #history-btn {
-    height: 36px;
-    padding: 0 12px;
-    border-radius: 999px;
-    border: 1px solid rgba(56, 189, 248, 0.35);
-    background: rgba(15, 20, 30, 0.88);
-    color: #e0f2fe;
-    font-size: 12px;
-    font-weight: 700;
-    cursor: pointer;
     display: inline-flex;
     align-items: center;
     gap: 6px;
-    backdrop-filter: blur(8px);
-    transition: border-color 0.2s, background 0.2s;
+    white-space: nowrap;
+    transition: border-color 0.15s ease-out, background 0.15s ease-out, color 0.15s ease-out, transform 0.15s ease-out, box-shadow 0.15s ease-out;
   }
 
+  #cam-btn { border-color: rgba(255, 70, 85, 0.38); color: #ffe4e6; }
+  #input-btn { border-color: rgba(56, 189, 248, 0.38); color: #e0f2fe; }
+  #peripherals-btn { border-color: rgba(245, 158, 11, 0.38); color: #fef3c7; }
+  #stage-btn { border-color: rgba(192, 132, 252, 0.42); color: #f3e8ff; }
+  #history-btn { border-color: rgba(56, 189, 248, 0.32); color: #bae6fd; }
+
+  #cam-btn:hover {
+    border-color: #ff4655;
+    background: rgba(255, 70, 85, 0.16);
+    box-shadow: 0 0 14px rgba(255, 70, 85, 0.24);
+  }
+  #input-btn:hover,
   #history-btn:hover {
     border-color: #38bdf8;
-    background: rgba(18, 28, 44, 0.96);
+    background: rgba(56, 189, 248, 0.16);
+    box-shadow: 0 0 14px rgba(56, 189, 248, 0.24);
+  }
+  #peripherals-btn:hover {
+    border-color: #f59e0b;
+    background: rgba(245, 158, 11, 0.16);
+    box-shadow: 0 0 14px rgba(245, 158, 11, 0.24);
+  }
+  #stage-btn:hover {
+    border-color: #c084fc;
+    background: rgba(192, 132, 252, 0.16);
+    box-shadow: 0 0 14px rgba(192, 132, 252, 0.26);
+  }
+
+  #cam-btn:active,
+  #input-btn:active,
+  #peripherals-btn:active,
+  #stage-btn:active,
+  #history-btn:active,
+  #gear-btn:active {
+    transform: scale(0.97);
+  }
+
+  #gear-btn {
+    width: 30px;
+    height: 30px;
+    border-radius: 50%;
+    border: 1px solid rgba(148, 163, 184, 0.22);
+    background: rgba(22, 31, 50, 0.92);
+    color: #f8fafc;
+    font-size: 15px;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+    transition: transform 0.2s ease-out, border-color 0.15s ease-out, background 0.15s ease-out;
+  }
+
+  #gear-btn:hover {
+    transform: rotate(36deg);
+    border-color: rgba(56, 189, 248, 0.6);
+    background: rgba(56, 189, 248, 0.18);
+  }
+
+  #studio-dock {
+    position: fixed;
+    bottom: 16px;
+    left: 50%;
+    transform: translateX(-50%);
+    z-index: 950;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    flex-wrap: wrap;
+    justify-content: center;
+    max-width: calc(100vw - 32px);
+    padding: 6px 10px;
+    border-radius: 999px;
+    background: rgba(15, 21, 34, 0.90);
+    border: 1px solid rgba(148, 163, 184, 0.18);
+    backdrop-filter: blur(14px);
+    box-shadow: 0 16px 40px rgba(0, 0, 0, 0.50), inset 0 1px 0 rgba(255, 255, 255, 0.05);
+  }
+
+  .dock-group {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+  }
+
+  .dock-sep {
+    width: 1px;
+    height: 16px;
+    background: rgba(148, 163, 184, 0.18);
+  }
+
+  .dock-label {
+    font-size: 11px;
+    font-weight: 700;
+    color: #64748b;
+    padding: 0 4px 0 2px;
+  }
+
+  .dock-btn {
+    height: 26px;
+    padding: 0 10px;
+    border-radius: 999px;
+    border: 1px solid rgba(148, 163, 184, 0.14);
+    background: rgba(22, 31, 50, 0.85);
+    color: #cbd5e1;
+    font-size: 11px;
+    font-weight: 700;
+    cursor: pointer;
+    transition: border-color 0.15s ease-out, background 0.15s ease-out, color 0.15s ease-out, transform 0.15s ease-out;
+  }
+
+  .dock-btn:hover {
+    border-color: rgba(148, 163, 184, 0.35);
+    color: #f8fafc;
+  }
+
+  .dock-btn.active {
+    background: #38bdf8;
+    border-color: #38bdf8;
+    color: #082f49;
+  }
+
+  .dock-btn.primary {
+    background: rgba(56, 189, 248, 0.16);
+    border-color: rgba(56, 189, 248, 0.45);
+    color: #e0f2fe;
+  }
+
+  .dock-btn:active {
+    transform: scale(0.97);
   }
 
   #history-modal {
@@ -713,20 +835,21 @@
 
   #panel {
     position: fixed;
-    top: 54px;
-    right: 10px;
-    width: 320px;
-    max-height: calc(100vh - 68px);
+    top: 58px;
+    right: 16px;
+    width: 328px;
+    max-height: calc(100vh - 122px);
     overflow-y: auto;
-    background: rgba(15, 20, 30, 0.94);
+    overscroll-behavior: contain;
+    background: rgba(15, 21, 34, 0.94);
     color: #e2e8f0;
-    border: 1px solid rgba(255, 255, 255, 0.14);
-    border-radius: 14px;
+    border: 1px solid rgba(148, 163, 184, 0.18);
+    border-radius: 16px;
     padding: 14px;
     z-index: 999;
     font-size: 12px;
-    backdrop-filter: blur(12px);
-    box-shadow: 0 16px 40px rgba(0, 0, 0, 0.55);
+    backdrop-filter: blur(16px);
+    box-shadow: 0 24px 56px rgba(0, 0, 0, 0.62), inset 0 1px 0 rgba(255, 255, 255, 0.05);
     display: none;
   }
 
@@ -903,6 +1026,27 @@
     <a id="stage-btn" href="/stage" target="_blank" rel="noopener" title="打开抖音直播伴侣全屏透明层拖拽控制台">🧩 伴侣全屏层</a>
     <button id="history-btn" title="查看本地持久化心率曲线与时间线">📈 心率时间线</button>
     <button id="gear-btn" title="自定义叠加样式 (OBS 交互模式可点击)">⚙</button>
+  </div>
+
+  <div id="studio-dock" aria-label="Broadcast Studio Controls">
+    <div class="dock-group">
+      <span class="dock-label">背景</span>
+      <button type="button" class="dock-btn active" data-preview-bg="obsidian">暗场</button>
+      <button type="button" class="dock-btn" data-preview-bg="checker">棋盘</button>
+      <button type="button" class="dock-btn" data-preview-bg="light">亮场</button>
+    </div>
+    <span class="dock-sep"></span>
+    <div class="dock-group">
+      <span class="dock-label">心率态</span>
+      <button type="button" class="dock-btn active" data-dock-bpm="live">实时</button>
+      <button type="button" class="dock-btn" data-dock-bpm="76">76 冷静</button>
+      <button type="button" class="dock-btn" data-dock-bpm="98">98 对枪</button>
+      <button type="button" class="dock-btn" data-dock-bpm="126">126 爆表</button>
+    </div>
+    <span class="dock-sep"></span>
+    <div class="dock-group">
+      <button type="button" class="dock-btn primary" id="dock-copy-obs">复制 OBS 链接</button>
+    </div>
   </div>
 
   <div id="history-modal">
@@ -1446,10 +1590,14 @@
     return 0;
   }
 
+  var lastCloveTf = '';
+  var lastAuraTf = '';
+
   function renderLoop(now) {
     renderRafId = 0;
     if (document.hidden) return;
-    if (now - lastVisualPaintMs < 15.2) {
+    var minIntervalMs = (state.stale && !settings.demo) ? 33.0 : 15.2;
+    if (now - lastVisualPaintMs < minIntervalMs) {
       renderRafId = requestAnimationFrame(renderLoop);
       return;
     }
@@ -1469,21 +1617,26 @@
       var tier = tierForBpm(state.bpm, state.stale);
 
       if (cloveStageEl) {
+        var cloveTf = '';
         if (tier === 'high') {
           var sHigh = 1.0 + 0.11 * beatPulse;
           var jy = -4.2 * beatPulse + Math.sin(now * 0.012) * 1.1;
           var rotH = Math.sin(now * 0.032) * 2.8;
-          cloveStageEl.style.transform = 'translate3d(0,' + jy.toFixed(2) + 'px,0) rotate(' + rotH.toFixed(2) + 'deg) scale(' + sHigh.toFixed(4) + ')';
+          cloveTf = 'translate3d(0,' + jy.toFixed(2) + 'px,0) rotate(' + rotH.toFixed(2) + 'deg) scale(' + sHigh.toFixed(4) + ')';
         } else if (tier === 'mid') {
           var sMid = 1.0 + 0.095 * beatPulse;
           var my = -2.6 * beatPulse + Math.sin(now * 0.004) * 1.2;
           var rotM = Math.sin(now * 0.0028) * 2.6;
-          cloveStageEl.style.transform = 'translate3d(0,' + my.toFixed(2) + 'px,0) rotate(' + rotM.toFixed(2) + 'deg) scale(' + sMid.toFixed(4) + ')';
+          cloveTf = 'translate3d(0,' + my.toFixed(2) + 'px,0) rotate(' + rotM.toFixed(2) + 'deg) scale(' + sMid.toFixed(4) + ')';
         } else {
           var sLow = 1.0 + 0.07 * beatPulse + Math.sin(now * 0.0022) * 0.012;
           var ly = -1.4 * beatPulse + Math.sin(now * 0.0022) * 1.4;
           var rotL = Math.sin(now * 0.0016) * 1.6;
-          cloveStageEl.style.transform = 'translate3d(0,' + ly.toFixed(2) + 'px,0) rotate(' + rotL.toFixed(2) + 'deg) scale(' + sLow.toFixed(4) + ')';
+          cloveTf = 'translate3d(0,' + ly.toFixed(2) + 'px,0) rotate(' + rotL.toFixed(2) + 'deg) scale(' + sLow.toFixed(4) + ')';
+        }
+        if (cloveTf !== lastCloveTf) {
+          lastCloveTf = cloveTf;
+          cloveStageEl.style.transform = cloveTf;
         }
       }
       if (cloveAuraSvgEl) {
@@ -1492,7 +1645,11 @@
           lastAuraTier = tier;
           cloveAuraRingEl.setAttribute('stroke-opacity', tier === 'high' ? '0.62' : (tier === 'mid' ? '0.38' : '0.18'));
         }
-        cloveAuraSvgEl.style.transform = 'scale(' + auraScale.toFixed(3) + ') rotate(' + ((now * 0.012) % 360).toFixed(1) + 'deg)';
+        var auraTf = 'scale(' + auraScale.toFixed(3) + ') rotate(' + ((now * 0.012) % 360).toFixed(1) + 'deg)';
+        if (auraTf !== lastAuraTf) {
+          lastAuraTf = auraTf;
+          cloveAuraSvgEl.style.transform = auraTf;
+        }
       }
     }
 
@@ -1833,16 +1990,49 @@
   var inputBtnEl = document.getElementById('input-btn');
   if (camBtnEl && !document.body.classList.contains('obs-clean')) {
     var runtimeCamUrl = (window.__PULSE_CONFIG__ && window.__PULSE_CONFIG__.camUrl) || '';
-    if (runtimeCamUrl || location.port === '3030') {
-      camBtnEl.href = runtimeCamUrl || '/cam';
-      camBtnEl.style.display = 'inline-flex';
-    }
+    if (runtimeCamUrl) camBtnEl.href = runtimeCamUrl;
   }
   if (inputBtnEl && !document.body.classList.contains('obs-clean')) {
     var runtimeInputUrl = (window.__PULSE_CONFIG__ && window.__PULSE_CONFIG__.inputUrl) || '';
-    if (runtimeInputUrl || location.port === '3030') {
-      inputBtnEl.href = runtimeInputUrl || '/input';
-      inputBtnEl.style.display = 'inline-flex';
+    if (runtimeInputUrl) inputBtnEl.href = runtimeInputUrl;
+  }
+  if (!document.body.classList.contains('obs-clean')) {
+    document.querySelectorAll('[data-preview-bg]').forEach(function (btn) {
+      btn.addEventListener('click', function () {
+        var mode = btn.dataset.previewBg || 'obsidian';
+        document.body.setAttribute('data-preview-bg', mode);
+        document.querySelectorAll('[data-preview-bg]').forEach(function (b) {
+          b.classList.toggle('active', b === btn);
+        });
+      });
+    });
+    document.querySelectorAll('[data-dock-bpm]').forEach(function (btn) {
+      btn.addEventListener('click', function () {
+        var raw = btn.dataset.dockBpm || 'live';
+        document.querySelectorAll('[data-dock-bpm]').forEach(function (b) {
+          b.classList.toggle('active', b === btn);
+        });
+        if (raw === 'live') {
+          settings.demo = false;
+          cfgDemo.checked = false;
+          saveSettings();
+          startTransport();
+          showToast('已恢复真机实时心率');
+        } else {
+          var bpm = parseInt(raw, 10) || 98;
+          settings.demo = true;
+          cfgDemo.checked = true;
+          startDemo(bpm);
+          showToast('预览 ' + bpm + ' BPM 形态');
+        }
+      });
+    });
+    var dockCopyBtn = document.getElementById('dock-copy-obs');
+    if (dockCopyBtn) {
+      dockCopyBtn.addEventListener('click', function () {
+        var copyBtn = document.getElementById('btn-copy-url');
+        if (copyBtn) copyBtn.click();
+      });
     }
   }
   var cfgHost = document.getElementById('cfg-host');
@@ -2699,17 +2889,29 @@
   });
 
   var isScrubDragging = false;
+  var scrubRafId = 0;
+  var pendingScrubX = 0;
+  var pendingScrubDrag = false;
   histSvgEl.addEventListener('pointerdown', function (e) {
     isScrubDragging = true;
     scrubSvgAtClientX(e.clientX, true);
   });
   histSvgEl.addEventListener('pointermove', function (e) {
-    if (isScrubDragging) scrubSvgAtClientX(e.clientX, true);
-    else scrubSvgAtClientX(e.clientX, false);
+    pendingScrubX = e.clientX;
+    pendingScrubDrag = isScrubDragging;
+    if (scrubRafId) return;
+    scrubRafId = requestAnimationFrame(function () {
+      scrubRafId = 0;
+      scrubSvgAtClientX(pendingScrubX, pendingScrubDrag);
+    });
   });
   window.addEventListener('pointerup', function () { isScrubDragging = false; });
   histSvgEl.addEventListener('mouseleave', function () {
     isScrubDragging = false;
+    if (scrubRafId) {
+      cancelAnimationFrame(scrubRafId);
+      scrubRafId = 0;
+    }
     if (histPinnedTs === null) {
       histHoverTs = null;
       updateHistoryCursor(-1);

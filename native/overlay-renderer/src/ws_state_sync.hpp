@@ -23,9 +23,17 @@ namespace suite::native {
 class WsStateSync {
  public:
   WsStateSync(std::string host, int port, std::string path)
-      : host_(std::move(host)), port_(std::to_string(port)), path_(std::move(path)) {}
+      : host_(std::move(host)), port_(std::to_string(port)), path_(std::move(path)) {
+    wakeEvent_ = CreateEventW(nullptr, FALSE, FALSE, nullptr);
+  }
 
-  ~WsStateSync() { Stop(); }
+  ~WsStateSync() {
+    Stop();
+    if (wakeEvent_) {
+      CloseHandle(wakeEvent_);
+      wakeEvent_ = nullptr;
+    }
+  }
 
   void Start() {
     if (running_.exchange(true)) return;
@@ -62,6 +70,7 @@ class WsStateSync {
   }
 
   bool IsConnected() const { return connected_.load(); }
+  HANDLE WakeEvent() const { return wakeEvent_; }
 
  private:
   void CloseSocket() {
@@ -303,6 +312,7 @@ class WsStateSync {
     std::lock_guard<std::mutex> lock(inMu_);
     if (inbound_.size() >= 2048) inbound_.pop_front();
     inbound_.push_back(std::move(msg));
+    if (wakeEvent_) SetEvent(wakeEvent_);
   }
 
   std::string host_;
@@ -311,6 +321,7 @@ class WsStateSync {
   std::atomic<bool> running_{false};
   std::atomic<bool> connected_{false};
   std::atomic<SOCKET> sock_{INVALID_SOCKET};
+  HANDLE wakeEvent_ = nullptr;
   bool wsaOk_ = false;
   std::thread worker_;
   std::mutex inMu_;

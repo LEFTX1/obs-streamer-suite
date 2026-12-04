@@ -97,6 +97,7 @@ int main(int argc, char** argv) {
   int demoBpm = 98;
   bool selfTest = false;
   bool verifyWindow = false;
+  int benchFrames = 0;
   std::string dumpPngPath;
 
   for (int i = 1; i < argc; ++i) {
@@ -111,6 +112,7 @@ int main(int argc, char** argv) {
     else if (arg == "--demo-bpm" && i + 1 < argc) demoBpm = std::clamp(std::atoi(argv[++i]), 0, 240);
     else if (arg == "--self-test") selfTest = true;
     else if (arg == "--verify-window") verifyWindow = true;
+    else if (arg == "--bench-frames" && i + 1 < argc) benchFrames = std::clamp(std::atoi(argv[++i]), 1, 5000);
     else if (arg == "--dump-png" && i + 1 < argc) dumpPngPath = argv[++i];
   }
 
@@ -147,6 +149,41 @@ int main(int argc, char** argv) {
     mod.reset();
     host.Shutdown();
     return rendered ? 0 : 3;
+  }
+
+  if (benchFrames > 0) {
+    suite::native::D3dD2dHost host;
+    if (!host.Init(width, height, false, editMode, false)) {
+      std::fprintf(stderr, "{\"ok\":false,\"error\":\"bench offscreen init failed\"}\n");
+      mod->ReleaseGpuResources();
+      mod.reset();
+      host.Shutdown();
+      return 2;
+    }
+    suite::native::SharedPulseClock clk;
+    clk.bpm = demoBpm;
+    clk.stale = (demoBpm <= 0);
+    std::wstring assetsDir = ResolveAssetsDir();
+    ApplyDemoHrToModule(*mod, demoBpm, 2.0);
+    // Warm up 2 frames before timing steady-state GPU cached rendering
+    host.RenderAndPresent(2.90, clk, assetsDir, *mod);
+    host.RenderAndPresent(2.92, clk, assetsDir, *mod);
+    double tStart = SteadySec();
+    for (int f = 0; f < benchFrames; ++f) {
+      double t = 3.0 + static_cast<double>(f) * (1.0 / 60.0);
+      mod->Tick(t);
+      host.RenderAndPresent(t, clk, assetsDir, *mod);
+    }
+    double totalMs = (SteadySec() - tStart) * 1000.0;
+    double avgMs = totalMs / static_cast<double>(benchFrames);
+    double fps = avgMs > 0.001 ? (1000.0 / avgMs) : 0.0;
+    std::printf("{\"ok\":true,\"frames\":%d,\"totalMs\":%.2f,\"avgMs\":%.4f,\"fps\":%.1f}\n",
+                benchFrames, totalMs, avgMs, fps);
+    std::fflush(stdout);
+    mod->ReleaseGpuResources();
+    mod.reset();
+    host.Shutdown();
+    return 0;
   }
 
   if (!dumpPngPath.empty()) {
@@ -306,14 +343,22 @@ int main(int argc, char** argv) {
     }
 
     bool activeAnim = mod->Tick(nowSec);
-    double intervalSec = (dirty || activeAnim) ? (1.0 / 60.0) : (1.0 / 15.0);
+    double intervalSec = 1.0;
+    DWORD waitMs = 250;
+    if (dirty || host.EditMode() || !pulseClock.stale) {
+      intervalSec = 1.0 / 60.0;
+      waitMs = 6;
+    } else if (activeAnim) {
+      intervalSec = 1.0 / 30.0;
+      waitMs = 20;
+    }
     if (dirty || (nowSec - lastPresentSec) >= intervalSec) {
       host.RenderAndPresent(nowSec, pulseClock, assetsDir, *mod);
       lastPresentSec = nowSec;
       dirty = false;
     }
 
-    DWORD waitMs = activeAnim ? 6 : 16;
-    MsgWaitForMultipleObjectsEx(0, nullptr, waitMs, QS_ALLINPUT, MWMO_INPUTAVAILABLE);
+    HANDLE wakeEv = ws.WakeEvent();
+    MsgWaitForMultipleObjectsEx(wakeEv ? 1 : 0, wakeEv ? &wakeEv : nullptr, waitMs, QS_ALLINPUT, MWMO_INPUTAVAILABLE);
   }
 }

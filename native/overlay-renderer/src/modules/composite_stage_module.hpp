@@ -71,6 +71,7 @@ class CompositeStageModule : public IOverlayModule {
     for (auto& kv : children_) {
       kv.second->ReleaseGpuResources();
     }
+    editBrush_.Reset();
     dashedStroke_.Reset();
     tipFmt_.Reset();
     dimFmt_.Reset();
@@ -418,9 +419,8 @@ class CompositeStageModule : public IOverlayModule {
   }
 
   void RenderEditChrome(const RenderContext& ctx) {
-    EnsureEditResources(ctx.d2dFactory, ctx.dwrite);
-    Microsoft::WRL::ComPtr<ID2D1SolidColorBrush> brush;
-    ctx.d2d->CreateSolidColorBrush(D2D1::ColorF(1, 1, 1, 1), &brush);
+    EnsureEditResources(ctx.d2d, ctx.d2dFactory, ctx.dwrite);
+    ID2D1SolidColorBrush* brush = editBrush_.Get();
     if (!brush) return;
 
     float cw = static_cast<float>(stage_.Config().canvasW);
@@ -428,17 +428,17 @@ class CompositeStageModule : public IOverlayModule {
 
     // Subtle edit frame
     brush->SetColor(D2D1::ColorF(0.22f, 0.74f, 0.97f, 0.72f));
-    ctx.d2d->DrawRectangle(D2D1::RectF(2, 2, cw - 2, ch - 2), brush.Get(), 3.0f);
+    ctx.d2d->DrawRectangle(D2D1::RectF(2, 2, cw - 2, ch - 2), brush, 3.0f);
 
     if (stage_.Config().showSafeZones) {
       brush->SetColor(D2D1::ColorF(0.98f, 0.75f, 0.14f, 0.10f));
       D2D1_RECT_F chatZone = D2D1::RectF(cw * 0.015f, ch * 0.71f, cw * 0.255f, ch * 0.97f);
       D2D1_RECT_F shopZone = D2D1::RectF(cw * 0.805f, ch * 0.75f, cw * 0.985f, ch * 0.97f);
-      ctx.d2d->FillRectangle(chatZone, brush.Get());
-      ctx.d2d->FillRectangle(shopZone, brush.Get());
+      ctx.d2d->FillRectangle(chatZone, brush);
+      ctx.d2d->FillRectangle(shopZone, brush);
       brush->SetColor(D2D1::ColorF(0.98f, 0.75f, 0.14f, 0.75f));
-      ctx.d2d->DrawRectangle(chatZone, brush.Get(), 1.5f, dashedStroke_.Get());
-      ctx.d2d->DrawRectangle(shopZone, brush.Get(), 1.5f, dashedStroke_.Get());
+      ctx.d2d->DrawRectangle(chatZone, brush, 1.5f, dashedStroke_.Get());
+      ctx.d2d->DrawRectangle(shopZone, brush, 1.5f, dashedStroke_.Get());
     }
 
     for (const auto& r : BuildRects()) {
@@ -446,7 +446,7 @@ class CompositeStageModule : public IOverlayModule {
       bool sel = (r.id == selectedId_ || r.id == dragId_);
       brush->SetColor(sel ? D2D1::ColorF(0.91f, 0.47f, 0.98f, 0.92f)
                           : D2D1::ColorF(0.22f, 0.74f, 0.97f, 0.65f));
-      ctx.d2d->DrawRectangle(D2D1::RectF(r.x, r.y, r.x + r.w, r.y + r.h), brush.Get(), sel ? 2.2f : 1.4f, dashedStroke_.Get());
+      ctx.d2d->DrawRectangle(D2D1::RectF(r.x, r.y, r.x + r.w, r.y + r.h), brush, sel ? 2.2f : 1.4f, dashedStroke_.Get());
 
       if (!r.locked) {
         const float hx[8] = {r.x, r.x + r.w * 0.5f, r.x + r.w, r.x + r.w, r.x + r.w, r.x + r.w * 0.5f, r.x, r.x};
@@ -454,10 +454,10 @@ class CompositeStageModule : public IOverlayModule {
         for (int i = 0; i < 8; ++i) {
           D2D1_RECT_F hRc = D2D1::RectF(hx[i] - 4.0f, hy[i] - 4.0f, hx[i] + 4.0f, hy[i] + 4.0f);
           brush->SetColor(D2D1::ColorF(0.03f, 0.05f, 0.10f, 0.95f));
-          ctx.d2d->FillRectangle(hRc, brush.Get());
+          ctx.d2d->FillRectangle(hRc, brush);
           brush->SetColor(sel ? D2D1::ColorF(0.91f, 0.47f, 0.98f, 1.0f)
                               : D2D1::ColorF(0.22f, 0.74f, 0.97f, 1.0f));
-          ctx.d2d->DrawRectangle(hRc, brush.Get(), 1.6f);
+          ctx.d2d->DrawRectangle(hRc, brush, 1.6f);
         }
         if (sel && dimFmt_) {
           wchar_t dimBuf[40];
@@ -466,12 +466,12 @@ class CompositeStageModule : public IOverlayModule {
           float py = std::max(4.0f, r.y - 24.0f);
           D2D1_ROUNDED_RECT dimPill = D2D1::RoundedRect(D2D1::RectF(cx - 48.0f, py, cx + 48.0f, py + 20.0f), 6.0f, 6.0f);
           brush->SetColor(D2D1::ColorF(0.03f, 0.05f, 0.11f, 0.90f));
-          ctx.d2d->FillRoundedRectangle(dimPill, brush.Get());
+          ctx.d2d->FillRoundedRectangle(dimPill, brush);
           brush->SetColor(D2D1::ColorF(0.22f, 0.74f, 0.97f, 0.85f));
-          ctx.d2d->DrawRoundedRectangle(dimPill, brush.Get(), 1.0f);
+          ctx.d2d->DrawRoundedRectangle(dimPill, brush, 1.0f);
           brush->SetColor(D2D1::ColorF(0.96f, 0.98f, 1.0f, 1.0f));
           ctx.d2d->DrawText(dimBuf, static_cast<UINT32>(wcslen(dimBuf)), dimFmt_.Get(),
-                            D2D1::RectF(cx - 46.0f, py, cx + 46.0f, py + 20.0f), brush.Get());
+                            D2D1::RectF(cx - 46.0f, py, cx + 46.0f, py + 20.0f), brush);
         }
       }
     }
@@ -479,18 +479,21 @@ class CompositeStageModule : public IOverlayModule {
     // Floating tip bar at top-center
     brush->SetColor(D2D1::ColorF(0.04f, 0.07f, 0.13f, 0.88f));
     D2D1_ROUNDED_RECT banner = D2D1::RoundedRect(D2D1::RectF(cw * 0.5f - 310, 12, cw * 0.5f + 310, 42), 15, 15);
-    ctx.d2d->FillRoundedRectangle(banner, brush.Get());
+    ctx.d2d->FillRoundedRectangle(banner, brush);
     brush->SetColor(D2D1::ColorF(0.22f, 0.74f, 0.97f, 0.85f));
-    ctx.d2d->DrawRoundedRectangle(banner, brush.Get(), 1.2f);
+    ctx.d2d->DrawRoundedRectangle(banner, brush, 1.2f);
     if (tipFmt_) {
       const wchar_t* msg = L"拖拽移动任意挂件 · 拖四边/四角自由拉伸(按住Shift等比) · Ctrl + Alt + F9 锁定穿透";
       brush->SetColor(D2D1::ColorF(0.95f, 0.98f, 1.0f, 1.0f));
       ctx.d2d->DrawText(msg, static_cast<UINT32>(wcslen(msg)), tipFmt_.Get(),
-                        D2D1::RectF(cw * 0.5f - 300, 14, cw * 0.5f + 300, 40), brush.Get());
+                        D2D1::RectF(cw * 0.5f - 300, 14, cw * 0.5f + 300, 40), brush);
     }
   }
 
-  void EnsureEditResources(ID2D1Factory* factory, IDWriteFactory* dw) {
+  void EnsureEditResources(ID2D1DeviceContext* d2d, ID2D1Factory* factory, IDWriteFactory* dw) {
+    if (d2d && !editBrush_) {
+      d2d->CreateSolidColorBrush(D2D1::ColorF(1, 1, 1, 1), &editBrush_);
+    }
     if (factory && !dashedStroke_) {
       float dashes[2] = {6.0f, 4.0f};
       D2D1_STROKE_STYLE_PROPERTIES props = D2D1::StrokeStyleProperties(
@@ -538,6 +541,7 @@ class CompositeStageModule : public IOverlayModule {
   std::vector<std::string> outboundPayloads_;
   bool pendingEditReq_ = false;
   bool pendingEditVal_ = false;
+  Microsoft::WRL::ComPtr<ID2D1SolidColorBrush> editBrush_;
   Microsoft::WRL::ComPtr<ID2D1StrokeStyle> dashedStroke_;
   Microsoft::WRL::ComPtr<IDWriteTextFormat> tipFmt_;
   Microsoft::WRL::ComPtr<IDWriteTextFormat> dimFmt_;
