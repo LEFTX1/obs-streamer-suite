@@ -45,7 +45,7 @@
 | **📷 自适应摄像头框** | `http://127.0.0.1:3030/cam?obs=1` | 9-Slice 真矢量像素自适应边界、锁定当前比例、等比缩放、粗细/倒角/霓虹发光微调，网页拖拽改动实时联动 OBS，支持联动心率变色与 `?slot=hand` 副摄露手独立边框 |
 | **⌨ 原生键鼠实时映射** | `http://127.0.0.1:3030/input?obs=1` | 基于 **MIT 自研纯 Win32 `RegisterRawInputDevices` (`RIDEV_INPUTSINK`)** 的零外部依赖采集代理 + 浏览器透明源（支持斜切 FPS/技能预设、5 键鼠标+滚轮+晃动感应、实时 KPS/APM、高心率联动加速发光） |
 | **⚙ 外设 / 灵敏度轮播** | `http://127.0.0.1:3030/gear?obs=1` | 自动计算 `eDPI` 与 `cm/360°`，支持多游戏灵敏度档案、外设清单、今日战绩轮播，同时支持 `?solid=1` 免绿幕实底小窗裁边 |
-| **🧩 伴侣全屏透明层** | `http://127.0.0.1:3030/stage` | 全新 **C++17 Direct3D 11 + Direct2D (`CreateSwapChainForComposition`)** 原生真 Alpha 透明渲染端 `suite-overlay.exe`，**免 OBS、免绿幕直接进入抖音直播伴侣「游戏进程 → 允许透明」**，并支持统一画布独立拖动任意组件（快捷键 `Ctrl+Alt+F9`） |
+| **🧩 伴侣全屏透明层** | `http://127.0.0.1:3030/stage` | 全新 **C++17 Direct3D 11 + Direct2D (`HWND SwapChain + DwmExtendFrameIntoClientArea`)** 原生真 Alpha 透明渲染端 `suite-overlay.exe`，**免 OBS、免绿幕直接进入抖音直播伴侣「游戏进程 → 允许透明」**，并支持统一画布独立拖动任意组件（快捷键 `Ctrl+Alt+F9`） |
 
 > **为什么自研 MIT 原生 Raw Input？** 部分竞技游戏启用内核驱动（例如 `OWNeacSafe.sys`）时，传统的全局低级钩子 `WH_KEYBOARD_LL` / `WH_MOUSE_LL`（如 GPL 开源的 `input-overlay`）会被拦截失效；本套件改用 Windows 标准桌面输入管线 `WM_INPUT` (`RIDEV_INPUTSINK`) 并配合同架构本地 `/ws-input` + `/input?obs=1` 透明浏览器源，在合规前提下实现与心率/摄像头框完全一致的网页可视化实时调参体验，且全仓统一采用 **MIT License**。
 

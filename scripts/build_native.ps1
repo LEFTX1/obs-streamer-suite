@@ -63,6 +63,6 @@ if ($Target -eq "all" -or $Target -eq "overlay") {
   $OvObjDir = Join-Path $RepoRoot "native\overlay-renderer\build"
   New-Item -ItemType Directory -Force -Path $OvObjDir | Out-Null
   $OvObj = Join-Path $OvObjDir "main.obj"
-  $OvCmd = "cl /nologo /EHsc /O2 /MT /W4 /WX /utf-8 /std:c++17 /DNOMINMAX /DUNICODE /D_UNICODE /I `"$OvInc`" /I `"$SharedInc`" /Fo`"$OvObj`" /Fe`"$OvOut`" `"$OvSrc`" d3d11.lib dxgi.lib d2d1.lib dwrite.lib dcomp.lib windowscodecs.lib ole32.lib user32.lib gdi32.lib ws2_32.lib"
+  $OvCmd = "cl /nologo /EHsc /O2 /MT /W4 /WX /utf-8 /std:c++17 /DNOMINMAX /DUNICODE /D_UNICODE /I `"$OvInc`" /I `"$SharedInc`" /Fo`"$OvObj`" /Fe`"$OvOut`" `"$OvSrc`" d3d11.lib dxgi.lib d2d1.lib dwrite.lib dwmapi.lib windowscodecs.lib ole32.lib user32.lib gdi32.lib ws2_32.lib"
   Invoke-MsvcCompile -Label "suite-overlay.exe" -CompileCmd $OvCmd -BinPath $OvOut
 }

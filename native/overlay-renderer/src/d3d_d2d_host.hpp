@@ -9,7 +9,7 @@
 #include <windows.h>
 #include <d3d11_1.h>
 #include <d2d1_1.h>
-#include <dcomp.h>
+#include <dwmapi.h>
 #include <dxgi1_3.h>
 #include <dwrite.h>
 #include <objbase.h>
@@ -55,7 +55,7 @@ class D3dD2dHost {
 
     if (!CreateD3dAndD2d(preferWarp)) return false;
     if (showWindow) {
-      if (!CreateCompositionSwapChain()) return false;
+      if (!CreateHwndSwapChain()) return false;
     } else {
       if (!CreateOffscreenTarget()) return false;
     }
@@ -70,9 +70,6 @@ class D3dD2dHost {
     if (d2dContext_) d2dContext_->SetTarget(nullptr);
     d2dTargetBitmap_.Reset();
     offscreenTex_.Reset();
-    dcompVisual_.Reset();
-    dcompTarget_.Reset();
-    dcompDevice_.Reset();
     swapChain_.Reset();
     d2dContext_.Reset();
     d2dDevice_.Reset();
@@ -98,14 +95,15 @@ class D3dD2dHost {
     editMode_ = enabled;
     if (!hwnd_) return;
     LONG_PTR ex = GetWindowLongPtrW(hwnd_, GWL_EXSTYLE);
+    ex |= (WS_EX_APPWINDOW | WS_EX_LAYERED);
+    ex &= ~(WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE);
     if (editMode_) {
       ex &= ~WS_EX_TRANSPARENT;
-      ex &= ~WS_EX_NOACTIVATE;
     } else {
       ex |= WS_EX_TRANSPARENT;
-      ex |= WS_EX_NOACTIVATE;
     }
     SetWindowLongPtrW(hwnd_, GWL_EXSTYLE, ex);
+    SetLayeredWindowAttributes(hwnd_, 0, 255, LWA_ALPHA);
     SetWindowPos(
         hwnd_,
         editMode_ ? HWND_TOPMOST : HWND_NOTOPMOST,
@@ -133,7 +131,7 @@ class D3dD2dHost {
     d2dTargetBitmap_.Reset();
 
     if (swapChain_) {
-      HRESULT hr = swapChain_->ResizeBuffers(2, width_, height_, DXGI_FORMAT_B8G8R8A8_UNORM, 0);
+      HRESULT hr = swapChain_->ResizeBuffers(0, width_, height_, DXGI_FORMAT_B8G8R8A8_UNORM, 0);
       if (SUCCEEDED(hr)) {
         BindTargetBitmap();
       }
@@ -175,7 +173,6 @@ class D3dD2dHost {
 
     if (swapChain_) {
       hr = swapChain_->Present(0, 0);
-      if (dcompDevice_) dcompDevice_->Commit();
       return SUCCEEDED(hr);
     }
     return true;
@@ -272,6 +269,36 @@ class D3dD2dHost {
     return true;
   }
 
+  bool VerifyWindowCaptureReady(std::string& outJson) const {
+    bool hasHwnd = (hwnd_ != nullptr);
+    bool visible = hasHwnd && (IsWindowVisible(hwnd_) != 0);
+    LONG_PTR exStyle = hasHwnd ? GetWindowLongPtrW(hwnd_, GWL_EXSTYLE) : 0;
+    bool isToolWindow = (exStyle & WS_EX_TOOLWINDOW) != 0;
+    bool isAppWindow = (exStyle & WS_EX_APPWINDOW) != 0;
+    bool outputWindowMatches = false;
+    bool formatBgra = false;
+    DXGI_SWAP_CHAIN_DESC desc{};
+    if (swapChain_ && SUCCEEDED(swapChain_->GetDesc(&desc))) {
+      outputWindowMatches = hasHwnd && (desc.OutputWindow == hwnd_);
+      formatBgra = (desc.BufferDesc.Format == DXGI_FORMAT_B8G8R8A8_UNORM);
+    }
+    bool ok = hasHwnd && visible && !isToolWindow && isAppWindow && outputWindowMatches && formatBgra;
+    char buf[384];
+    std::snprintf(
+        buf, sizeof(buf),
+        "{\"ok\":%s,\"visible\":%s,\"toolWindow\":%s,\"appWindow\":%s,"
+        "\"outputWindowMatches\":%s,\"formatBgra\":%s,\"width\":%u,\"height\":%u}",
+        ok ? "true" : "false",
+        visible ? "true" : "false",
+        isToolWindow ? "true" : "false",
+        isAppWindow ? "true" : "false",
+        outputWindowMatches ? "true" : "false",
+        formatBgra ? "true" : "false",
+        width_, height_);
+    outJson = buf;
+    return ok;
+  }
+
  private:
   static LRESULT CALLBACK StaticWndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam) {
     D3dD2dHost* self = nullptr;
@@ -323,6 +350,14 @@ class D3dD2dHost {
           return 0;
         }
         break;
+      case WM_ERASEBKGND:
+        return 1;
+      case WM_PAINT: {
+        PAINTSTRUCT ps{};
+        BeginPaint(hwnd, &ps);
+        EndPaint(hwnd, &ps);
+        return 0;
+      }
       case WM_CLOSE:
         PostQuitMessage(0);
         return 0;
@@ -353,20 +388,27 @@ class D3dD2dHost {
     wc.hCursor = LoadCursorW(nullptr, IDC_ARROW);
     RegisterClassExW(&wc);
 
-    DWORD exStyle = WS_EX_NOREDIRECTIONBITMAP | WS_EX_TOOLWINDOW;
-    if (!editMode_) exStyle |= WS_EX_TRANSPARENT | WS_EX_NOACTIVATE;
+    DWORD exStyle = WS_EX_APPWINDOW | WS_EX_LAYERED;
+    if (!editMode_) exStyle |= WS_EX_TRANSPARENT;
 
     hwnd_ = CreateWindowExW(
         exStyle,
         clsName,
         L"OBS Streamer Suite Overlay",
-        WS_POPUP,
+        WS_POPUP | WS_VISIBLE,
         0, 0, static_cast<int>(width_), static_cast<int>(height_),
         nullptr, nullptr, hInst, this);
     if (!hwnd_) return false;
 
+    SetLayeredWindowAttributes(hwnd_, 0, 255, LWA_ALPHA);
+    MARGINS margins = {-1, -1, -1, -1};
+    DwmExtendFrameIntoClientArea(hwnd_, &margins);
+
     hotkeyRegistered_ = (RegisterHotKey(hwnd_, kEditHotkeyId, MOD_CONTROL | MOD_ALT, VK_F9) != 0);
+    // Double ShowWindow ensures STARTF_USESHOWWINDOW (SW_HIDE from windowsHide:true) on first call does not hide the HWND
     ShowWindow(hwnd_, SW_SHOWNOACTIVATE);
+    ShowWindow(hwnd_, SW_SHOWNA);
+    UpdateWindow(hwnd_);
     if (editMode_) {
       SetWindowPos(hwnd_, HWND_TOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
     }
@@ -411,34 +453,33 @@ class D3dD2dHost {
     return true;
   }
 
-  bool CreateCompositionSwapChain() {
+  bool CreateHwndSwapChain() {
     Microsoft::WRL::ComPtr<IDXGIDevice> dxgiDevice;
     if (FAILED(d3dDevice_.As(&dxgiDevice))) return false;
     Microsoft::WRL::ComPtr<IDXGIAdapter> adapter;
     if (FAILED(dxgiDevice->GetAdapter(&adapter))) return false;
-    Microsoft::WRL::ComPtr<IDXGIFactory2> factory;
+    Microsoft::WRL::ComPtr<IDXGIFactory> factory;
     if (FAILED(adapter->GetParent(IID_PPV_ARGS(&factory)))) return false;
 
-    DXGI_SWAP_CHAIN_DESC1 sd{};
-    sd.Width = width_;
-    sd.Height = height_;
-    sd.Format = DXGI_FORMAT_B8G8R8A8_UNORM;
-    sd.SampleDesc.Count = 1;
+    DXGI_SWAP_CHAIN_DESC sd{};
+    sd.BufferCount = 1;
+    sd.BufferDesc.Width = width_;
+    sd.BufferDesc.Height = height_;
+    sd.BufferDesc.Format = DXGI_FORMAT_B8G8R8A8_UNORM;
+    sd.BufferDesc.RefreshRate.Numerator = 60;
+    sd.BufferDesc.RefreshRate.Denominator = 1;
     sd.BufferUsage = DXGI_USAGE_RENDER_TARGET_OUTPUT;
-    sd.BufferCount = 2;
-    sd.Scaling = DXGI_SCALING_STRETCH;
-    sd.SwapEffect = DXGI_SWAP_EFFECT_FLIP_DISCARD;
-    sd.AlphaMode = DXGI_ALPHA_MODE_PREMULTIPLIED;
+    sd.OutputWindow = hwnd_;
+    sd.SampleDesc.Count = 1;
+    sd.SampleDesc.Quality = 0;
+    sd.Windowed = TRUE;
+    sd.SwapEffect = DXGI_SWAP_EFFECT_DISCARD;
 
-    if (FAILED(factory->CreateSwapChainForComposition(d3dDevice_.Get(), &sd, nullptr, &swapChain_))) {
+    if (FAILED(factory->CreateSwapChain(d3dDevice_.Get(), &sd, &swapChain_))) {
       return false;
     }
-    if (FAILED(DCompositionCreateDevice(dxgiDevice.Get(), IID_PPV_ARGS(&dcompDevice_)))) return false;
-    if (FAILED(dcompDevice_->CreateTargetForHwnd(hwnd_, TRUE, &dcompTarget_))) return false;
-    if (FAILED(dcompDevice_->CreateVisual(&dcompVisual_))) return false;
-    if (FAILED(dcompVisual_->SetContent(swapChain_.Get()))) return false;
-    if (FAILED(dcompTarget_->SetRoot(dcompVisual_.Get()))) return false;
-    return SUCCEEDED(dcompDevice_->Commit());
+    factory->MakeWindowAssociation(hwnd_, DXGI_MWA_NO_ALT_ENTER);
+    return true;
   }
 
   bool CreateOffscreenTarget() {
@@ -485,11 +526,8 @@ class D3dD2dHost {
 
   Microsoft::WRL::ComPtr<ID3D11Device> d3dDevice_;
   Microsoft::WRL::ComPtr<ID3D11DeviceContext> d3dContext_;
-  Microsoft::WRL::ComPtr<IDXGISwapChain1> swapChain_;
+  Microsoft::WRL::ComPtr<IDXGISwapChain> swapChain_;
   Microsoft::WRL::ComPtr<ID3D11Texture2D> offscreenTex_;
-  Microsoft::WRL::ComPtr<IDCompositionDevice> dcompDevice_;
-  Microsoft::WRL::ComPtr<IDCompositionTarget> dcompTarget_;
-  Microsoft::WRL::ComPtr<IDCompositionVisual> dcompVisual_;
   Microsoft::WRL::ComPtr<ID2D1Factory1> d2dFactory_;
   Microsoft::WRL::ComPtr<ID2D1Device> d2dDevice_;
   Microsoft::WRL::ComPtr<ID2D1DeviceContext> d2dContext_;

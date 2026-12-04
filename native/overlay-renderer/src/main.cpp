@@ -67,6 +67,7 @@ int main(int argc, char** argv) {
   bool editMode = false;
   bool demo = false;
   bool selfTest = false;
+  bool verifyWindow = false;
   std::string dumpPngPath;
 
   for (int i = 1; i < argc; ++i) {
@@ -79,6 +80,7 @@ int main(int argc, char** argv) {
     else if (arg == "--edit") editMode = true;
     else if (arg == "--demo") demo = true;
     else if (arg == "--self-test") selfTest = true;
+    else if (arg == "--verify-window") verifyWindow = true;
     else if (arg == "--dump-png" && i + 1 < argc) dumpPngPath = argv[++i];
   }
 
@@ -159,9 +161,38 @@ int main(int argc, char** argv) {
     return 0;
   }
 
+  if (verifyWindow) {
+    suite::native::D3dD2dHost host;
+    if (!host.Init(640, 360, true, editMode, false)) {
+      std::fprintf(stderr, "{\"ok\":false,\"error\":\"window init failed\"}\n");
+      mod->ReleaseGpuResources();
+      mod.reset();
+      host.Shutdown();
+      return 2;
+    }
+    suite::native::SharedPulseClock clk;
+    clk.bpm = 98;
+    clk.stale = false;
+    mod->EnableDemo(2.0);
+    mod->Tick(2.1);
+    bool rendered = host.RenderAndPresent(2.1, clk, ResolveAssetsDir(), *mod);
+    std::string reportJson;
+    bool ready = host.VerifyWindowCaptureReady(reportJson);
+    std::printf("%s\n", reportJson.c_str());
+    std::fflush(stdout);
+    host.SetModule(nullptr);
+    mod->ReleaseGpuResources();
+    mod.reset();
+    host.Shutdown();
+    return (rendered && ready) ? 0 : 5;
+  }
+
+  // Detach hidden console window so capture enumerators see only the D3D11 overlay HWND
+  FreeConsole();
+
   suite::native::D3dD2dHost host;
   if (!host.Init(width, height, true, editMode, false)) {
-    std::fprintf(stderr, "Failed to initialize D3D11 + DirectComposition overlay window.\n");
+    std::fprintf(stderr, "Failed to initialize D3D11 overlay window.\n");
     mod->ReleaseGpuResources();
     mod.reset();
     host.Shutdown();
@@ -236,7 +267,7 @@ int main(int argc, char** argv) {
     }
 
     bool activeAnim = mod->Tick(nowSec);
-    double intervalSec = (dirty || activeAnim) ? (1.0 / 60.0) : 0.5;
+    double intervalSec = (dirty || activeAnim) ? (1.0 / 60.0) : (1.0 / 15.0);
     if (dirty || (nowSec - lastPresentSec) >= intervalSec) {
       host.RenderAndPresent(nowSec, pulseClock, assetsDir, *mod);
       lastPresentSec = nowSec;
