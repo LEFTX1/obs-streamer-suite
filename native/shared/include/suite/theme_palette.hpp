@@ -136,4 +136,12 @@ inline HrVisuals ResolveHrTier(
   return res;
 }
 
+inline float ComputeBeatPulse(double nowSec, float beatSec) {
+  if (beatSec <= 0.05f) return 0.0f;
+  double phase = std::fmod(std::max(0.0, nowSec) / static_cast<double>(beatSec), 1.0);
+  double lub = std::exp(-std::pow(phase - 0.24, 2.0) / 0.0025);
+  double dub = 0.52 * std::exp(-std::pow(phase - 0.42, 2.0) / 0.0038);
+  return static_cast<float>(std::clamp(lub + dub, 0.0, 1.25));
+}
+
 }  // namespace suite

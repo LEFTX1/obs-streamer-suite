@@ -18,6 +18,8 @@ struct StageWidgetSlot {
   float x = 40.0f;
   float y = 40.0f;
   float scale = 1.0f;
+  float scaleX = 1.0f;
+  float scaleY = 1.0f;
   int zIndex = 10;
   bool locked = false;
 };
@@ -45,17 +47,21 @@ struct StageConfig {
 inline StageConfig DefaultStageConfig() {
   StageConfig c;
   c.widgets = {
-      {"pulse", true, 40.0f, 820.0f, 1.0f, 20, false},
-      {"input", true, 640.0f, 820.0f, 1.0f, 30, false},
-      {"cam-main", false, 40.0f, 40.0f, 1.0f, 10, false},
-      {"cam-hand", true, 1480.0f, 670.0f, 1.0f, 15, false},
-      {"gear", true, 1560.0f, 40.0f, 1.0f, 25, false},
+      {"pulse", true, 40.0f, 820.0f, 1.0f, 1.0f, 1.0f, 20, false},
+      {"input-kbd", true, 560.0f, 830.0f, 1.0f, 1.0f, 1.0f, 30, false},
+      {"input-mouse", true, 830.0f, 830.0f, 1.0f, 1.0f, 1.0f, 31, false},
+      {"cam-main", false, 0.0f, 40.0f, 1.0f, 1.0f, 1.0f, 10, false},
+      {"cam-hand", true, 1480.0f, 670.0f, 1.0f, 1.0f, 1.0f, 15, false},
+      {"gear", true, 1520.0f, 40.0f, 1.0f, 1.0f, 1.0f, 25, false},
   };
   return c;
 }
 
 class StageModel {
  public:
+  static constexpr float kEdgeBleed = 120.0f;
+  static constexpr float kMinVisible = 24.0f;
+
   StageModel() : cfg_(DefaultStageConfig()) {}
 
   void ApplyConfigJson(const JsonValue& raw) {
@@ -71,15 +77,42 @@ class StageModel {
     cfg_.autoLaunchNative = src->GetBool("autoLaunchNative", cfg_.autoLaunchNative);
 
     if (const JsonValue* wObj = src->Find("widgets"); wObj && wObj->IsObject()) {
+      const JsonValue* legacyInput = wObj->Find("input");
+      double maxX = std::max(0.0, static_cast<double>(cfg_.canvasW) - kMinVisible);
+      double maxY = std::max(0.0, static_cast<double>(cfg_.canvasH) - kMinVisible);
+      auto applySlotItem = [&](StageWidgetSlot& slot, const JsonValue* item, float dxOffset, int dzOffset) {
+        if (!item || !item->IsObject()) return;
+        slot.enabled = item->GetBool("enabled", slot.enabled);
+        double rx = item->GetDouble("x", slot.x) + dxOffset;
+        double ry = item->GetDouble("y", slot.y);
+        slot.x = static_cast<float>(std::clamp(rx, -static_cast<double>(kEdgeBleed), maxX));
+        slot.y = static_cast<float>(std::clamp(ry, -static_cast<double>(kEdgeBleed), maxY));
+        if (item->Has("scaleX") || item->Has("scaleY")) {
+          double baseS = item->GetDouble("scale", slot.scale);
+          slot.scaleX = static_cast<float>(std::clamp(item->GetDouble("scaleX", baseS), 0.25, 3.0));
+          slot.scaleY = static_cast<float>(std::clamp(item->GetDouble("scaleY", baseS), 0.25, 3.0));
+          slot.scale = 0.5f * (slot.scaleX + slot.scaleY);
+        } else if (item->Has("scale")) {
+          float s = static_cast<float>(std::clamp(item->GetDouble("scale", slot.scale), 0.25, 3.0));
+          slot.scale = s;
+          slot.scaleX = s;
+          slot.scaleY = s;
+        }
+        slot.zIndex = std::clamp(item->GetInt("zIndex", slot.zIndex) + dzOffset, 0, 100);
+        slot.locked = item->GetBool("locked", slot.locked);
+      };
+
       for (auto& slot : cfg_.widgets) {
         const JsonValue* item = wObj->Find(slot.id);
-        if (!item || !item->IsObject()) continue;
-        slot.enabled = item->GetBool("enabled", slot.enabled);
-        slot.x = static_cast<float>(std::clamp(item->GetDouble("x", slot.x), 0.0, static_cast<double>(cfg_.canvasW)));
-        slot.y = static_cast<float>(std::clamp(item->GetDouble("y", slot.y), 0.0, static_cast<double>(cfg_.canvasH)));
-        slot.scale = static_cast<float>(std::clamp(item->GetDouble("scale", slot.scale), 0.3, 2.5));
-        slot.zIndex = std::clamp(item->GetInt("zIndex", slot.zIndex), 0, 100);
-        slot.locked = item->GetBool("locked", slot.locked);
+        if (item && item->IsObject()) {
+          applySlotItem(slot, item, 0.0f, 0);
+        } else if (legacyInput && legacyInput->IsObject()) {
+          if (slot.id == "input-kbd") {
+            applySlotItem(slot, legacyInput, 0.0f, 0);
+          } else if (slot.id == "input-mouse") {
+            applySlotItem(slot, legacyInput, 280.0f, 1);
+          }
+        }
       }
     }
   }
@@ -137,17 +170,20 @@ class StageModel {
       trySnap(g, std::fabs(pos - g));
       trySnap(g - size, std::fabs((pos + size) - g));
     }
-    return std::clamp(best, 0.0f, std::max(0.0f, canvasSize - size));
+    return std::clamp(best, -kEdgeBleed, std::max(0.0f, canvasSize - kMinVisible));
   }
 
-  static void ClampWidget(StageWidgetSlot& slot, float w, float h, int canvasW, int canvasH) {
-    float maxX = std::max(0.0f, static_cast<float>(canvasW) - w);
-    float maxY = std::max(0.0f, static_cast<float>(canvasH) - h);
-    slot.x = std::round(std::clamp(slot.x, 0.0f, maxX));
-    slot.y = std::round(std::clamp(slot.y, 0.0f, maxY));
+  static void ClampWidget(StageWidgetSlot& slot, float /*w*/, float /*h*/, int canvasW, int canvasH) {
+    float maxX = std::max(0.0f, static_cast<float>(canvasW) - kMinVisible);
+    float maxY = std::max(0.0f, static_cast<float>(canvasH) - kMinVisible);
+    slot.x = std::round(std::clamp(slot.x, -kEdgeBleed, maxX));
+    slot.y = std::round(std::clamp(slot.y, -kEdgeBleed, maxY));
   }
 
   std::string SerializeStageConfigMessage(std::string_view editorId = "native-overlay") const {
+    auto round2 = [](float v) -> float {
+      return std::round(std::clamp(v, 0.25f, 3.0f) * 100.0f) / 100.0f;
+    };
     std::ostringstream oss;
     oss << "{\"type\":\"stage_config\",\"config\":{"
         << "\"canvasW\":" << cfg_.canvasW
@@ -164,7 +200,9 @@ class StageModel {
           << "\"enabled\":" << (w.enabled ? "true" : "false")
           << ",\"x\":" << static_cast<int>(std::round(w.x))
           << ",\"y\":" << static_cast<int>(std::round(w.y))
-          << ",\"scale\":" << w.scale
+          << ",\"scale\":" << round2(w.scale)
+          << ",\"scaleX\":" << round2(w.scaleX)
+          << ",\"scaleY\":" << round2(w.scaleY)
           << ",\"zIndex\":" << w.zIndex
           << ",\"locked\":" << (w.locked ? "true" : "false")
           << "}";

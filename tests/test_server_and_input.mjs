@@ -274,11 +274,13 @@ test("unified overlay server integrates /, /cam, /input, /ws-input, and /api/inp
     });
 
     const base = `http://127.0.0.1:${port}`;
-    const [rootRes, camRes, camHandRes, inputRes, gearRes, stageRes, assetRes, healthRes] = await Promise.all([
+    const [rootRes, camRes, camHandRes, inputRes, inputKbdRes, inputMouseRes, gearRes, stageRes, assetRes, healthRes] = await Promise.all([
       fetch(`${base}/`),
       fetch(`${base}/cam`),
       fetch(`${base}/cam?slot=hand`),
       fetch(`${base}/input`),
+      fetch(`${base}/input?part=kbd`),
+      fetch(`${base}/input?part=mouse`),
       fetch(`${base}/gear`),
       fetch(`${base}/stage`),
       fetch(`${base}/assets/clove_low.png`),
@@ -289,6 +291,8 @@ test("unified overlay server integrates /, /cam, /input, /ws-input, and /api/inp
     assert.equal(camRes.status, 200);
     assert.equal(camHandRes.status, 200);
     assert.equal(inputRes.status, 200);
+    assert.equal(inputKbdRes.status, 200);
+    assert.equal(inputMouseRes.status, 200);
     assert.equal(gearRes.status, 200);
     assert.equal(stageRes.status, 200);
     assert.equal(assetRes.status, 200);
@@ -308,10 +312,17 @@ test("unified overlay server integrates /, /cam, /input, /ws-input, and /api/inp
     assert.ok(!gearHtml.includes('color-mix('));
     assert.ok(!gearHtml.includes('<animate '));
     assert.ok(stageHtml.includes('window.__STAGE_CONFIG__='));
+    assert.ok(stageHtml.includes('id="stage-canvas-1920"'));
+    assert.ok(stageHtml.includes('input-kbd'));
+    assert.ok(stageHtml.includes('input-mouse'));
     assert.ok(stageHtml.includes('.resize-h'));
     assert.ok(stageHtml.includes('data-dir="se"'));
     assert.ok(stageHtml.includes('data-act="cam-w"'));
     assert.ok(stageHtml.includes('data-act="cam-h"'));
+    assert.ok(stageHtml.includes('data-act="wid-w"'));
+    assert.ok(stageHtml.includes('data-act="bpm-sync"'));
+    assert.ok(!stageHtml.includes('color-mix('));
+    assert.ok(!stageHtml.includes('<animate '));
     assert.equal(typeof health.nativeOverlay, "object");
 
     assert.ok(rootHtml.includes('id="input-btn"'));
@@ -524,9 +535,21 @@ test("sanitizeGearConfig, sanitizeCamSlot, and sanitizeStageConfig enforce bound
   assert.equal(gear.games[0].dpi, 32000);
   assert.equal(gear.games[0].sens, 0.01);
 
-  const stage = sanitizeStageConfig({ widgets: { input: { x: 9999, scale: 9 } } }, DEFAULT_STAGE_CONFIG);
-  assert.equal(stage.widgets.input.x, 1920);
-  assert.equal(stage.widgets.input.scale, 2.5);
+  const stage = sanitizeStageConfig(
+    { widgets: { "input-kbd": { x: 9999, scaleX: 9, scaleY: 0.1 }, "cam-main": { x: -240 } } },
+    DEFAULT_STAGE_CONFIG
+  );
+  assert.equal(stage.widgets["input-kbd"].x, 1920 - 24);
+  assert.equal(stage.widgets["input-kbd"].scaleX, 3);
+  assert.equal(stage.widgets["input-kbd"].scaleY, 0.25);
+  assert.equal(stage.widgets["cam-main"].x, -120);
+
+  const migrated = sanitizeStageConfig({ widgets: { input: { x: 500, y: 720, scale: 1.2 } } }, DEFAULT_STAGE_CONFIG);
+  assert.equal(migrated.widgets["input-kbd"].x, 500);
+  assert.equal(migrated.widgets["input-kbd"].y, 720);
+  assert.equal(migrated.widgets["input-kbd"].scaleX, 1.2);
+  assert.equal(migrated.widgets["input-mouse"].x, 780);
+  assert.equal(migrated.widgets.input, undefined);
 });
 
 test("server loads persisted cam-config.json on startup", async () => {

@@ -32,7 +32,7 @@ int main() {
     assert(uni.GetString("u") == "中文");
   }
 
-  // 2. Theme & 3-tier HR visuals
+  // 2. Theme, 3-tier HR visuals & ComputeBeatPulse
   {
     auto low = ResolveHrTier(78, 92, 105, false, true);
     auto mid = ResolveHrTier(96, 92, 105, false, true);
@@ -43,6 +43,13 @@ int main() {
     assert(high.camSpeedSec < low.camSpeedSec);
     auto staleHr = ResolveHrTier(120, 92, 105, true, true);
     assert(!staleHr.active);
+
+    float lub = ComputeBeatPulse(0.24, 1.0f);
+    float dub = ComputeBeatPulse(0.42, 1.0f);
+    float base = ComputeBeatPulse(0.85, 1.0f);
+    assert(lub > 0.90f);
+    assert(dub > 0.45f && dub < lub);
+    assert(base < 0.05f);
   }
 
   // 3. InputHudModel geometry, MOUSE_BODY <= 50% clamp, center scaling
@@ -115,6 +122,15 @@ int main() {
     hud.ApplyInputStateJson(wireStatus, 21.0);
     assert(hud.IsActive("A") && hud.IsActive("D"));
     assert(hud.Kps() == 8 && hud.Apm() == 150);
+
+    // Split KeyboardOnly & MouseOnly independent parts
+    auto gBoth = hud.Measure(InputHudPart::Both);
+    auto gKbd = hud.Measure(InputHudPart::KeyboardOnly);
+    auto gMouse = hud.Measure(InputHudPart::MouseOnly);
+    assert(gKbd.showKeyboard && !gKbd.showMouse);
+    assert(!gMouse.showKeyboard && gMouse.showMouse);
+    assert(gMouse.apmHeight == 0.0f);
+    assert(gKbd.vw < gBoth.vw && gMouse.vw < gKbd.vw);
   }
 
   // 4. CamGeometry main vs hand slot + 4 corner badge positions + inputPulse
@@ -146,6 +162,19 @@ int main() {
 
     hand.SetSize(50, 40);
     assert(hand.Config().w == 120 && hand.Config().h == 90);
+
+    // Verify zero left-edge dead padding on cam-main (outer bracket sits within 1px of x=0)
+    CamModel mainFlush("main");
+    JsonValue thickCfg;
+    assert(ParseJson("{\"w\":381,\"h\":258,\"thick\":13.5,\"bpmSync\":true}", thickCfg));
+    mainFlush.ApplyConfigJson(thickCfg);
+    auto flushLow = mainFlush.ComputeGeometry(1.0, 76, 92, 105, false, true, "#ff3b6b");
+    auto flushHigh = mainFlush.ComputeGeometry(1.0, 126, 92, 105, false, true, "#ff3b6b");
+    assert(flushLow.hrActive && flushHigh.hrActive);
+    assert(flushHigh.camSpeedSec < flushLow.camSpeedSec);
+    assert(!flushLow.cornerBrackets.empty());
+    float leftOuterEdge = flushLow.cornerBrackets[0][0].x - flushLow.bracketThick * 0.5f;
+    assert(leftOuterEdge <= 1.01f);
   }
 
   // 5. GearModel defaults & eDPI / cm360 calculation
@@ -174,26 +203,36 @@ int main() {
     assert(gear.TickerStep() == 1);
   }
 
-  // 6. PulseModel ECG wave generation
+  // 6. PulseModel ECG wave generation & continuous gentle breathing when stale
   {
     PulseModel pulse;
+    assert(pulse.Tick(1.0));
+    assert(pulse.Tick(1.5));
+    assert(std::fabs(pulse.SmoothBpm() - 64.0) < 0.5);
     pulse.SetDemo(98, false);
     for (int i = 0; i < 30; ++i) {
-      assert(pulse.Tick(1.0 + i * 0.02));
+      assert(pulse.Tick(1.6 + i * 0.02));
     }
     assert(pulse.Visuals().tier == HrTier::Mid);
+    assert(pulse.SmoothBpm() > 68.0);
   }
 
-  // 7. StageModel hit-test z-order, snapping, serialization round-trip
+  // 7. StageModel 6 widgets, scaleX/scaleY, legacy input migration, edge bleed, snap
   {
     StageModel st;
+    assert(st.FindWidget("input-kbd") != nullptr);
+    assert(st.FindWidget("input-mouse") != nullptr);
+    assert(st.FindWidget("input") == nullptr);
+
     std::vector<StageWidgetRect> rects = {
         {"cam-main", 40, 40, 400, 300, 10, true, false},
-        {"input", 100, 100, 320, 160, 30, true, false},
+        {"input-kbd", 100, 100, 220, 136, 30, true, false},
     };
-    assert(StageModel::HitTestWidget(150, 150, rects) == "input");
+    assert(StageModel::HitTestWidget(150, 150, rects) == "input-kbd");
     float snapped = StageModel::SnapCoordinate(35.0f, 300.0f, 1920.0f, {40.0f, 960.0f}, 10.0f);
     assert(std::fabs(snapped - 40.0f) < 1e-4f);
+    float edgeBleed = StageModel::SnapCoordinate(-24.0f, 300.0f, 1920.0f, {40.0f, 960.0f}, 10.0f);
+    assert(std::fabs(edgeBleed - (-24.0f)) < 1e-4f);
 
     std::string msg = st.SerializeStageConfigMessage("test");
     JsonValue parsed;
@@ -202,7 +241,25 @@ int main() {
     StageModel st2;
     st2.ApplyConfigJson(parsed);
     assert(st2.FindWidget("gear") != nullptr);
-    assert(std::fabs(st2.FindWidget("gear")->x - 1560.0f) < 1e-4f);
+    assert(std::fabs(st2.FindWidget("gear")->x - 1520.0f) < 1e-4f);
+
+    // Legacy "input" migration + independent scaleX/scaleY + negative edge bleed
+    StageModel stLegacy;
+    JsonValue leg;
+    assert(ParseJson("{\"widgets\":{\"input\":{\"x\":500,\"y\":700,\"scale\":1.25},\"cam-main\":{\"x\":-18,\"y\":-10}}}", leg));
+    stLegacy.ApplyConfigJson(leg);
+    assert(std::fabs(stLegacy.FindWidget("input-kbd")->x - 500.0f) < 1e-4f);
+    assert(std::fabs(stLegacy.FindWidget("input-kbd")->scaleX - 1.25f) < 1e-4f);
+    assert(std::fabs(stLegacy.FindWidget("input-mouse")->x - 780.0f) < 1e-4f);
+    assert(std::fabs(stLegacy.FindWidget("cam-main")->x - (-18.0f)) < 1e-4f);
+
+    StageModel stStretch;
+    JsonValue stretch;
+    assert(ParseJson("{\"widgets\":{\"pulse\":{\"scaleX\":1.6,\"scaleY\":0.8,\"x\":-999}}}", stretch));
+    stStretch.ApplyConfigJson(stretch);
+    assert(std::fabs(stStretch.FindWidget("pulse")->scaleX - 1.6f) < 1e-4f);
+    assert(std::fabs(stStretch.FindWidget("pulse")->scaleY - 0.8f) < 1e-4f);
+    assert(std::fabs(stStretch.FindWidget("pulse")->x - (-120.0f)) < 1e-4f);
   }
 
   std::cout << "suite_core_test: ALL ASSERTIONS PASSED\n";

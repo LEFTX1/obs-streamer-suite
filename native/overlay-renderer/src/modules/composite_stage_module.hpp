@@ -21,7 +21,8 @@ class CompositeStageModule : public IOverlayModule {
  public:
   CompositeStageModule() {
     children_["pulse"] = std::make_unique<PulseHeartModule>();
-    children_["input"] = std::make_unique<InputHudModule>();
+    children_["input-kbd"] = std::make_unique<InputHudModule>(InputHudPart::KeyboardOnly);
+    children_["input-mouse"] = std::make_unique<InputHudModule>(InputHudPart::MouseOnly);
     auto cm = std::make_unique<CamFrameModule>("main");
     camMain_ = cm.get();
     children_["cam-main"] = std::move(cm);
@@ -40,7 +41,6 @@ class CompositeStageModule : public IOverlayModule {
       if (!dragging_) {
         stage_.ApplyConfigJson(msg);
       } else {
-        // Keep active drag position; sync metadata flags
         bool nextEdit = msg.Find("config") ? msg.Find("config")->GetBool("editMode", prevEdit) : prevEdit;
         stage_.MutableConfig().editMode = nextEdit;
       }
@@ -118,7 +118,7 @@ class CompositeStageModule : public IOverlayModule {
         return a.zIndex > b.zIndex;
       });
       for (const auto& r : rects) {
-        DragKind hk = HitTestCamResizeHandle(x, y, r);
+        DragKind hk = HitTestResizeHandle(x, y, r);
         if (hk != DragKind::None) {
           activeKind = hk;
           break;
@@ -155,13 +155,12 @@ class CompositeStageModule : public IOverlayModule {
       return a.zIndex > b.zIndex;
     });
     for (const auto& r : rects) {
-      DragKind hk = HitTestCamResizeHandle(x, y, r);
+      DragKind hk = HitTestResizeHandle(x, y, r);
       if (hk != DragKind::None) {
         StageWidgetSlot* slot = stage_.FindWidget(r.id);
-        CamFrameModule* camMod = CamModuleForId(r.id);
-        if (slot && camMod) {
-          float cw = static_cast<float>(stage_.Config().canvasW);
-          float ch = static_cast<float>(stage_.Config().canvasH);
+        auto childIt = children_.find(r.id);
+        if (slot && childIt != children_.end()) {
+          D2D1_SIZE_F baseSz = childIt->second->MeasurePreferredSize();
           dragging_ = true;
           dragKind_ = hk;
           dragId_ = r.id;
@@ -170,10 +169,23 @@ class CompositeStageModule : public IOverlayModule {
           dragStartY_ = y;
           dragOrigX_ = slot->x;
           dragOrigY_ = slot->y;
-          dragOrigW_ = std::clamp(std::round(r.w), 120.0f, cw);
-          dragOrigH_ = std::clamp(std::round(r.h), 90.0f, ch);
-          slot->scale = 1.0f;
-          camMod->SetSize(static_cast<int>(dragOrigW_), static_cast<int>(dragOrigH_));
+          dragBaseW_ = std::max(32.0f, baseSz.width);
+          dragBaseH_ = std::max(24.0f, baseSz.height);
+          dragOrigScaleX_ = slot->scaleX;
+          dragOrigScaleY_ = slot->scaleY;
+          if (CamFrameModule* camMod = CamModuleForId(r.id)) {
+            float cw = static_cast<float>(stage_.Config().canvasW);
+            float ch = static_cast<float>(stage_.Config().canvasH);
+            dragOrigW_ = std::clamp(std::round(r.w), 120.0f, cw);
+            dragOrigH_ = std::clamp(std::round(r.h), 90.0f, ch);
+            slot->scale = 1.0f;
+            slot->scaleX = 1.0f;
+            slot->scaleY = 1.0f;
+            camMod->SetSize(static_cast<int>(dragOrigW_), static_cast<int>(dragOrigH_));
+          } else {
+            dragOrigW_ = std::max(48.0f, r.w);
+            dragOrigH_ = std::max(24.0f, r.h);
+          }
           lastLivePushSec_ = nowSec;
           return true;
         }
@@ -206,8 +218,8 @@ class CompositeStageModule : public IOverlayModule {
     float ch = static_cast<float>(stage_.Config().canvasH);
     if (dragKind_ == DragKind::Move) {
       D2D1_SIZE_F sz = it->second->MeasurePreferredSize();
-      float w = sz.width * slot->scale;
-      float h = sz.height * slot->scale;
+      float w = sz.width * slot->scaleX;
+      float h = sz.height * slot->scaleY;
       float rawX = dragOrigX_ + (x - dragStartX_);
       float rawY = dragOrigY_ + (y - dragStartY_);
       slot->x = StageModel::SnapCoordinate(rawX, w, cw, {40.0f, 960.0f, 1880.0f});
@@ -217,7 +229,10 @@ class CompositeStageModule : public IOverlayModule {
     }
 
     CamFrameModule* camMod = CamModuleForId(dragId_);
-    if (!camMod) return false;
+    float minW = camMod ? 120.0f : std::max(48.0f, dragBaseW_ * 0.25f);
+    float minH = camMod ? 90.0f : std::max(24.0f, dragBaseH_ * 0.25f);
+    float maxWBound = camMod ? cw : (dragBaseW_ * 3.0f);
+    float maxHBound = camMod ? ch : (dragBaseH_ * 3.0f);
 
     float dx = x - dragStartX_;
     float dy = y - dragStartY_;
@@ -232,17 +247,19 @@ class CompositeStageModule : public IOverlayModule {
     bool fromNorth = (dragKind_ == DragKind::N || dragKind_ == DragKind::NE || dragKind_ == DragKind::NW);
 
     if (fromEast) {
-      nw = std::clamp(dragOrigW_ + dx, 120.0f, cw - dragOrigX_);
+      nw = std::clamp(dragOrigW_ + dx, minW, std::min(maxWBound, cw + StageModel::kEdgeBleed - dragOrigX_));
     } else if (fromWest) {
       float right = dragOrigX_ + dragOrigW_;
-      nx = std::clamp(dragOrigX_ + dx, 0.0f, right - 120.0f);
+      float minNx = std::max(-StageModel::kEdgeBleed, right - maxWBound);
+      nx = std::clamp(dragOrigX_ + dx, minNx, right - minW);
       nw = right - nx;
     }
     if (fromSouth) {
-      nh = std::clamp(dragOrigH_ + dy, 90.0f, ch - dragOrigY_);
+      nh = std::clamp(dragOrigH_ + dy, minH, std::min(maxHBound, ch + StageModel::kEdgeBleed - dragOrigY_));
     } else if (fromNorth) {
       float bottom = dragOrigY_ + dragOrigH_;
-      ny = std::clamp(dragOrigY_ + dy, 0.0f, bottom - 90.0f);
+      float minNy = std::max(-StageModel::kEdgeBleed, bottom - maxHBound);
+      ny = std::clamp(dragOrigY_ + dy, minNy, bottom - minH);
       nh = bottom - ny;
     }
 
@@ -250,29 +267,42 @@ class CompositeStageModule : public IOverlayModule {
     bool isCorner = (fromEast || fromWest) && (fromNorth || fromSouth);
     if (isCorner && (GetKeyState(VK_SHIFT) & 0x8000) != 0 && dragOrigW_ > 0.0f && dragOrigH_ > 0.0f) {
       float ratio = dragOrigW_ / dragOrigH_;
-      float maxW = fromWest ? (dragOrigX_ + dragOrigW_) : (cw - dragOrigX_);
-      float maxH = fromNorth ? (dragOrigY_ + dragOrigH_) : (ch - dragOrigY_);
+      float availW = fromWest ? ((dragOrigX_ + dragOrigW_) + StageModel::kEdgeBleed) : (cw + StageModel::kEdgeBleed - dragOrigX_);
+      float availH = fromNorth ? ((dragOrigY_ + dragOrigH_) + StageModel::kEdgeBleed) : (ch + StageModel::kEdgeBleed - dragOrigY_);
+      availW = std::min(maxWBound, availW);
+      availH = std::min(maxHBound, availH);
       float scaleFromW = nw / dragOrigW_;
       float scaleFromH = nh / dragOrigH_;
       float k = (std::fabs(scaleFromW - 1.0f) >= std::fabs(scaleFromH - 1.0f)) ? scaleFromW : scaleFromH;
-      nw = std::clamp(dragOrigW_ * k, 120.0f, maxW);
-      nh = std::clamp(nw / ratio, 90.0f, maxH);
-      nw = std::clamp(nh * ratio, 120.0f, maxW);
+      nw = std::clamp(dragOrigW_ * k, minW, availW);
+      nh = std::clamp(nw / ratio, minH, availH);
+      nw = std::clamp(nh * ratio, minW, availW);
       if (fromWest) nx = (dragOrigX_ + dragOrigW_) - nw;
       if (fromNorth) ny = (dragOrigY_ + dragOrigH_) - nh;
     }
 
-    int finalW = std::clamp(static_cast<int>(std::round(nw)), 120, static_cast<int>(cw));
-    int finalH = std::clamp(static_cast<int>(std::round(nh)), 90, static_cast<int>(ch));
     slot->x = std::round(nx);
     slot->y = std::round(ny);
-    slot->scale = 1.0f;
-    camMod->SetSize(finalW, finalH);
-
-    if (nowSec - lastLivePushSec_ >= 0.05) {
-      lastLivePushSec_ = nowSec;
-      outboundPayloads_.push_back(SerializeCamSizeMessage(camMod->Slot(), finalW, finalH));
-      outboundPayloads_.push_back(stage_.SerializeStageConfigMessage("native-overlay"));
+    if (camMod) {
+      int finalW = std::clamp(static_cast<int>(std::round(nw)), 120, static_cast<int>(cw));
+      int finalH = std::clamp(static_cast<int>(std::round(nh)), 90, static_cast<int>(ch));
+      slot->scale = 1.0f;
+      slot->scaleX = 1.0f;
+      slot->scaleY = 1.0f;
+      camMod->SetSize(finalW, finalH);
+      if (nowSec - lastLivePushSec_ >= 0.05) {
+        lastLivePushSec_ = nowSec;
+        outboundPayloads_.push_back(SerializeCamSizeMessage(camMod->Slot(), finalW, finalH));
+        outboundPayloads_.push_back(stage_.SerializeStageConfigMessage("native-overlay"));
+      }
+    } else {
+      slot->scaleX = std::clamp(nw / dragBaseW_, 0.25f, 3.0f);
+      slot->scaleY = std::clamp(nh / dragBaseH_, 0.25f, 3.0f);
+      slot->scale = 0.5f * (slot->scaleX + slot->scaleY);
+      if (nowSec - lastLivePushSec_ >= 0.05) {
+        lastLivePushSec_ = nowSec;
+        outboundPayloads_.push_back(stage_.SerializeStageConfigMessage("native-overlay"));
+      }
     }
     return true;
   }
@@ -307,7 +337,7 @@ class CompositeStageModule : public IOverlayModule {
       if (it == children_.end()) continue;
 
       D2D1_MATRIX_3X2_F childMat =
-          D2D1::Matrix3x2F::Scale(slot.scale, slot.scale) *
+          D2D1::Matrix3x2F::Scale(slot.scaleX, slot.scaleY) *
           D2D1::Matrix3x2F::Translation(slot.x, slot.y) *
           baseXform;
       ctx.d2d->SetTransform(childMat);
@@ -330,8 +360,8 @@ class CompositeStageModule : public IOverlayModule {
     return nullptr;
   }
 
-  static DragKind HitTestCamResizeHandle(float x, float y, const StageWidgetRect& r) {
-    if (!r.enabled || r.locked || (r.id != "cam-main" && r.id != "cam-hand")) {
+  static DragKind HitTestResizeHandle(float x, float y, const StageWidgetRect& r) {
+    if (!r.enabled || r.locked) {
       return DragKind::None;
     }
     const float cornerR = 14.0f;
@@ -377,8 +407,8 @@ class CompositeStageModule : public IOverlayModule {
           slot.id,
           slot.x,
           slot.y,
-          sz.width * slot.scale,
-          sz.height * slot.scale,
+          sz.width * slot.scaleX,
+          sz.height * slot.scaleY,
           slot.zIndex,
           slot.enabled,
           slot.locked,
@@ -396,7 +426,7 @@ class CompositeStageModule : public IOverlayModule {
     float cw = static_cast<float>(stage_.Config().canvasW);
     float ch = static_cast<float>(stage_.Config().canvasH);
 
-    // Subtle edit frame + banner
+    // Subtle edit frame
     brush->SetColor(D2D1::ColorF(0.22f, 0.74f, 0.97f, 0.72f));
     ctx.d2d->DrawRectangle(D2D1::RectF(2, 2, cw - 2, ch - 2), brush.Get(), 3.0f);
 
@@ -413,12 +443,12 @@ class CompositeStageModule : public IOverlayModule {
 
     for (const auto& r : BuildRects()) {
       if (!r.enabled) continue;
-      bool sel = (r.id == selectedId_);
+      bool sel = (r.id == selectedId_ || r.id == dragId_);
       brush->SetColor(sel ? D2D1::ColorF(0.91f, 0.47f, 0.98f, 0.92f)
                           : D2D1::ColorF(0.22f, 0.74f, 0.97f, 0.65f));
       ctx.d2d->DrawRectangle(D2D1::RectF(r.x, r.y, r.x + r.w, r.y + r.h), brush.Get(), sel ? 2.2f : 1.4f, dashedStroke_.Get());
 
-      if ((r.id == "cam-main" || r.id == "cam-hand") && !r.locked) {
+      if (!r.locked) {
         const float hx[8] = {r.x, r.x + r.w * 0.5f, r.x + r.w, r.x + r.w, r.x + r.w, r.x + r.w * 0.5f, r.x, r.x};
         const float hy[8] = {r.y, r.y, r.y, r.y + r.h * 0.5f, r.y + r.h, r.y + r.h, r.y + r.h, r.y + r.h * 0.5f};
         for (int i = 0; i < 8; ++i) {
@@ -429,34 +459,34 @@ class CompositeStageModule : public IOverlayModule {
                               : D2D1::ColorF(0.22f, 0.74f, 0.97f, 1.0f));
           ctx.d2d->DrawRectangle(hRc, brush.Get(), 1.6f);
         }
-        if (dimFmt_) {
+        if (sel && dimFmt_) {
           wchar_t dimBuf[40];
           std::swprintf(dimBuf, 40, L"%d × %d", static_cast<int>(std::round(r.w)), static_cast<int>(std::round(r.h)));
           float cx = r.x + r.w * 0.5f;
           float py = std::max(4.0f, r.y - 24.0f);
-          D2D1_ROUNDED_RECT dimPill = D2D1::RoundedRect(D2D1::RectF(cx - 46.0f, py, cx + 46.0f, py + 20.0f), 6.0f, 6.0f);
+          D2D1_ROUNDED_RECT dimPill = D2D1::RoundedRect(D2D1::RectF(cx - 48.0f, py, cx + 48.0f, py + 20.0f), 6.0f, 6.0f);
           brush->SetColor(D2D1::ColorF(0.03f, 0.05f, 0.11f, 0.90f));
           ctx.d2d->FillRoundedRectangle(dimPill, brush.Get());
           brush->SetColor(D2D1::ColorF(0.22f, 0.74f, 0.97f, 0.85f));
           ctx.d2d->DrawRoundedRectangle(dimPill, brush.Get(), 1.0f);
           brush->SetColor(D2D1::ColorF(0.96f, 0.98f, 1.0f, 1.0f));
           ctx.d2d->DrawText(dimBuf, static_cast<UINT32>(wcslen(dimBuf)), dimFmt_.Get(),
-                            D2D1::RectF(cx - 44.0f, py, cx + 44.0f, py + 20.0f), brush.Get());
+                            D2D1::RectF(cx - 46.0f, py, cx + 46.0f, py + 20.0f), brush.Get());
         }
       }
     }
 
     // Floating tip bar at top-center
     brush->SetColor(D2D1::ColorF(0.04f, 0.07f, 0.13f, 0.88f));
-    D2D1_ROUNDED_RECT banner = D2D1::RoundedRect(D2D1::RectF(cw * 0.5f - 280, 12, cw * 0.5f + 280, 42), 15, 15);
+    D2D1_ROUNDED_RECT banner = D2D1::RoundedRect(D2D1::RectF(cw * 0.5f - 310, 12, cw * 0.5f + 310, 42), 15, 15);
     ctx.d2d->FillRoundedRectangle(banner, brush.Get());
     brush->SetColor(D2D1::ColorF(0.22f, 0.74f, 0.97f, 0.85f));
     ctx.d2d->DrawRoundedRectangle(banner, brush.Get(), 1.2f);
     if (tipFmt_) {
-      const wchar_t* msg = L"拖拽移动挂件 · 拖摄像头四边/四角自由拉伸宽高 · Ctrl + Alt + F9 锁定穿透";
+      const wchar_t* msg = L"拖拽移动任意挂件 · 拖四边/四角自由拉伸(按住Shift等比) · Ctrl + Alt + F9 锁定穿透";
       brush->SetColor(D2D1::ColorF(0.95f, 0.98f, 1.0f, 1.0f));
       ctx.d2d->DrawText(msg, static_cast<UINT32>(wcslen(msg)), tipFmt_.Get(),
-                        D2D1::RectF(cw * 0.5f - 270, 14, cw * 0.5f + 270, 40), brush.Get());
+                        D2D1::RectF(cw * 0.5f - 300, 14, cw * 0.5f + 300, 40), brush.Get());
     }
   }
 
@@ -500,6 +530,10 @@ class CompositeStageModule : public IOverlayModule {
   float dragOrigY_ = 0.0f;
   float dragOrigW_ = 0.0f;
   float dragOrigH_ = 0.0f;
+  float dragBaseW_ = 100.0f;
+  float dragBaseH_ = 100.0f;
+  float dragOrigScaleX_ = 1.0f;
+  float dragOrigScaleY_ = 1.0f;
   double lastLivePushSec_ = 0.0;
   std::vector<std::string> outboundPayloads_;
   bool pendingEditReq_ = false;

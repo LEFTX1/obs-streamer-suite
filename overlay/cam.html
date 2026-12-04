@@ -1070,7 +1070,10 @@
     H = Math.max(80, Math.round(H));
     var sMul = strokeScale || 1;
     var T = clamp(cfg.thick * sMul, 2, 72);
-    var pad = Math.round(clamp(Math.max(Math.min(W, H) * 0.03, T * 0.72 + 10), 14, Math.min(W, H) * 0.24));
+    var btVal = clamp(Math.max(2.8, T * 0.52), 2.8, 12);
+    var bOff = Math.ceil(btVal * 0.5);
+    var minPad = cfg.showBrackets ? (bOff + btVal * 0.5 + T * 0.5 + 3) : (T * 0.5 + 3);
+    var pad = Math.round(clamp(minPad, 6, Math.min(W, H) * 0.24));
     var fw = Math.max(40, W - pad * 2);
     var fh = Math.max(40, H - pad * 2);
     var cs = Math.round(clamp(cfg.cornerSize * sMul, 4, Math.min(fw, fh) * 0.24));
@@ -1125,19 +1128,18 @@
     // 4-Corner Tactical Brackets (pixel-invariant size so stretching W/H NEVER stretches corners!)
     if (cfg.showBrackets) {
       var arm = Math.round(clamp(Math.min(fw, fh) * 0.14, 18, 44));
-      var bracketGap = Math.round(clamp(T * 0.54 + 3, 5, pad - 2));
-      var bOff = Math.max(2, pad - bracketGap);
       var bw = W - bOff * 2;
       var bh = H - bOff * 2;
-      var bt = clamp(Math.max(2.8, T * 0.52), 2.8, 12).toFixed(1);
+      var bt = btVal.toFixed(1);
+      var acOff = bOff + Math.max(3.5, btVal * 0.5 + 1.5);
       var brk = [];
       brk.push('M ' + bOff + ',' + (bOff + arm) + ' L ' + bOff + ',' + bOff + ' L ' + (bOff + arm) + ',' + bOff);
       brk.push('M ' + (bOff + bw - arm) + ',' + bOff + ' L ' + (bOff + bw) + ',' + bOff + ' L ' + (bOff + bw) + ',' + (bOff + arm));
       brk.push('M ' + (bOff + bw) + ',' + (bOff + bh - arm) + ' L ' + (bOff + bw) + ',' + (bOff + bh) + ' L ' + (bOff + bw - arm) + ',' + (bOff + bh));
       brk.push('M ' + (bOff + arm) + ',' + (bOff + bh) + ' L ' + bOff + ',' + (bOff + bh) + ' L ' + bOff + ',' + (bOff + bh - arm));
       out.push('<path d="' + brk.join(' ') + '" fill="none" stroke="#f8fafc" stroke-opacity="0.94" stroke-width="' + bt + '" stroke-linecap="square" stroke-linejoin="miter"/>');
-      out.push('<path d="M ' + (bOff + 4) + ',' + (bOff + arm * 0.55) + ' L ' + (bOff + 4) + ',' + (bOff + 4) + ' L ' + (bOff + arm * 0.55) + ',' + (bOff + 4) + '" fill="none" stroke="' + c1 + '" stroke-width="2"/>');
-      out.push('<path d="M ' + (bOff + bw - arm * 0.55) + ',' + (bOff + bh - 4) + ' L ' + (bOff + bw - 4) + ',' + (bOff + bh - 4) + ' L ' + (bOff + bw - 4) + ',' + (bOff + bh - arm * 0.55) + '" fill="none" stroke="' + c2 + '" stroke-width="2"/>');
+      out.push('<path d="M ' + acOff + ',' + (bOff + arm * 0.55) + ' L ' + acOff + ',' + acOff + ' L ' + (bOff + arm * 0.55) + ',' + acOff + '" fill="none" stroke="' + c1 + '" stroke-width="2"/>');
+      out.push('<path d="M ' + (bOff + bw - arm * 0.55) + ',' + (bOff + bh - (acOff - bOff)) + ' L ' + (bOff + bw - (acOff - bOff)) + ',' + (bOff + bh - (acOff - bOff)) + ' L ' + (bOff + bw - (acOff - bOff)) + ',' + (bOff + bh - arm * 0.55) + '" fill="none" stroke="' + c2 + '" stroke-width="2"/>');
     }
 
     // LIVE pill badge (4-corner selectable via badgePos)
@@ -1148,7 +1150,7 @@
       var ph = Math.round(clamp(22 + Math.max(0, T - 10) * 0.24, 22, 28));
       var pw = 68;
       var lx = (bPos === 'tr' || bPos === 'br') ? (pad + fw - pw - edgeOff) : (pad + edgeOff);
-      var ly = (bPos === 'bl' || bPos === 'br') ? Math.min(H - ph - 2, pad + fh - Math.round(ph / 2)) : Math.max(2, pad - Math.round(ph / 2));
+      var ly = (bPos === 'bl' || bPos === 'br') ? Math.min(H - ph - 1, pad + fh - Math.round(ph / 2)) : Math.max(1, pad - Math.round(ph / 2));
       var dotX = lx + 13;
       var dotY = ly + ph / 2;
       out.push('<g>');
@@ -1189,7 +1191,7 @@
       var tx = (cfg.showLive && bPos === 'br')
         ? (pad + Math.max(12, cs * 0.65))
         : (pad + fw - tw - Math.max(12, cs * 0.65));
-      var ty = Math.min(H - th - 2, pad + fh - Math.round(th / 2));
+      var ty = Math.min(H - th - 1, pad + fh - Math.round(th / 2));
       var plateD = 'M ' + (tx + 7) + ',' + ty + ' L ' + (tx + tw) + ',' + ty + ' L ' + (tx + tw - 7) + ',' + (ty + th) + ' L ' + tx + ',' + (ty + th) + ' Z';
       out.push('<g id="cam-tag-group">');
       out.push('<path id="cam-tag-plate" d="' + plateD + '" fill="url(#ytCarbonGrad)" stroke="' + c1 + '" stroke-width="1.8"/>');

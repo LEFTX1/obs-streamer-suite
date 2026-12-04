@@ -48,6 +48,8 @@ struct InputHudConfig {
   int fadeMs = 75;
 };
 
+enum class InputHudPart { Both, KeyboardOnly, MouseOnly };
+
 struct HudGeometry {
   float vw = 360.0f;
   float vh = 180.0f;
@@ -66,6 +68,7 @@ struct HudGeometry {
   float mouseScale = 1.0f;
   float halfSkew = 0.0f;
   float apmHeight = 0.0f;
+  bool showKeyboard = true;
   bool showMouse = true;
 };
 
@@ -312,7 +315,7 @@ class InputHudModel {
     return animating;
   }
 
-  HudGeometry Measure() const {
+  HudGeometry Measure(InputHudPart part = InputHudPart::Both) const {
     const auto& rows = GetHudLayoutRows(cfg_.layout);
     float rad = static_cast<float>(cfg_.slant) * 3.14159265f / 180.0f;
     float halfSkew = 0.5f * kKeyH * std::tan(rad);
@@ -329,7 +332,10 @@ class InputHudModel {
     float kbdH = static_cast<float>(rows.size()) * kKeyH +
                  static_cast<float>(rows.empty() ? 0 : rows.size() - 1) * kKeyGap;
 
-    bool showMouse = (cfg_.layout != "compact-keys") && cfg_.showMouse;
+    bool showKeyboard = (part != InputHudPart::MouseOnly);
+    bool showMouse = (part == InputHudPart::MouseOnly)
+                         ? true
+                         : ((part == InputHudPart::Both) && (cfg_.layout != "compact-keys") && cfg_.showMouse);
     float ks = static_cast<float>(cfg_.keyboardScale) / 100.0f;
     float ms = static_cast<float>(cfg_.mouseScale) / 100.0f;
     float mouseH = rows.size() <= 2 ? 98.0f : 118.0f;
@@ -337,35 +343,54 @@ class InputHudModel {
     float mouseGap = static_cast<float>(cfg_.mouseGap);
     float skewBleed = std::ceil(halfSkew) + 2.0f;
 
-    float padLeft = std::ceil(24.0f * std::max(1.0f, ks));
-    float padRight = std::ceil(24.0f * std::max(1.0f, showMouse ? ms : ks));
-    float padY = std::ceil(24.0f * std::max(1.0f, showMouse ? std::max(ks, ms) : ks));
-
     float kbdHalfSpan = (kbdW * 0.5f + skewBleed) * ks;
     float mouseHalfSpan = (mouseW * 0.5f) * ms;
-    float contentH = std::max(kbdH * ks, showMouse ? mouseH * ms : 0.0f);
-    float kbdCx = padLeft + kbdHalfSpan;
-    float midY = padY + contentH * 0.5f;
-    float mouseCx = kbdCx + kbdHalfSpan + mouseGap + mouseHalfSpan;
+    float totalScale = static_cast<float>(cfg_.scale) / 100.0f;
 
     HudGeometry g;
-    g.vw = std::ceil(padLeft + kbdHalfSpan * 2.0f + (showMouse ? mouseGap + mouseHalfSpan * 2.0f : 0.0f) + padRight);
-    g.vh = std::ceil(padY * 2.0f + contentH);
-    g.totalScale = static_cast<float>(cfg_.scale) / 100.0f;
-    g.apmHeight = cfg_.showApm ? 32.0f : 0.0f;
+    if (part == InputHudPart::KeyboardOnly) {
+      float padX = std::ceil(14.0f * std::max(1.0f, ks));
+      float padY = std::ceil(14.0f * std::max(1.0f, ks));
+      float contentH = kbdH * ks;
+      g.kbdCx = padX + kbdHalfSpan;
+      g.midY = padY + contentH * 0.5f;
+      g.vw = std::ceil(padX * 2.0f + kbdHalfSpan * 2.0f);
+      g.vh = std::ceil(padY * 2.0f + contentH);
+      g.apmHeight = cfg_.showApm ? 32.0f : 0.0f;
+    } else if (part == InputHudPart::MouseOnly) {
+      float padX = std::ceil(14.0f * std::max(1.0f, ms));
+      float padY = std::ceil(14.0f * std::max(1.0f, ms));
+      float contentH = mouseH * ms;
+      g.mouseCx = padX + mouseHalfSpan;
+      g.midY = padY + contentH * 0.5f;
+      g.vw = std::ceil(padX * 2.0f + mouseHalfSpan * 2.0f);
+      g.vh = std::ceil(padY * 2.0f + contentH);
+      g.apmHeight = 0.0f;
+    } else {
+      float padLeft = std::ceil(24.0f * std::max(1.0f, ks));
+      float padRight = std::ceil(24.0f * std::max(1.0f, showMouse ? ms : ks));
+      float padY = std::ceil(24.0f * std::max(1.0f, showMouse ? std::max(ks, ms) : ks));
+      float contentH = std::max(kbdH * ks, showMouse ? mouseH * ms : 0.0f);
+      g.kbdCx = padLeft + kbdHalfSpan;
+      g.midY = padY + contentH * 0.5f;
+      g.mouseCx = g.kbdCx + kbdHalfSpan + mouseGap + mouseHalfSpan;
+      g.vw = std::ceil(padLeft + kbdHalfSpan * 2.0f + (showMouse ? mouseGap + mouseHalfSpan * 2.0f : 0.0f) + padRight);
+      g.vh = std::ceil(padY * 2.0f + contentH);
+      g.apmHeight = cfg_.showApm ? 32.0f : 0.0f;
+    }
+
+    g.totalScale = totalScale;
     g.scaledW = std::round(g.vw * g.totalScale);
     g.scaledH = std::round(g.vh * g.totalScale + g.apmHeight);
     g.kbdW = kbdW;
     g.kbdH = kbdH;
-    g.kbdCx = kbdCx;
     g.mouseW = mouseW;
     g.mouseH = mouseH;
-    g.mouseCx = mouseCx;
-    g.midY = midY;
     g.ks = ks;
     g.ms = ms;
     g.mouseScale = (mouseH / 162.0f) * ms;
     g.halfSkew = halfSkew;
+    g.showKeyboard = showKeyboard;
     g.showMouse = showMouse;
     return g;
   }

@@ -250,7 +250,7 @@ export function sanitizeGearConfig(raw, current = DEFAULT_GEAR_CONFIG) {
   };
 }
 
-export const STAGE_WIDGET_IDS = ["pulse", "input", "cam-main", "cam-hand", "gear"];
+export const STAGE_WIDGET_IDS = ["pulse", "input-kbd", "input-mouse", "cam-main", "cam-hand", "gear"];
 
 export const DEFAULT_STAGE_CONFIG = {
   canvasW: 1920,
@@ -259,11 +259,12 @@ export const DEFAULT_STAGE_CONFIG = {
   showSafeZones: false,
   autoLaunchNative: false,
   widgets: {
-    pulse: { enabled: true, x: 40, y: 820, scale: 1, zIndex: 20, locked: false },
-    input: { enabled: true, x: 640, y: 820, scale: 1, zIndex: 30, locked: false },
-    "cam-main": { enabled: false, x: 40, y: 40, scale: 1, zIndex: 10, locked: false },
-    "cam-hand": { enabled: true, x: 1480, y: 670, scale: 1, zIndex: 15, locked: false },
-    gear: { enabled: true, x: 1560, y: 40, scale: 1, zIndex: 25, locked: false },
+    pulse: { enabled: true, x: 40, y: 820, scale: 1, scaleX: 1, scaleY: 1, zIndex: 20, locked: false },
+    "input-kbd": { enabled: true, x: 560, y: 830, scale: 1, scaleX: 1, scaleY: 1, zIndex: 30, locked: false },
+    "input-mouse": { enabled: true, x: 830, y: 830, scale: 1, scaleX: 1, scaleY: 1, zIndex: 31, locked: false },
+    "cam-main": { enabled: false, x: 0, y: 40, scale: 1, scaleX: 1, scaleY: 1, zIndex: 10, locked: false },
+    "cam-hand": { enabled: true, x: 1480, y: 670, scale: 1, scaleX: 1, scaleY: 1, zIndex: 15, locked: false },
+    gear: { enabled: true, x: 1520, y: 40, scale: 1, scaleX: 1, scaleY: 1, zIndex: 25, locked: false },
   },
   editorId: "",
   userEdited: false,
@@ -275,18 +276,58 @@ export function sanitizeStageConfig(raw, current = DEFAULT_STAGE_CONFIG) {
   const src = raw.type === "stage_config" && raw.config ? raw.config : raw;
   const canvasW = Math.round(clampNum(src.canvasW, 640, 3840, current.canvasW ?? 1920));
   const canvasH = Math.round(clampNum(src.canvasH, 360, 2160, current.canvasH ?? 1080));
+  const minX = -120;
+  const minY = -120;
+  const maxX = Math.max(0, canvasW - 24);
+  const maxY = Math.max(0, canvasH - 24);
 
   const widgets = {};
   const srcW = src.widgets && typeof src.widgets === "object" ? src.widgets : {};
+  const legacyInput = srcW.input && typeof srcW.input === "object" ? srcW.input : null;
+
   for (const id of STAGE_WIDGET_IDS) {
     const curSlot = current.widgets?.[id] || DEFAULT_STAGE_CONFIG.widgets[id];
-    const inSlot = srcW[id] && typeof srcW[id] === "object" ? srcW[id] : {};
+    let inSlot = srcW[id] && typeof srcW[id] === "object" ? srcW[id] : null;
+    let dx = 0;
+    let dz = 0;
+    if (!inSlot && legacyInput) {
+      if (id === "input-kbd") {
+        inSlot = legacyInput;
+      } else if (id === "input-mouse") {
+        inSlot = legacyInput;
+        dx = 280;
+        dz = 1;
+      }
+    }
+    inSlot = inSlot || {};
+
+    const curScale = clampNum(curSlot.scale, 0.25, 3, 1);
+    const curScaleX = clampNum(curSlot.scaleX ?? curScale, 0.25, 3, curScale);
+    const curScaleY = clampNum(curSlot.scaleY ?? curScale, 0.25, 3, curScale);
+    let scaleX = curScaleX;
+    let scaleY = curScaleY;
+    let scale = curScale;
+    if (inSlot.scaleX !== undefined || inSlot.scaleY !== undefined) {
+      const baseIn = inSlot.scale !== undefined ? clampNum(inSlot.scale, 0.25, 3, curScale) : null;
+      scaleX = Math.round(clampNum(inSlot.scaleX ?? baseIn ?? curScaleX, 0.25, 3, curScaleX) * 100) / 100;
+      scaleY = Math.round(clampNum(inSlot.scaleY ?? baseIn ?? curScaleY, 0.25, 3, curScaleY) * 100) / 100;
+      scale = Math.round(((scaleX + scaleY) / 2) * 100) / 100;
+    } else if (inSlot.scale !== undefined) {
+      scale = Math.round(clampNum(inSlot.scale, 0.25, 3, curScale) * 100) / 100;
+      scaleX = scale;
+      scaleY = scale;
+    }
+
+    const rawX = inSlot.x !== undefined ? Number(inSlot.x) + dx : curSlot.x;
+    const rawY = inSlot.y !== undefined ? Number(inSlot.y) : curSlot.y;
     widgets[id] = {
       enabled: typeof inSlot.enabled === "boolean" ? inSlot.enabled : !!curSlot.enabled,
-      x: Math.round(clampNum(inSlot.x, 0, canvasW, curSlot.x)),
-      y: Math.round(clampNum(inSlot.y, 0, canvasH, curSlot.y)),
-      scale: Math.round(clampNum(inSlot.scale, 0.3, 2.5, curSlot.scale) * 100) / 100,
-      zIndex: Math.round(clampNum(inSlot.zIndex, 0, 100, curSlot.zIndex)),
+      x: Math.round(clampNum(rawX, minX, maxX, curSlot.x)),
+      y: Math.round(clampNum(rawY, minY, maxY, curSlot.y)),
+      scale,
+      scaleX,
+      scaleY,
+      zIndex: Math.round(clampNum(inSlot.zIndex !== undefined ? Number(inSlot.zIndex) + dz : curSlot.zIndex, 0, 100, curSlot.zIndex)),
       locked: typeof inSlot.locked === "boolean" ? inSlot.locked : !!curSlot.locked,
     };
   }

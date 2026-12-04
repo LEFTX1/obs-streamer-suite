@@ -32,7 +32,20 @@ std::wstring ResolveAssetsDir() {
   return binDir + L"\\assets";
 }
 
-void UpdatePulseClock(const suite::JsonValue& msg, suite::native::SharedPulseClock& clock) {
+void EnableDpiAwareness() {
+  HMODULE user32 = GetModuleHandleW(L"user32.dll");
+  if (user32) {
+    using SetCtxFn = BOOL(WINAPI*)(DPI_AWARENESS_CONTEXT);
+    auto fn = reinterpret_cast<SetCtxFn>(GetProcAddress(user32, "SetProcessDpiAwarenessContext"));
+    if (fn) {
+      // DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2 = ((DPI_AWARENESS_CONTEXT)-4)
+      if (fn(reinterpret_cast<DPI_AWARENESS_CONTEXT>(-4))) return;
+    }
+  }
+  SetProcessDPIAware();
+}
+
+void UpdatePulseClock(const suite::JsonValue& msg, suite::native::SharedPulseClock& clock, double nowSec, double& lastLiveHrSec) {
   std::string t = msg.GetString("type");
   if (t == "style") {
     const suite::JsonValue* st = msg.Find("style");
@@ -47,6 +60,20 @@ void UpdatePulseClock(const suite::JsonValue& msg, suite::native::SharedPulseClo
     clock.bpm = b;
     clock.stale = msg.GetBool("stale", b <= 0);
     if (clock.bpm <= 0) clock.stale = true;
+    if (!clock.stale && clock.bpm > 0) lastLiveHrSec = nowSec;
+  }
+}
+
+void ApplyDemoHrToModule(suite::native::IOverlayModule& mod, int demoBpm, double nowSec) {
+  char buf[128];
+  std::snprintf(buf, sizeof(buf), "{\"type\":\"hr\",\"bpm\":%d,\"connected\":true,\"stale\":false}", demoBpm);
+  suite::JsonValue jv;
+  if (suite::ParseJson(buf, jv)) {
+    mod.OnMessage(jv, nowSec);
+  }
+  mod.EnableDemo(nowSec);
+  for (int i = 0; i < 36; ++i) {
+    mod.Tick(nowSec + i * 0.025);
   }
 }
 
@@ -59,6 +86,7 @@ double SteadySec() {
 }  // namespace
 
 int main(int argc, char** argv) {
+  EnableDpiAwareness();
   std::string modName = "composite";
   std::string slot = "main";
   int port = 3030;
@@ -66,6 +94,7 @@ int main(int argc, char** argv) {
   uint32_t height = 1080;
   bool editMode = false;
   bool demo = false;
+  int demoBpm = 98;
   bool selfTest = false;
   bool verifyWindow = false;
   std::string dumpPngPath;
@@ -79,6 +108,7 @@ int main(int argc, char** argv) {
     else if (arg == "--height" && i + 1 < argc) height = static_cast<uint32_t>(std::atoi(argv[++i]));
     else if (arg == "--edit") editMode = true;
     else if (arg == "--demo") demo = true;
+    else if (arg == "--demo-bpm" && i + 1 < argc) demoBpm = std::clamp(std::atoi(argv[++i]), 0, 240);
     else if (arg == "--self-test") selfTest = true;
     else if (arg == "--verify-window") verifyWindow = true;
     else if (arg == "--dump-png" && i + 1 < argc) dumpPngPath = argv[++i];
@@ -101,11 +131,10 @@ int main(int argc, char** argv) {
       return 2;
     }
     suite::native::SharedPulseClock clk;
-    clk.bpm = 96;
+    clk.bpm = demoBpm;
     clk.stale = false;
-    mod->EnableDemo(1.0);
-    mod->Tick(1.05);
-    bool rendered = host.RenderAndPresent(1.05, clk, ResolveAssetsDir(), *mod);
+    ApplyDemoHrToModule(*mod, demoBpm, 1.0);
+    bool rendered = host.RenderAndPresent(1.9, clk, ResolveAssetsDir(), *mod);
     auto names = reg.ListNames();
     std::printf("{\"ok\":%s,\"selfTest\":\"%s\",\"modules\":[",
                 rendered ? "true" : "false", rendered ? "passed" : "failed");
@@ -130,13 +159,14 @@ int main(int argc, char** argv) {
       return 2;
     }
     suite::native::SharedPulseClock clk;
+    double renderSec = 2.1;
     if (demo) {
-      clk.bpm = 98;
-      clk.stale = false;
-      mod->EnableDemo(2.0);
-      mod->Tick(2.1);
+      clk.bpm = demoBpm;
+      clk.stale = (demoBpm <= 0);
+      ApplyDemoHrToModule(*mod, demoBpm, 2.0);
+      renderSec = 2.9;
     }
-    host.RenderAndPresent(2.1, clk, ResolveAssetsDir(), *mod);
+    host.RenderAndPresent(renderSec, clk, ResolveAssetsDir(), *mod);
     suite::native::AlphaDumpStats stats;
     std::wstring wpath = suite::native::Utf8ToWide(dumpPngPath);
     if (!host.DumpFrameToPng(wpath, stats)) {
@@ -171,11 +201,10 @@ int main(int argc, char** argv) {
       return 2;
     }
     suite::native::SharedPulseClock clk;
-    clk.bpm = 98;
+    clk.bpm = demoBpm;
     clk.stale = false;
-    mod->EnableDemo(2.0);
-    mod->Tick(2.1);
-    bool rendered = host.RenderAndPresent(2.1, clk, ResolveAssetsDir(), *mod);
+    ApplyDemoHrToModule(*mod, demoBpm, 2.0);
+    bool rendered = host.RenderAndPresent(2.9, clk, ResolveAssetsDir(), *mod);
     std::string reportJson;
     bool ready = host.VerifyWindowCaptureReady(reportJson);
     std::printf("%s\n", reportJson.c_str());
@@ -207,10 +236,11 @@ int main(int argc, char** argv) {
 
   suite::native::SharedPulseClock pulseClock;
   std::wstring assetsDir = ResolveAssetsDir();
+  double lastLiveHrSec = 0.0;
   if (demo) {
-    pulseClock.bpm = 98;
-    pulseClock.stale = false;
-    mod->EnableDemo(SteadySec());
+    pulseClock.bpm = demoBpm;
+    pulseClock.stale = (demoBpm <= 0);
+    ApplyDemoHrToModule(*mod, demoBpm, SteadySec());
   }
 
   bool dirty = true;
@@ -237,10 +267,19 @@ int main(int argc, char** argv) {
     for (const auto& raw : inbound) {
       suite::JsonValue jv;
       if (suite::ParseJson(raw, jv)) {
-        UpdatePulseClock(jv, pulseClock);
+        UpdatePulseClock(jv, pulseClock, nowSec, lastLiveHrSec);
         mod->OnMessage(jv, nowSec);
         dirty = true;
       }
+    }
+    if (!demo && !pulseClock.stale && lastLiveHrSec > 0.0 && (nowSec - lastLiveHrSec) > 16.0) {
+      pulseClock.stale = true;
+      pulseClock.bpm = 0;
+      suite::JsonValue staleJv;
+      if (suite::ParseJson("{\"type\":\"hr\",\"bpm\":0,\"connected\":false,\"stale\":true}", staleJv)) {
+        mod->OnMessage(staleJv, nowSec);
+      }
+      dirty = true;
     }
 
     bool reqEdit = false;

@@ -100,12 +100,17 @@ struct CamLayoutGeometry {
   float fw = 608.0f;
   float fh = 328.0f;
   float T = 6.0f;
+  float bracketThick = 4.0f;
   float cs = 18.0f;
   float sheenHalf = 64.0f;
   float sheenW = 2.0f;
   bool showLive = true;
   bool showBar = true;
   bool showBrackets = true;
+  bool hrActive = false;
+  float beatSec = 1.0f;
+  float camSpeedSec = 4.4f;
+  float hrGlowBonus = 0.0f;
   CamRect livePill;
   Pt2 liveDotCenter;
   CamRect barTrack;
@@ -198,8 +203,13 @@ class CamModel {
     g.W = static_cast<float>(std::clamp(cfg_.w, 120, 1920));
     g.H = static_cast<float>(std::clamp(cfg_.h, 80, 1080));
     g.T = std::clamp(cfg_.thick, 2.0f, 36.0f);
+    g.bracketThick = std::clamp(std::max(2.8f, g.T * 0.52f), 2.8f, 12.0f);
+    float bOff = std::ceil(g.bracketThick * 0.5f);
     float minDim = std::min(g.W, g.H);
-    g.pad = std::round(std::clamp(std::max(minDim * 0.03f, g.T * 0.72f + 10.0f), 14.0f, minDim * 0.24f));
+    float minPad = cfg_.showBrackets
+                       ? (bOff + g.bracketThick * 0.5f + g.T * 0.5f + 3.0f)
+                       : (g.T * 0.5f + 3.0f);
+    g.pad = std::round(std::clamp(minPad, 6.0f, minDim * 0.24f));
     g.fw = std::max(40.0f, g.W - g.pad * 2.0f);
     g.fh = std::max(40.0f, g.H - g.pad * 2.0f);
     g.cs = std::round(std::clamp(static_cast<float>(cfg_.cornerSize), 4.0f, std::min(g.fw, g.fh) * 0.24f));
@@ -207,17 +217,25 @@ class CamModel {
     g.effC1 = ParseHexColor(cfg_.c1);
     g.effC2 = ParseHexColor(cfg_.c2);
     std::string bpmTag;
+    float hrBeat = 0.0f;
     if (cfg_.bpmSync && !liveStale && liveBpm > 0) {
       HrVisuals hr = ResolveHrTier(liveBpm, midBpm, highBpm, liveStale, zoneColor, customColor, cfg_.c2);
       g.effC1 = hr.camC1;
       g.effC2 = hr.camC2;
+      g.hrActive = true;
+      g.beatSec = hr.beatSec;
+      g.camSpeedSec = hr.camSpeedSec;
+      g.hrGlowBonus = hr.glowBonus;
+      hrBeat = ComputeBeatPulse(nowSec, hr.beatSec);
       bpmTag = std::to_string(liveBpm) + " BPM";
     }
 
     float pBoost = pulseStrength(nowSec);
-    g.effGlow = std::clamp(static_cast<float>(cfg_.glow) / 100.0f + pBoost * 0.35f, 0.0f, 1.0f);
-    if (pBoost > 0.01f) {
-      g.effC1 = MixColor(g.effC1, Rgba{1.0f, 1.0f, 1.0f, 1.0f}, pBoost * 0.28f);
+    float baseGlow = static_cast<float>(cfg_.glow) / 100.0f;
+    float hrGlowAdd = g.hrActive ? (hrBeat * (g.hrGlowBonus / 100.0f) * 0.85f) : 0.0f;
+    g.effGlow = std::clamp(baseGlow + pBoost * 0.35f + hrGlowAdd, 0.0f, 1.0f);
+    if (pBoost > 0.01f || hrBeat > 0.05f) {
+      g.effC1 = MixColor(g.effC1, Rgba{1.0f, 1.0f, 1.0f, 1.0f}, std::clamp(pBoost * 0.28f + hrBeat * 0.14f, 0.0f, 0.36f));
     }
 
     g.outerPoly = BuildChamferPolygon(
@@ -236,10 +254,9 @@ class CamModel {
     g.showBrackets = cfg_.showBrackets;
     if (cfg_.showBrackets) {
       float arm = std::round(std::clamp(std::min(g.fw, g.fh) * 0.14f, 18.0f, 44.0f));
-      float bracketGap = std::round(std::clamp(g.T * 0.54f + 3.0f, 5.0f, g.pad - 2.0f));
-      float bOff = std::max(2.0f, g.pad - bracketGap);
       float bw = g.W - bOff * 2.0f;
       float bh = g.H - bOff * 2.0f;
+      float acOff = bOff + std::max(3.5f, g.bracketThick * 0.5f + 1.5f);
       g.cornerBrackets = {
           {{bOff, bOff + arm}, {bOff, bOff}, {bOff + arm, bOff}},
           {{bOff + bw - arm, bOff}, {bOff + bw, bOff}, {bOff + bw, bOff + arm}},
@@ -247,8 +264,8 @@ class CamModel {
           {{bOff + arm, bOff + bh}, {bOff, bOff + bh}, {bOff, bOff + bh - arm}},
       };
       g.accentCorners = {
-          {{bOff + 4.0f, bOff + arm * 0.55f}, {bOff + 4.0f, bOff + 4.0f}, {bOff + arm * 0.55f, bOff + 4.0f}},
-          {{bOff + bw - arm * 0.55f, bOff + bh - 4.0f}, {bOff + bw - 4.0f, bOff + bh - 4.0f}, {bOff + bw - 4.0f, bOff + bh - arm * 0.55f}},
+          {{acOff, bOff + arm * 0.55f}, {acOff, acOff}, {bOff + arm * 0.55f, acOff}},
+          {{bOff + bw - arm * 0.55f, bOff + bh - (acOff - bOff)}, {bOff + bw - (acOff - bOff), bOff + bh - (acOff - bOff)}, {bOff + bw - (acOff - bOff), bOff + bh - arm * 0.55f}},
       };
     }
 
@@ -261,8 +278,8 @@ class CamModel {
                      ? (g.pad + g.fw - pw - edgeMargin)
                      : (g.pad + edgeMargin);
       float ly = (cfg_.badgePos == "bl" || cfg_.badgePos == "br")
-                     ? std::min(g.H - ph - 2.0f, g.pad + g.fh - std::round(ph * 0.5f))
-                     : std::max(2.0f, g.pad - std::round(ph * 0.5f));
+                     ? std::min(g.H - ph - 1.0f, g.pad + g.fh - std::round(ph * 0.5f))
+                     : std::max(1.0f, g.pad - std::round(ph * 0.5f));
       g.livePill = {lx, ly, pw, ph};
       g.liveDotCenter = {lx + 13.0f, ly + ph * 0.5f};
     }
@@ -280,7 +297,7 @@ class CamModel {
       float tx = liveAtBottomRight
                      ? (g.pad + std::max(12.0f, g.cs * 0.65f))
                      : (g.pad + g.fw - tw - std::max(12.0f, g.cs * 0.65f));
-      float ty = std::min(g.H - th - 2.0f, g.pad + g.fh - std::round(th * 0.5f));
+      float ty = std::min(g.H - th - 1.0f, g.pad + g.fh - std::round(th * 0.5f));
       if (liveAtBottomRight && liveAtBottomLeft) tx += 76.0f;
       g.tagPlate = {tx, ty, tw, th};
     }

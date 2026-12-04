@@ -79,7 +79,7 @@ class CamFrameModule : public IOverlayModule {
       }
       brush->SetColor(D2D1::ColorF(9.0f / 255.0f, 11.0f / 255.0f, 16.0f / 255.0f, 0.88f));
       ctx.d2d->DrawRoundedRectangle(rrOuter, brush.Get(), g.T + 3.5f);
-      DrawRimGradRounded(ctx.d2d, g, rrOuter);
+      DrawRimGradRounded(ctx.d2d, g, ctx.nowSec, rrOuter);
     } else {
       if (g.effGlow > 0.0f) {
         brush->SetColor(ToD2D(g.effC1, 0.15f * g.effGlow));
@@ -95,12 +95,8 @@ class CamFrameModule : public IOverlayModule {
           {0.52f, ToD2D(g.effC2)},
           {1.0f, ToD2D(g.effC1)},
       };
-      Microsoft::WRL::ComPtr<ID2D1GradientStopCollection> sc;
       Microsoft::WRL::ComPtr<ID2D1LinearGradientBrush> rimBrush;
-      if (SUCCEEDED(ctx.d2d->CreateGradientStopCollection(stops, 3, &sc)) &&
-          SUCCEEDED(ctx.d2d->CreateLinearGradientBrush(
-              D2D1::LinearGradientBrushProperties(D2D1::Point2F(0, 0), D2D1::Point2F(g.W, g.H)),
-              sc.Get(), &rimBrush))) {
+      if (CreateRimGradientBrush(ctx.d2d, g, ctx.nowSec, stops, rimBrush)) {
         ctx.d2d->DrawGeometry(outerGeo.Get(), rimBrush.Get(), g.T, roundStroke_.Get());
       }
     }
@@ -116,19 +112,19 @@ class CamFrameModule : public IOverlayModule {
       ctx.d2d->DrawLine(D2D1::Point2F(midX - g.sheenHalf, g.pad), D2D1::Point2F(midX + g.sheenHalf, g.pad),
                         brush.Get(), g.sheenW, roundStroke_.Get());
 
-      float bt = std::clamp(std::max(2.8f, g.T * 0.52f), 2.8f, 12.0f);
+      float bt = g.bracketThick;
       brush->SetColor(D2D1::ColorF(0.97f, 0.98f, 0.99f, 0.94f));
       for (const auto& poly : g.cornerBrackets) {
         Microsoft::WRL::ComPtr<ID2D1PathGeometry> bGeo;
         if (SUCCEEDED(CreatePolygonGeometry(ctx.d2dFactory, toD2dPts(poly), false, bGeo))) {
-          ctx.d2d->DrawGeometry(bGeo.Get(), brush.Get(), bt);
+          ctx.d2d->DrawGeometry(bGeo.Get(), brush.Get(), bt, bracketStroke_.Get());
         }
       }
       for (size_t i = 0; i < g.accentCorners.size(); ++i) {
         brush->SetColor(ToD2D(i == 0 ? g.effC1 : g.effC2));
         Microsoft::WRL::ComPtr<ID2D1PathGeometry> aGeo;
         if (SUCCEEDED(CreatePolygonGeometry(ctx.d2dFactory, toD2dPts(g.accentCorners[i]), false, aGeo))) {
-          ctx.d2d->DrawGeometry(aGeo.Get(), brush.Get(), 2.0f);
+          ctx.d2d->DrawGeometry(aGeo.Get(), brush.Get(), 2.0f, bracketStroke_.Get());
         }
       }
     }
@@ -142,7 +138,8 @@ class CamFrameModule : public IOverlayModule {
       brush->SetColor(D2D1::ColorF(15.0f / 255.0f, 17.0f / 255.0f, 24.0f / 255.0f, 1.0f));
       ctx.d2d->DrawRoundedRectangle(pill, brush.Get(), 2.0f);
 
-      float dotPulse = 0.55f + 0.45f * std::sin(static_cast<float>(ctx.nowSec * 4.6));
+      double dotSpeed = g.hrActive ? (6.28318 / std::max(0.25f, g.beatSec)) : 4.6;
+      float dotPulse = 0.55f + 0.45f * std::sin(static_cast<float>(ctx.nowSec * dotSpeed));
       brush->SetColor(D2D1::ColorF(1, 1, 1, dotPulse));
       ctx.d2d->FillEllipse(D2D1::Ellipse(D2D1::Point2F(g.liveDotCenter.x, g.liveDotCenter.y), 3.6f, 3.6f), brush.Get());
       brush->SetColor(D2D1::ColorF(1, 1, 1, 1.0f));
@@ -205,23 +202,45 @@ class CamFrameModule : public IOverlayModule {
 
   void ReleaseGpuResources() override {
     roundStroke_.Reset();
+    bracketStroke_.Reset();
     liveFmt_.Reset();
     tagFmt_.Reset();
   }
 
  private:
-  void DrawRimGradRounded(ID2D1DeviceContext* d2d, const CamLayoutGeometry& g, const D2D1_ROUNDED_RECT& rr) {
+  static bool CreateRimGradientBrush(
+      ID2D1DeviceContext* d2d,
+      const CamLayoutGeometry& g,
+      double nowSec,
+      const D2D1_GRADIENT_STOP (&stops)[3],
+      Microsoft::WRL::ComPtr<ID2D1LinearGradientBrush>& outBrush) {
+    Microsoft::WRL::ComPtr<ID2D1GradientStopCollection> sc;
+    if (FAILED(d2d->CreateGradientStopCollection(stops, 3, &sc))) return false;
+    D2D1_POINT_2F p0 = D2D1::Point2F(0.0f, 0.0f);
+    D2D1_POINT_2F p1 = D2D1::Point2F(g.W, g.H);
+    if (g.hrActive && g.camSpeedSec > 0.1f) {
+      double angle = nowSec * (6.28318530718 / static_cast<double>(g.camSpeedSec));
+      float cx = g.W * 0.5f;
+      float cy = g.H * 0.5f;
+      float rx = g.W * 0.52f;
+      float ry = g.H * 0.52f;
+      float cs = std::cos(static_cast<float>(angle));
+      float sn = std::sin(static_cast<float>(angle));
+      p0 = D2D1::Point2F(cx - cs * rx, cy - sn * ry);
+      p1 = D2D1::Point2F(cx + cs * rx, cy + sn * ry);
+    }
+    return SUCCEEDED(d2d->CreateLinearGradientBrush(
+        D2D1::LinearGradientBrushProperties(p0, p1), sc.Get(), &outBrush));
+  }
+
+  void DrawRimGradRounded(ID2D1DeviceContext* d2d, const CamLayoutGeometry& g, double nowSec, const D2D1_ROUNDED_RECT& rr) {
     D2D1_GRADIENT_STOP stops[3] = {
         {0.0f, ToD2D(g.effC1)},
         {0.52f, ToD2D(g.effC2)},
         {1.0f, ToD2D(g.effC1)},
     };
-    Microsoft::WRL::ComPtr<ID2D1GradientStopCollection> sc;
     Microsoft::WRL::ComPtr<ID2D1LinearGradientBrush> rimBrush;
-    if (SUCCEEDED(d2d->CreateGradientStopCollection(stops, 3, &sc)) &&
-        SUCCEEDED(d2d->CreateLinearGradientBrush(
-            D2D1::LinearGradientBrushProperties(D2D1::Point2F(0, 0), D2D1::Point2F(g.W, g.H)),
-            sc.Get(), &rimBrush))) {
+    if (CreateRimGradientBrush(d2d, g, nowSec, stops, rimBrush)) {
       d2d->DrawRoundedRectangle(rr, rimBrush.Get(), g.T);
     }
   }
@@ -231,6 +250,11 @@ class CamFrameModule : public IOverlayModule {
       D2D1_STROKE_STYLE_PROPERTIES props = D2D1::StrokeStyleProperties(
           D2D1_CAP_STYLE_ROUND, D2D1_CAP_STYLE_ROUND, D2D1_CAP_STYLE_ROUND, D2D1_LINE_JOIN_ROUND);
       factory->CreateStrokeStyle(props, nullptr, 0, &roundStroke_);
+    }
+    if (factory && !bracketStroke_) {
+      D2D1_STROKE_STYLE_PROPERTIES props = D2D1::StrokeStyleProperties(
+          D2D1_CAP_STYLE_SQUARE, D2D1_CAP_STYLE_SQUARE, D2D1_CAP_STYLE_FLAT, D2D1_LINE_JOIN_MITER, 10.0f);
+      factory->CreateStrokeStyle(props, nullptr, 0, &bracketStroke_);
     }
     if (dw && !liveFmt_) {
       dw->CreateTextFormat(L"Bahnschrift", nullptr, DWRITE_FONT_WEIGHT_BLACK, DWRITE_FONT_STYLE_NORMAL,
@@ -250,6 +274,7 @@ class CamFrameModule : public IOverlayModule {
   std::string slot_;
   CamModel model_;
   Microsoft::WRL::ComPtr<ID2D1StrokeStyle> roundStroke_;
+  Microsoft::WRL::ComPtr<ID2D1StrokeStyle> bracketStroke_;
   Microsoft::WRL::ComPtr<IDWriteTextFormat> liveFmt_;
   Microsoft::WRL::ComPtr<IDWriteTextFormat> tagFmt_;
 };

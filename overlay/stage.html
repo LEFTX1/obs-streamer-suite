@@ -39,10 +39,10 @@
   .brand-sub { font-size: 11px; color: #94a3b8; }
   .top-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
   .tb-btn {
-    height: 32px; padding: 0 12px; border-radius: 8px;
+    height: 30px; padding: 0 11px; border-radius: 8px;
     border: 1px solid rgba(148, 163, 184, 0.24);
     background: rgba(30, 41, 59, 0.56);
-    color: #e2e8f0; font-size: 12px; font-weight: 700;
+    color: #e2e8f0; font-size: 11.5px; font-weight: 700;
     cursor: pointer; text-decoration: none;
     display: inline-flex; align-items: center; gap: 5px;
     font-family: var(--font-ui);
@@ -55,27 +55,79 @@
   #workspace { flex: 1; display: flex; min-height: 0; }
   #canvas-stage {
     flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center;
-    padding: 20px; position: relative; overflow: hidden;
+    padding: 12px 18px; position: relative; overflow: hidden;
     background: radial-gradient(circle at 50% 45%, rgba(56, 189, 248, 0.08), transparent 62%), #070b14;
+  }
+
+  #preview-toolbar {
+    width: min(100%, 1080px);
+    display: flex; align-items: center; justify-content: space-between; gap: 10px;
+    flex-wrap: wrap;
+    margin-bottom: 8px;
+    padding: 6px 10px;
+    border-radius: 10px;
+    background: rgba(12, 18, 32, 0.88);
+    border: 1px solid rgba(148, 163, 184, 0.18);
+  }
+  .pt-group { display: flex; align-items: center; gap: 5px; flex-wrap: wrap; }
+  .pt-label { font-size: 11px; color: #94a3b8; font-weight: 800; margin-right: 3px; }
+  .pt-btn {
+    height: 25px; padding: 0 9px; border-radius: 6px;
+    border: 1px solid rgba(148, 163, 184, 0.22);
+    background: rgba(15, 23, 42, 0.78);
+    color: #cbd5e1; font-size: 11px; font-weight: 700;
+    cursor: pointer; font-family: var(--font-ui);
+    display: inline-flex; align-items: center; gap: 4px;
+  }
+  .pt-btn:hover { border-color: rgba(56, 189, 248, 0.55); color: #fff; }
+  .pt-btn.active { border-color: #38bdf8; background: rgba(14, 165, 233, 0.24); color: #e0f2fe; }
+  .pt-btn.tier-low.active { border-color: #38bdf8; background: rgba(56, 189, 248, 0.24); color: #e0f2fe; }
+  .pt-btn.tier-mid.active { border-color: #e879f9; background: rgba(232, 121, 249, 0.24); color: #fae8ff; }
+  .pt-btn.tier-high.active { border-color: #ff3b6b; background: rgba(255, 59, 107, 0.26); color: #ffe4e6; }
+  .hr-pill {
+    padding: 3px 9px; border-radius: 999px; font-size: 11px; font-weight: 800;
+    font-family: var(--font-mono);
+    background: rgba(15, 23, 42, 0.92);
+    border: 1px solid rgba(56, 189, 248, 0.45);
+    color: #bae6fd;
   }
 
   #stage-frame {
     position: relative;
-    width: min(100%, 1040px);
+    width: min(100%, 1080px);
     aspect-ratio: 16 / 9;
-    max-height: calc(100vh - 130px);
+    max-height: calc(100vh - 178px);
     border-radius: 12px;
     border: 1.5px solid rgba(56, 189, 248, 0.35);
+    overflow: hidden;
+    box-shadow: 0 20px 56px rgba(0, 0, 0, 0.55);
+  }
+  #stage-frame.bg-game {
+    background:
+      radial-gradient(circle at 24% 34%, rgba(255, 70, 85, 0.16), transparent 46%),
+      radial-gradient(circle at 76% 62%, rgba(56, 189, 248, 0.14), transparent 50%),
+      linear-gradient(155deg, #0b1220 0%, #111827 52%, #070b14 100%);
+  }
+  #stage-frame.bg-checker {
     background-image:
-      linear-gradient(45deg, rgba(255,255,255,0.03) 25%, transparent 25%),
-      linear-gradient(-45deg, rgba(255,255,255,0.03) 25%, transparent 25%),
-      linear-gradient(45deg, transparent 75%, rgba(255,255,255,0.03) 75%),
-      linear-gradient(-45deg, transparent 75%, rgba(255,255,255,0.03) 75%);
+      linear-gradient(45deg, rgba(255,255,255,0.04) 25%, transparent 25%),
+      linear-gradient(-45deg, rgba(255,255,255,0.04) 25%, transparent 25%),
+      linear-gradient(45deg, transparent 75%, rgba(255,255,255,0.04) 75%),
+      linear-gradient(-45deg, transparent 75%, rgba(255,255,255,0.04) 75%);
     background-size: 28px 28px;
     background-position: 0 0, 0 14px, 14px -14px, -14px 0;
     background-color: #0b1120;
-    overflow: hidden;
-    box-shadow: 0 20px 56px rgba(0, 0, 0, 0.55);
+  }
+  #stage-frame.bg-light {
+    background:
+      linear-gradient(135deg, #e2e8f0 0%, #f8fafc 48%, #cbd5e1 100%);
+  }
+
+  #stage-canvas-1920 {
+    position: absolute;
+    left: 0; top: 0;
+    width: 1920px; height: 1080px;
+    transform-origin: 0 0;
   }
 
   #safe-zones-layer {
@@ -84,100 +136,114 @@
   #safe-zones-layer.visible { display: block; }
   .safe-zone {
     position: absolute;
-    border: 1.5px dashed rgba(251, 191, 36, 0.65);
+    border: 3px dashed rgba(251, 191, 36, 0.65);
     background: rgba(251, 191, 36, 0.08);
-    border-radius: 8px;
+    border-radius: 14px;
     color: #fde68a;
-    font-size: 11px;
+    font-size: 20px;
     font-weight: 800;
-    padding: 6px 8px;
+    padding: 14px 18px;
   }
 
   .snap-line {
     position: absolute;
     pointer-events: none;
-    background: rgba(56, 189, 248, 0.78);
+    background: rgba(56, 189, 248, 0.85);
     display: none;
     z-index: 80;
   }
-  .snap-line.v { top: 0; bottom: 0; width: 1px; }
-  .snap-line.h { left: 0; right: 0; height: 1px; }
+  .snap-line.v { top: 0; bottom: 0; width: 2px; }
+  .snap-line.h { left: 0; right: 0; height: 2px; }
 
   .widget-box {
     position: absolute;
-    border-radius: 10px;
-    border: 1.5px solid rgba(56, 189, 248, 0.72);
-    background: rgba(15, 23, 42, 0.78);
+    border-radius: 6px;
+    border: 2px dashed rgba(56, 189, 248, 0.45);
+    background: transparent;
     cursor: grab;
-    display: flex;
-    flex-direction: column;
-    justify-content: space-between;
-    padding: 6px 8px;
+    overflow: visible;
     transition: border-color 0.12s ease, box-shadow 0.12s ease;
   }
-  .widget-box:hover { border-color: #7dd3fc; box-shadow: 0 0 16px rgba(56, 189, 248, 0.28); }
-  .widget-box.selected { border-color: #e879f9; box-shadow: 0 0 18px rgba(232, 121, 249, 0.35); }
-  .widget-box.locked { border-style: dashed; border-color: rgba(148, 163, 184, 0.5); cursor: not-allowed; }
+  .widget-box:hover { border-color: #7dd3fc; box-shadow: 0 0 22px rgba(56, 189, 248, 0.25); }
+  .widget-box.selected { border-style: solid; border-color: #e879f9; box-shadow: 0 0 26px rgba(232, 121, 249, 0.35); }
+  .widget-box.locked { border-style: dotted; border-color: rgba(148, 163, 184, 0.5); cursor: not-allowed; }
   .widget-box.disabled { display: none; }
+
+  #stage-frame.clean-preview .widget-box { border-color: transparent !important; box-shadow: none !important; }
+  #stage-frame.clean-preview .wb-badge,
+  #stage-frame.clean-preview .resize-h { display: none !important; }
+
+  .wb-preview-inner {
+    position: absolute;
+    left: 0; top: 0;
+    transform-origin: 0 0;
+    pointer-events: none;
+  }
+  .wb-badge {
+    position: absolute;
+    left: 0; top: -28px;
+    height: 24px;
+    padding: 0 8px;
+    border-radius: 6px;
+    background: rgba(7, 11, 20, 0.90);
+    border: 1px solid rgba(56, 189, 248, 0.65);
+    color: #f8fafc;
+    font-size: 13px;
+    font-weight: 800;
+    white-space: nowrap;
+    display: none;
+    align-items: center;
+    gap: 8px;
+    pointer-events: none;
+    z-index: 25;
+  }
+  .widget-box:hover .wb-badge,
+  .widget-box.selected .wb-badge { display: inline-flex; }
+  .widget-box.selected .wb-badge { border-color: #e879f9; }
+  .wb-badge-meta { color: #94a3b8; font-family: var(--font-mono); font-size: 12px; font-weight: 700; }
 
   .resize-h {
     position: absolute;
-    z-index: 12;
-    opacity: 0.78;
-    transition: opacity 0.12s ease, transform 0.12s ease;
+    z-index: 20;
+    opacity: 0.28;
+    transition: opacity 0.12s ease;
   }
   .widget-box:hover .resize-h,
   .widget-box.selected .resize-h { opacity: 1; }
   .widget-box.locked .resize-h { display: none; }
   .rh-nw, .rh-ne, .rh-sw, .rh-se {
-    width: 11px; height: 11px;
-    border-radius: 3px;
+    width: 16px; height: 16px;
+    border-radius: 4px;
     background: #38bdf8;
-    border: 1.5px solid #060911;
-    box-shadow: 0 0 6px rgba(56, 189, 248, 0.7);
+    border: 2px solid #060911;
+    box-shadow: 0 0 8px rgba(56, 189, 248, 0.8);
   }
   .widget-box.selected .rh-nw,
   .widget-box.selected .rh-ne,
   .widget-box.selected .rh-sw,
   .widget-box.selected .rh-se {
     background: #e879f9;
-    box-shadow: 0 0 8px rgba(232, 121, 249, 0.8);
+    box-shadow: 0 0 10px rgba(232, 121, 249, 0.9);
   }
-  .rh-nw { left: -5px; top: -5px; cursor: nwse-resize; }
-  .rh-ne { right: -5px; top: -5px; cursor: nesw-resize; }
-  .rh-sw { left: -5px; bottom: -5px; cursor: nesw-resize; }
-  .rh-se { right: -5px; bottom: -5px; cursor: nwse-resize; }
-  .rh-n, .rh-s { left: 10px; right: 10px; height: 8px; cursor: ns-resize; }
-  .rh-n { top: -4px; }
-  .rh-s { bottom: -4px; }
-  .rh-w, .rh-e { top: 10px; bottom: 10px; width: 8px; cursor: ew-resize; }
-  .rh-w { left: -4px; }
-  .rh-e { right: -4px; }
+  .rh-nw { left: -8px; top: -8px; cursor: nwse-resize; }
+  .rh-ne { right: -8px; top: -8px; cursor: nesw-resize; }
+  .rh-sw { left: -8px; bottom: -8px; cursor: nesw-resize; }
+  .rh-se { right: -8px; bottom: -8px; cursor: nwse-resize; }
+  .rh-n, .rh-s { left: 16px; right: 16px; height: 14px; cursor: ns-resize; }
+  .rh-n { top: -7px; }
+  .rh-s { bottom: -7px; }
+  .rh-w, .rh-e { top: 16px; bottom: 16px; width: 14px; cursor: ew-resize; }
+  .rh-w { left: -7px; }
+  .rh-e { right: -7px; }
   .rh-n::after, .rh-s::after, .rh-w::after, .rh-e::after {
     content: ""; position: absolute; border-radius: 99px;
-    background: #7dd3fc; opacity: 0.72;
+    background: #7dd3fc; opacity: 0.82;
   }
-  .rh-n::after, .rh-s::after { left: 50%; top: 50%; width: 22px; height: 3px; transform: translate(-50%, -50%); }
-  .rh-w::after, .rh-e::after { left: 50%; top: 50%; width: 3px; height: 22px; transform: translate(-50%, -50%); }
-
-  .wi-cam-size {
-    display: flex; align-items: center; gap: 6px; font-size: 11px; color: #94a3b8; margin-top: 2px;
-  }
-  .wi-num {
-    width: 66px; padding: 3px 6px; border-radius: 5px;
-    border: 1px solid rgba(148, 163, 184, 0.28);
-    background: rgba(15, 23, 42, 0.85); color: #f8fafc;
-    font-size: 11px; font-family: var(--font-mono);
-  }
-  .wi-ratios {
-    display: flex; align-items: center; gap: 4px; flex-wrap: wrap;
-  }
-
-  .wb-title { font-size: 11px; font-weight: 800; color: #f8fafc; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .wb-meta { font-size: 10px; font-family: var(--font-mono); color: #94a3b8; }
+  .rh-n::after, .rh-s::after { left: 50%; top: 50%; width: 34px; height: 4px; transform: translate(-50%, -50%); }
+  .rh-w::after, .rh-e::after { left: 50%; top: 50%; width: 4px; height: 34px; transform: translate(-50%, -50%); }
 
   #stage-status-bar {
-    margin-top: 10px; font-size: 11.5px; color: #94a3b8;
+    margin-top: 8px; font-size: 11.5px; color: #94a3b8;
     display: flex; align-items: center; gap: 14px; flex-wrap: wrap;
   }
   .status-pill {
@@ -189,11 +255,11 @@
   .dot.on { background: #22c55e; }
 
   #sidebar {
-    width: 356px; flex-shrink: 0;
+    width: 372px; flex-shrink: 0;
     background: rgba(12, 16, 26, 0.96);
     border-left: 1px solid rgba(148, 163, 184, 0.16);
-    padding: 16px; overflow-y: auto;
-    display: flex; flex-direction: column; gap: 14px;
+    padding: 14px 16px; overflow-y: auto;
+    display: flex; flex-direction: column; gap: 12px;
   }
   .sec { display: flex; flex-direction: column; gap: 8px; padding-bottom: 12px; border-bottom: 1px solid rgba(148, 163, 184, 0.12); }
   .sec:last-child { border-bottom: none; padding-bottom: 0; }
@@ -205,17 +271,30 @@
     border: 1px solid rgba(148, 163, 184, 0.18);
     display: flex; flex-direction: column; gap: 6px;
   }
-  .widget-item.active { border-color: rgba(232, 121, 249, 0.55); }
-  .wi-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+  .widget-item.active { border-color: rgba(232, 121, 249, 0.65); background: rgba(46, 28, 66, 0.34); }
+  .wi-top { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
   .wi-name { font-size: 12.5px; font-weight: 800; }
-  .wi-btns { display: flex; align-items: center; gap: 6px; }
+  .wi-btns { display: flex; align-items: center; gap: 4px; flex-wrap: wrap; }
   .mini-btn {
     padding: 3px 7px; border-radius: 5px; font-size: 10.5px; font-weight: 700;
     border: 1px solid rgba(148, 163, 184, 0.25);
     background: rgba(15, 23, 42, 0.8); color: #cbd5e1; cursor: pointer;
+    font-family: var(--font-ui);
   }
   .mini-btn.on { border-color: #38bdf8; color: #bae6fd; background: rgba(14, 165, 233, 0.22); }
+  .mini-btn.sync.on { border-color: #e879f9; color: #fae8ff; background: rgba(232, 121, 249, 0.22); }
   .wi-coords { display: flex; align-items: center; justify-content: space-between; font-size: 11px; color: #94a3b8; font-family: var(--font-mono); }
+
+  .wi-cam-size {
+    display: flex; align-items: center; gap: 5px; font-size: 11px; color: #94a3b8; margin-top: 2px; flex-wrap: wrap;
+  }
+  .wi-num {
+    width: 62px; padding: 3px 6px; border-radius: 5px;
+    border: 1px solid rgba(148, 163, 184, 0.28);
+    background: rgba(15, 23, 42, 0.85); color: #f8fafc;
+    font-size: 11px; font-family: var(--font-mono);
+  }
+  .wi-ratios { display: flex; align-items: center; gap: 4px; flex-wrap: wrap; }
 
   .toggle-row { display: flex; align-items: center; justify-content: space-between; font-size: 12px; color: #e2e8f0; cursor: pointer; }
   .guide-box {
@@ -240,8 +319,8 @@
       <div class="brand">
         <div class="brand-badge">🧩</div>
         <div>
-          <div class="brand-title">抖音直播伴侣全屏透明层 · 自由拖拽排版控制台</div>
-          <div class="brand-sub">单一 1920×1080 真 Alpha D3D11 游戏进程层，网页或热键均可单独拖动任意挂件</div>
+          <div class="brand-title">抖音直播伴侣全屏透明层 · 所见即所得排版与心率联动台</div>
+          <div class="brand-sub">1:1 等比 1920×1080 实时预览 · 独立键鼠分拆 + 全组件 8 向自由拉伸 + 贴边零缝隙</div>
         </div>
       </div>
       <div class="top-actions">
@@ -257,17 +336,38 @@
 
     <div id="workspace">
       <main id="canvas-stage">
-        <div id="stage-frame">
-          <div id="safe-zones-layer">
-            <div class="safe-zone" style="left:1.5%;bottom:3%;width:24%;height:26%;">抖音公屏弹幕避让区 (参考)</div>
-            <div class="safe-zone" style="right:1.5%;bottom:3%;width:18%;height:22%;">小黄车 / 福袋避让区</div>
+        <div id="preview-toolbar">
+          <div class="pt-group">
+            <span class="pt-label">画布底色:</span>
+            <button type="button" class="pt-btn active" data-bg="game">深色游戏</button>
+            <button type="button" class="pt-btn" data-bg="checker">透明棋盘</button>
+            <button type="button" class="pt-btn" data-bg="light">纯白测试</button>
+            <button type="button" class="pt-btn" id="btn-clean-preview">👁 纯净预览</button>
           </div>
-          <div class="snap-line v" id="snap-v"></div>
-          <div class="snap-line h" id="snap-h"></div>
+          <div class="pt-group">
+            <span class="pt-label">心率配色联调:</span>
+            <button type="button" class="pt-btn active" id="btn-hr-live" data-hr="live">实时手环</button>
+            <button type="button" class="pt-btn tier-low" data-hr="76">冷静 76</button>
+            <button type="button" class="pt-btn tier-mid" data-hr="98">对枪 98</button>
+            <button type="button" class="pt-btn tier-high" data-hr="126">爆表 126</button>
+            <span class="hr-pill" id="live-hr-pill">-- BPM · 待机</span>
+          </div>
         </div>
+
+        <div id="stage-frame" class="bg-game">
+          <div id="stage-canvas-1920">
+            <div id="safe-zones-layer">
+              <div class="safe-zone" style="left:28px;bottom:32px;width:460px;height:280px;">抖音公屏弹幕避让区 (参考)</div>
+              <div class="safe-zone" style="right:28px;bottom:32px;width:345px;height:238px;">小黄车 / 福袋避让区</div>
+            </div>
+            <div class="snap-line v" id="snap-v"></div>
+            <div class="snap-line h" id="snap-h"></div>
+          </div>
+        </div>
+
         <div id="stage-status-bar">
           <span class="status-pill"><span class="dot" id="native-dot"></span><span id="native-status-text">检测原生透明层状态...</span></span>
-          <span>快捷键：<code>Ctrl + Alt + F9</code> 在屏幕直接切换拖拽模式</span>
+          <span>提示：按住 <code>Shift</code> 拖四角等比拉伸 · 可推至屏幕负坐标 <code>-120</code> 贴死边缘 · 热键 <code>Ctrl+Alt+F9</code></span>
         </div>
       </main>
 
@@ -280,7 +380,7 @@
         </div>
 
         <div class="sec">
-          <div class="sec-title">挂件列表 (可单独开关、拖动、缩放、锁定)</div>
+          <div class="sec-title">全组件列表 (独立显示 / 8向自由拉伸 / 💓心率变色)</div>
           <div id="widget-list" style="display:flex;flex-direction:column;gap:8px;"></div>
         </div>
 
@@ -290,7 +390,7 @@
             1. 点上方 <b>「🚀 启动全屏透明层」</b>；<br />
             2. 在抖音直播伴侣点 <b>「添加素材 → 游戏进程」</b>；<br />
             3. 选中 <code>OBS Streamer Suite Overlay</code> 并勾选 <b>「允许透明」</b>；<br />
-            4. 日常锁定穿透不挡游戏鼠标，需要挪某个挂件就在本页拖或按 <code>Ctrl+Alt+F9</code>！
+            4. 按上方 <b>「冷静 76 / 对枪 98 / 爆表 126」</b> 可现场验证开启了 <code>💓同步</code> 的挂件一起变色，测完切回 <b>「实时手环」</b> 即可。
           </div>
         </div>
       </aside>
@@ -302,13 +402,68 @@
 (function () {
   'use strict';
 
+  var EDGE_BLEED = 120;
+  var MIN_VISIBLE = 24;
   var WIDGET_META = {
-    pulse: { label: '💓 心率 & Clove 立绘', baseW: 360, baseH: 190 },
-    input: { label: '⌨ 原生键鼠 HUD', baseW: 380, baseH: 175 },
-    'cam-main': { label: '📷 主摄像头边框', baseW: 640, baseH: 360 },
-    'cam-hand': { label: '🖱 副摄露手边框', baseW: 380, baseH: 285 },
-    gear: { label: '⚙ DPI / 外设轮播卡', baseW: 360, baseH: 44 }
+    pulse: { label: '💓 心率 & Clove', baseW: 432, baseH: 124, syncable: false },
+    'input-kbd': { label: '⌨ 独立键盘 HUD', baseW: 220, baseH: 136, syncable: true },
+    'input-mouse': { label: '🖱 独立鼠标 HUD', baseW: 108, baseH: 138, syncable: true },
+    'cam-main': { label: '📷 主摄像头边框', baseW: 640, baseH: 360, syncable: true },
+    'cam-hand': { label: '🎥 副摄露手边框', baseW: 380, baseH: 285, syncable: true },
+    gear: { label: '⚙ DPI / 外设轮播卡', baseW: 360, baseH: 44, syncable: true }
   };
+
+  var KU = 42, KH = 36, KG = 4, W_MOD = 60;
+  var INPUT_LAYOUTS = {
+    'wasd-minimal': [
+      [{ spacerW: W_MOD }, { code: 'Q', label: 'Q', w: KU }, { code: 'W', label: 'W', w: KU }, { code: 'E', label: 'E', w: KU }],
+      [{ code: 'LSHIFT', label: 'SHIFT', w: W_MOD, fs: 11.5 }, { code: 'A', label: 'A', w: KU }, { code: 'S', label: 'S', w: KU }, { code: 'D', label: 'D', w: KU }],
+      [{ code: 'LCTRL', label: 'CTRL', w: W_MOD, fs: 11.5 }, { code: 'SPACE', label: '', isSpace: true, w: KU * 3 + KG * 2 }]
+    ],
+    'ultra-slim': [
+      [{ code: 'LSHIFT', label: 'SHIFT', w: W_MOD, fs: 11.5 }, { code: 'Q', label: 'Q', w: KU }, { code: 'W', label: 'W', w: KU }, { code: 'E', label: 'E', w: KU }],
+      [{ code: 'LCTRL', label: 'CTRL', w: W_MOD, fs: 11.5 }, { code: 'A', label: 'A', w: KU }, { code: 'S', label: 'S', w: KU }, { code: 'D', label: 'D', w: KU }]
+    ],
+    'ow-combat': [
+      [{ spacerW: W_MOD }, { code: '1', label: '1', w: KU }, { code: '2', label: '2', w: KU }, { code: '3', label: '3', w: KU }, { code: 'V', label: 'V', w: KU }],
+      [{ code: 'TAB', label: 'TAB', w: W_MOD, fs: 11.5 }, { code: 'Q', label: 'Q', w: KU }, { code: 'W', label: 'W', w: KU }, { code: 'E', label: 'E', w: KU }, { code: 'R', label: 'R', w: KU }],
+      [{ code: 'LSHIFT', label: 'SHIFT', w: W_MOD, fs: 11.5 }, { code: 'A', label: 'A', w: KU }, { code: 'S', label: 'S', w: KU }, { code: 'D', label: 'D', w: KU }, { code: 'F', label: 'F', w: KU }],
+      [{ code: 'LCTRL', label: 'CTRL', w: W_MOD, fs: 11.5 }, { code: 'LALT', label: 'ALT', w: KU, fs: 11.5 }, { code: 'SPACE', label: '', isSpace: true, w: KU * 2 + KG }, { code: 'C', label: 'C', w: KU }]
+    ],
+    'moba-skill': [
+      [{ spacerW: W_MOD }, { code: '1', label: '1', w: KU }, { code: '2', label: '2', w: KU }, { code: '3', label: '3', w: KU }, { code: '4', label: '4', w: KU }],
+      [{ spacerW: W_MOD }, { code: 'Q', label: 'Q', w: KU }, { code: 'W', label: 'W', w: KU }, { code: 'E', label: 'E', w: KU }, { code: 'R', label: 'R', w: KU }],
+      [{ code: 'LSHIFT', label: 'SHIFT', w: W_MOD, fs: 11.5 }, { code: 'D', label: 'D', w: KU }, { code: 'F', label: 'F', w: KU }, { code: 'SPACE', label: '', isSpace: true, w: KU * 2 + KG }]
+    ],
+    'compact-keys': [
+      [{ spacerW: W_MOD }, { code: 'Q', label: 'Q', w: KU }, { code: 'W', label: 'W', w: KU }, { code: 'E', label: 'E', w: KU }],
+      [{ code: 'LSHIFT', label: 'SHIFT', w: W_MOD, fs: 11.5 }, { code: 'A', label: 'A', w: KU }, { code: 'S', label: 'S', w: KU }, { code: 'D', label: 'D', w: KU }],
+      [{ code: 'LCTRL', label: 'CTRL', w: W_MOD, fs: 11.5 }, { code: 'SPACE', label: '', isSpace: true, w: KU * 3 + KG * 2 }]
+    ]
+  };
+
+  function clamp(v, min, max) {
+    return Math.max(min, Math.min(max, v));
+  }
+  function escHtml(s) {
+    return String(s || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+  }
+  function hexRgb(hex) {
+    var m = /^#([0-9a-fA-F]{6})$/.exec(String(hex || '').trim());
+    if (!m) return [56, 189, 248];
+    var v = parseInt(m[1], 16);
+    return [(v >> 16) & 255, (v >> 8) & 255, v & 255];
+  }
+  function mixHex(hexA, hexB, weightB) {
+    var a = hexRgb(hexA), b = hexRgb(hexB), w = clamp(weightB, 0, 1);
+    var toH = function (n) { var h = Math.round(clamp(n, 0, 255)).toString(16); return h.length < 2 ? '0' + h : h; };
+    return '#' + toH(a[0] * (1 - w) + b[0] * w) + toH(a[1] * (1 - w) + b[1] * w) + toH(a[2] * (1 - w) + b[2] * w);
+  }
+  function pickContrast(hex) {
+    var r = hexRgb(hex);
+    var lum = (0.299 * r[0] + 0.587 * r[1] + 0.114 * r[2]) / 255;
+    return lum > 0.56 ? '#061220' : '#ffffff';
+  }
 
   var CLIENT_ID = 'stage-' + Math.random().toString(36).slice(2, 10);
   var cfg = Object.assign({
@@ -318,28 +473,133 @@
     showSafeZones: false,
     autoLaunchNative: false,
     widgets: {
-      pulse: { enabled: true, x: 40, y: 820, scale: 1, zIndex: 20, locked: false },
-      input: { enabled: true, x: 640, y: 820, scale: 1, zIndex: 30, locked: false },
-      'cam-main': { enabled: false, x: 40, y: 40, scale: 1, zIndex: 10, locked: false },
-      'cam-hand': { enabled: true, x: 1480, y: 670, scale: 1, zIndex: 15, locked: false },
-      gear: { enabled: true, x: 1560, y: 40, scale: 1, zIndex: 25, locked: false }
+      pulse: { enabled: true, x: 40, y: 820, scale: 1, scaleX: 1, scaleY: 1, zIndex: 20, locked: false },
+      'input-kbd': { enabled: true, x: 560, y: 830, scale: 1, scaleX: 1, scaleY: 1, zIndex: 30, locked: false },
+      'input-mouse': { enabled: true, x: 830, y: 830, scale: 1, scaleX: 1, scaleY: 1, zIndex: 31, locked: false },
+      'cam-main': { enabled: false, x: 0, y: 40, scale: 1, scaleX: 1, scaleY: 1, zIndex: 10, locked: false },
+      'cam-hand': { enabled: true, x: 1480, y: 670, scale: 1, scaleX: 1, scaleY: 1, zIndex: 15, locked: false },
+      gear: { enabled: true, x: 1520, y: 40, scale: 1, scaleX: 1, scaleY: 1, zIndex: 25, locked: false }
     }
   }, window.__STAGE_CONFIG__ || {});
 
-  var camSlots = window.__CAM_SLOTS__ || {};
-  if (camSlots.main) {
-    WIDGET_META['cam-main'].baseW = camSlots.main.w || 640;
-    WIDGET_META['cam-main'].baseH = camSlots.main.h || 360;
+  function normalizeStageWidgets(c) {
+    c.widgets = c.widgets || {};
+    var leg = c.widgets.input;
+    if (leg && !c.widgets['input-kbd']) c.widgets['input-kbd'] = Object.assign({}, leg);
+    if (leg && !c.widgets['input-mouse']) {
+      c.widgets['input-mouse'] = Object.assign({}, leg, { x: (Number(leg.x) || 640) + 280, zIndex: Math.min(100, (leg.zIndex || 30) + 1) });
+    }
+    delete c.widgets.input;
+    Object.keys(WIDGET_META).forEach(function (id, idx) {
+      var def = { enabled: id !== 'cam-main', x: 40, y: 40, scale: 1, scaleX: 1, scaleY: 1, zIndex: 10 + idx * 5, locked: false };
+      var s = Object.assign({}, def, c.widgets[id] || {});
+      var sc = clamp(Number(s.scale) || 1, 0.25, 3);
+      s.scaleX = clamp(Number(s.scaleX ?? sc) || sc, 0.25, 3);
+      s.scaleY = clamp(Number(s.scaleY ?? sc) || sc, 0.25, 3);
+      s.scale = Math.round(((s.scaleX + s.scaleY) / 2) * 100) / 100;
+      c.widgets[id] = s;
+    });
   }
-  if (camSlots.hand) {
-    WIDGET_META['cam-hand'].baseW = camSlots.hand.w || 380;
-    WIDGET_META['cam-hand'].baseH = camSlots.hand.h || 285;
+  normalizeStageWidgets(cfg);
+
+  var camSlots = window.__CAM_SLOTS__ || {
+    main: { preset: 'yt-red', w: 640, h: 360, corner: 'chamfer', thick: 6, cornerSize: 18, glow: 70, c1: '#ff0033', c2: '#ff4d6d', showLive: true, showBar: true, showBrackets: true, bpmSync: false, tag: 'GAMING LIVE', badgePos: 'tl' },
+    hand: { preset: 'val-clove', w: 380, h: 285, corner: 'chamfer', thick: 4.5, cornerSize: 14, glow: 60, c1: '#38bdf8', c2: '#e879f9', showLive: true, showBar: false, showBrackets: true, bpmSync: false, tag: 'HANDCAM', badgePos: 'tl' }
+  };
+  var gearCfg = window.__GEAR_CONFIG__ || {
+    displayMode: 'ticker', activeGameId: 'valorant',
+    games: [{ id: 'valorant', name: 'VALORANT', dpi: 800, sens: 0.3, yaw: 0.07 }],
+    peripherals: { mouse: '毒蝰 Mini 有线', keyboard: '醉鹿 G60', mousepad: '国产剑匠零 20r' },
+    pages: ['sens', 'gear'], intervalSec: 5, accent: '#38bdf8', bpmSync: true, opacity: 92, solidBg: false, width: 360, scale: 100
+  };
+  var inputCfg = window.__INPUT_CONFIG__ || {
+    layout: 'wasd-minimal', theme: 'cyber-outline', accent: '#38bdf8', pressColor: '#07101d', pressBg: '#ffffff',
+    scale: 90, keyboardScale: 100, mouseScale: 100, slant: 10, borderWidth: 1.5, glow: 70, overallOpacity: 100,
+    idleOpacity: 25, idleFill: 8, mouseBodyOpacity: 50, showMouse: true, showMove: false, showApm: false, bpmSync: false
+  };
+  var pulseStyle = window.__PULSE_STYLE__ || {
+    theme: 'neon', scale: 100, fontSize: 68, bgAlpha: -1, zoneColor: true, customColor: '#ff3b6b',
+    midBpm: 92, highBpm: 105, showHeart: true, showEcg: true, showUnit: true, showMeta: true
+  };
+  var liveSnap = window.__PULSE_SNAPSHOT__ || { bpm: 0, stale: true, connected: false, mock: false };
+  var activeCodes = new Set();
+  var gearStep = 0;
+
+  function computeWidgetBaseSizes() {
+    if (camSlots.main) {
+      WIDGET_META['cam-main'].baseW = camSlots.main.w || 640;
+      WIDGET_META['cam-main'].baseH = camSlots.main.h || 360;
+    }
+    if (camSlots.hand) {
+      WIDGET_META['cam-hand'].baseW = camSlots.hand.w || 380;
+      WIDGET_META['cam-hand'].baseH = camSlots.hand.h || 285;
+    }
+    if (gearCfg) {
+      var gs = (Number(gearCfg.scale) || 100) / 100;
+      WIDGET_META.gear.baseW = Math.round((gearCfg.width || 360) * gs);
+      WIDGET_META.gear.baseH = Math.round((gearCfg.displayMode === 'card' ? 172 : 44) * gs);
+    }
+    // Pulse base metrics match PulseHeartModule::MeasurePreferredSize
+    var u = clamp(Number(pulseStyle.fontSize) || 68, 36, 110);
+    var ps = clamp((Number(pulseStyle.scale) || 100) / 100, 0.5, 2.0);
+    var pw = 20;
+    if (pulseStyle.showHeart !== false) pw += u * 1.56 + u * 0.20;
+    pw += u * 1.46;
+    if (pulseStyle.showUnit !== false) pw += u * 0.72;
+    if (pulseStyle.showEcg !== false) pw += u * 0.22 + u * 2.15;
+    pw = Math.max(pw + 18, 160);
+    var ph = Math.max(pulseStyle.showHeart !== false ? u * 1.72 : u * 1.38, 84);
+    WIDGET_META.pulse.baseW = Math.round(pw * ps);
+    WIDGET_META.pulse.baseH = Math.round(ph * ps);
+
+    // Input kbd & mouse metrics match InputHudModel::Measure(KeyboardOnly / MouseOnly)
+    var rows = INPUT_LAYOUTS[inputCfg.layout] || INPUT_LAYOUTS['wasd-minimal'];
+    var kbdW = Math.max.apply(null, rows.map(function (row) {
+      return row.reduce(function (acc, c, idx) { return acc + (c.spacerW || c.w || KU) + (idx > 0 ? KG : 0); }, 0);
+    }));
+    var kbdH = rows.length * KH + (rows.length - 1) * KG;
+    var rad = (clamp(Number(inputCfg.slant) || 0, 0, 18) * Math.PI) / 180;
+    var halfSkew = 0.5 * KH * Math.tan(rad);
+    var skewBleed = Math.ceil(halfSkew) + 2;
+    var ks = clamp((Number(inputCfg.keyboardScale) || 100) / 100, 0.5, 2.0);
+    var ms = clamp((Number(inputCfg.mouseScale) || 100) / 100, 0.5, 2.0);
+    var ts = clamp((Number(inputCfg.scale) || 90) / 100, 0.5, 2.0);
+
+    var padK = Math.ceil(14 * Math.max(1, ks));
+    var kbdVw = Math.ceil(padK * 2 + (kbdW + skewBleed * 2) * ks);
+    var kbdVh = Math.ceil(padK * 2 + kbdH * ks);
+    WIDGET_META['input-kbd'].baseW = Math.max(64, Math.round(kbdVw * ts));
+    WIDGET_META['input-kbd'].baseH = Math.max(64, Math.round(kbdVh * ts + (inputCfg.showApm ? 32 : 0)));
+
+    var mouseH = rows.length <= 2 ? 98 : 118;
+    var mouseW = Math.round((mouseH / 162) * 112);
+    var padM = Math.ceil(14 * Math.max(1, ms));
+    var mVw = Math.ceil(padM * 2 + mouseW * ms);
+    var mVh = Math.ceil(padM * 2 + mouseH * ms);
+    WIDGET_META['input-mouse'].baseW = Math.max(64, Math.round(mVw * ts));
+    WIDGET_META['input-mouse'].baseH = Math.max(64, Math.round(mVh * ts));
   }
-  if (window.__GEAR_CONFIG__) {
-    if (window.__GEAR_CONFIG__.width) WIDGET_META.gear.baseW = window.__GEAR_CONFIG__.width;
-    WIDGET_META.gear.baseH = window.__GEAR_CONFIG__.displayMode === 'card' ? 175 : 44;
-  } else {
-    WIDGET_META.gear.baseH = 44;
+  computeWidgetBaseSizes();
+
+  function resolveHrTier() {
+    var bpm = Number(liveSnap.bpm || liveSnap.heart_rate || 0);
+    var stale = liveSnap.stale === true || bpm <= 0;
+    if (stale) {
+      return { active: false, bpm: 0, tier: 'low', label: '待机', accent: '#38bdf8', camC1: '#38bdf8', camC2: '#818cf8' };
+    }
+    var mid = Number(pulseStyle.midBpm) || 92;
+    var high = Number(pulseStyle.highBpm) || 105;
+    var tier = bpm >= high ? 'high' : (bpm >= mid ? 'mid' : 'low');
+    if (pulseStyle.zoneColor === false && /^#[0-9a-fA-F]{6}$/.test(pulseStyle.customColor || '')) {
+      return { active: true, bpm: bpm, tier: tier, label: '自定义', accent: pulseStyle.customColor, camC1: pulseStyle.customColor, camC2: pulseStyle.customColor };
+    }
+    if (tier === 'high') {
+      return { active: true, bpm: bpm, tier: 'high', label: '爆表红', accent: '#ff3b6b', camC1: '#ff2e4c', camC2: '#ff8a00' };
+    }
+    if (tier === 'mid') {
+      return { active: true, bpm: bpm, tier: 'mid', label: '对枪紫', accent: '#e879f9', camC1: '#e879f9', camC2: '#ff4d6d' };
+    }
+    return { active: true, bpm: bpm, tier: 'low', label: '冷静蓝', accent: '#38bdf8', camC1: '#38bdf8', camC2: '#818cf8' };
   }
 
   var nativeStatus = window.__NATIVE_OVERLAY_STATUS__ || { binaryPresent: false, running: false, pid: 0 };
@@ -351,11 +611,25 @@
   var resizeState = null;
 
   var frameEl = document.getElementById('stage-frame');
+  var canvasEl = document.getElementById('stage-canvas-1920');
   var safeEl = document.getElementById('safe-zones-layer');
   var snapVEl = document.getElementById('snap-v');
   var snapHEl = document.getElementById('snap-h');
   var listEl = document.getElementById('widget-list');
   var toastEl = document.getElementById('toast');
+
+  function updateCanvasScale() {
+    var cw = cfg.canvasW || 1920;
+    var ch = cfg.canvasH || 1080;
+    var s = frameEl.clientWidth / Math.max(1, cw);
+    canvasEl.style.width = cw + 'px';
+    canvasEl.style.height = ch + 'px';
+    canvasEl.style.transform = 'scale(' + s.toFixed(5) + ')';
+  }
+  if (typeof ResizeObserver !== 'undefined') {
+    new ResizeObserver(updateCanvasScale).observe(frameEl);
+  }
+  window.addEventListener('resize', updateCanvasScale);
 
   function showToast(msg) {
     toastEl.textContent = msg;
@@ -363,10 +637,32 @@
     setTimeout(function () { if (toastEl.textContent === msg) toastEl.classList.remove('show'); }, 2400);
   }
 
+  function isCamWidget(id) { return id === 'cam-main' || id === 'cam-hand'; }
+  function camSlotForId(id) { return id === 'cam-hand' ? 'hand' : 'main'; }
+
   function widgetSize(id, slot) {
     var meta = WIDGET_META[id] || { baseW: 300, baseH: 180 };
-    var sc = Number(slot.scale) || 1;
-    return { w: Math.round(meta.baseW * sc), h: Math.round(meta.baseH * sc) };
+    if (isCamWidget(id)) {
+      var sc = Number(slot.scale) || 1;
+      return { w: Math.round(meta.baseW * sc), h: Math.round(meta.baseH * sc) };
+    }
+    var sx = Number(slot.scaleX ?? slot.scale ?? 1) || 1;
+    var sy = Number(slot.scaleY ?? slot.scale ?? 1) || 1;
+    return { w: Math.round(meta.baseW * sx), h: Math.round(meta.baseH * sy) };
+  }
+
+  function renderHrToolbarUi() {
+    var hr = resolveHrTier();
+    var pill = document.getElementById('live-hr-pill');
+    pill.textContent = hr.active ? (hr.bpm + ' BPM · ' + hr.label + (liveSnap.mock ? ' (联调)' : '')) : '-- BPM · 待机';
+    pill.style.borderColor = hr.accent;
+    pill.style.color = hr.active ? '#ffffff' : '#94a3b8';
+
+    document.querySelectorAll('#preview-toolbar [data-hr]').forEach(function (btn) {
+      var k = btn.getAttribute('data-hr');
+      if (k === 'live') btn.classList.toggle('active', !liveSnap.mock);
+      else btn.classList.toggle('active', !!liveSnap.mock && Math.abs(hr.bpm - Number(k)) <= 2);
+    });
   }
 
   function renderNativeStatus() {
@@ -385,62 +681,332 @@
     btnEdit.textContent = cfg.editMode ? '✋ 桌面直接拖拽: 开' : '✋ 桌面直接拖拽: 关';
   }
 
+  function buildPulsePreviewSvg() {
+    var meta = WIDGET_META.pulse;
+    var u = clamp(Number(pulseStyle.fontSize) || 68, 36, 110);
+    var s = clamp((Number(pulseStyle.scale) || 100) / 100, 0.5, 2.0);
+    var W = Math.round(meta.baseW / s);
+    var H = Math.round(meta.baseH / s);
+    var hr = resolveHrTier();
+    var accent = hr.accent;
+    var midY = H * 0.5;
+    var curX = 14;
+    var out = [];
+
+    var bgA = pulseStyle.bgAlpha >= 0 ? (pulseStyle.bgAlpha / 100) : ({ glass: 0.54, cyber: 0.72, ecg: 0.78, pixel: 0.85 }[pulseStyle.theme] || 0);
+    if (bgA > 0.01) {
+      out.push('<div style="position:absolute;inset:3px;border-radius:' + (pulseStyle.theme === 'pixel' ? 3 : 20) + 'px;background:rgba(7,11,22,' + bgA.toFixed(2) + ');border:1.5px solid ' + accent + ';"></div>');
+    }
+
+    var cloveSize = Math.round(u * 1.54);
+    var imgFile = !hr.active ? 'clove_low.png' : (hr.tier === 'high' ? 'clove_high.png' : (hr.tier === 'mid' ? 'clove_mid.png' : 'clove_low.png'));
+    if (pulseStyle.showHeart !== false) {
+      var cx = curX + cloveSize * 0.5;
+      out.push('<svg width="' + W + '" height="' + H + '" viewBox="0 0 ' + W + ' ' + H + '" style="position:absolute;inset:0;overflow:visible;">');
+      var auraOp = !hr.active ? 0.18 : (hr.tier === 'high' ? 0.62 : (hr.tier === 'mid' ? 0.38 : 0.18));
+      var rAura = cloveSize * 0.42;
+      out.push('<circle cx="' + cx + '" cy="' + midY + '" r="' + rAura.toFixed(1) + '" fill="none" stroke="' + accent + '" stroke-opacity="' + auraOp + '" stroke-width="1.6" stroke-dasharray="4 4"/>');
+      out.push('</svg>');
+      out.push('<img src="/assets/' + imgFile + '" alt="Clove" style="position:absolute;left:' + curX + 'px;top:' + Math.round(midY - cloveSize / 2) + 'px;width:' + cloveSize + 'px;height:' + cloveSize + 'px;object-fit:contain;filter:drop-shadow(0 0 10px ' + accent + ');" />');
+      curX += cloveSize + u * 0.20;
+    }
+
+    var bpmTxt = hr.active ? String(hr.bpm) : '--';
+    var litBars = !hr.active ? 1 : (hr.tier === 'high' ? 3 : (hr.tier === 'mid' ? 2 : 1));
+    var bCol1 = hr.tier === 'high' ? '#ff4655' : (hr.tier === 'mid' ? '#e879f9' : '#38bdf8');
+    var barAlpha = hr.active ? 1 : 0.35;
+    out.push('<div style="position:relative;display:flex;align-items:center;height:100%;padding-left:' + Math.round(curX) + 'px;gap:' + Math.round(u * 0.20) + 'px;">');
+    out.push('<div style="display:flex;flex-direction:column;justify-content:center;">');
+    out.push('<div style="display:flex;align-items:baseline;gap:' + Math.round(u * 0.11) + 'px;">');
+    out.push('<span style="font-size:' + u + 'px;font-weight:900;line-height:0.92;color:#f8fafc;text-shadow:0 2px 4px rgba(10,8,22,0.9),0 0 18px ' + accent + ';">' + bpmTxt + '</span>');
+    if (pulseStyle.showUnit !== false) {
+      out.push('<span style="display:inline-flex;align-items:center;gap:4px;font-size:' + Math.round(u * 0.24) + 'px;font-weight:800;color:' + accent + ';letter-spacing:0.12em;"><i style="display:inline-block;width:6px;height:6px;background:' + accent + ';transform:rotate(45deg);"></i>BPM</span>');
+    }
+    out.push('</div>');
+    if (pulseStyle.showMeta !== false) {
+      out.push('<div style="display:flex;align-items:center;gap:' + Math.round(u * 0.08) + 'px;margin-top:' + Math.round(u * 0.1) + 'px;opacity:' + barAlpha + ';">');
+      out.push('<span style="color:' + accent + ';font-size:' + Math.round(u * 0.20) + 'px;">♥</span>');
+      for (var bi = 0; bi < 3; bi++) {
+        var isLit = bi < litBars;
+        out.push('<span style="display:inline-block;width:' + Math.round(u * 0.28) + 'px;height:' + Math.round(u * 0.095) + 'px;transform:skewX(-22deg);background:' + (isLit ? bCol1 : 'rgba(255,255,255,0.16)') + ';border:1px solid ' + (isLit ? '#ffffff' : 'rgba(255,255,255,0.22)') + ';"></span>');
+      }
+      out.push('</div>');
+    }
+    out.push('</div>');
+
+    if (pulseStyle.showEcg !== false) {
+      var ew = Math.round(u * 2.15), eh = Math.round(u * 0.90), emid = eh * 0.56;
+      var ecgPath = 'M0,' + emid + ' L' + (ew * 0.35).toFixed(1) + ',' + emid + ' L' + (ew * 0.42).toFixed(1) + ',' + (emid + eh * 0.14).toFixed(1) + ' L' + (ew * 0.47).toFixed(1) + ',' + (emid - eh * 0.42).toFixed(1) + ' L' + (ew * 0.52).toFixed(1) + ',' + (emid + eh * 0.22).toFixed(1) + ' L' + (ew * 0.58).toFixed(1) + ',' + emid + ' L' + (ew - 6) + ',' + emid;
+      out.push('<svg width="' + ew + '" height="' + eh + '" viewBox="0 0 ' + ew + ' ' + eh + '" style="overflow:visible;">');
+      out.push('<line x1="0" y1="' + emid + '" x2="' + ew + '" y2="' + emid + '" stroke="' + accent + '" stroke-opacity="0.25" stroke-dasharray="4 4"/>');
+      out.push('<path d="' + ecgPath + '" fill="none" stroke="' + accent + '" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>');
+      out.push('<circle cx="' + (ew - 6) + '" cy="' + emid + '" r="3.4" fill="#ffffff"/>');
+      out.push('</svg>');
+    }
+    out.push('</div>');
+    return '<div style="position:relative;width:' + W + 'px;height:' + H + 'px;transform:scale(' + s + ');transform-origin:0 0;">' + out.join('') + '</div>';
+  }
+
+  function buildCamPreviewSvg(slotName) {
+    var c = camSlots[slotName] || {};
+    var W = Math.max(120, Math.round(c.w || 640));
+    var H = Math.max(90, Math.round(c.h || 360));
+    var T = clamp(Number(c.thick) || 6, 2, 36);
+    var btVal = clamp(Math.max(2.8, T * 0.52), 2.8, 12);
+    var bOff = Math.ceil(btVal * 0.5);
+    var minPad = (c.showBrackets !== false) ? (bOff + btVal * 0.5 + T * 0.5 + 3) : (T * 0.5 + 3);
+    var pad = Math.round(clamp(minPad, 6, Math.min(W, H) * 0.24));
+    var fw = Math.max(40, W - pad * 2);
+    var fh = Math.max(40, H - pad * 2);
+    var cs = Math.round(clamp(Number(c.cornerSize) || 18, 4, Math.min(fw, fh) * 0.24));
+
+    var hr = resolveHrTier();
+    var c1 = (c.bpmSync && hr.active) ? hr.camC1 : (c.c1 || '#ff0033');
+    var c2 = (c.bpmSync && hr.active) ? hr.camC2 : (c.c2 || '#ff4d6d');
+    var gid = 'camGrad-' + slotName;
+    var out = ['<svg width="' + W + '" height="' + H + '" viewBox="0 0 ' + W + ' ' + H + '">'];
+    out.push('<defs><linearGradient id="' + gid + '" x1="0%" y1="0%" x2="100%" y2="100%"><stop offset="0%" stop-color="' + c1 + '"/><stop offset="52%" stop-color="' + c2 + '"/><stop offset="100%" stop-color="' + c1 + '"/></linearGradient></defs>');
+
+    if (c.corner === 'round') {
+      out.push('<rect x="' + pad + '" y="' + pad + '" width="' + fw + '" height="' + fh + '" rx="' + cs + '" fill="none" stroke="#090b10" stroke-opacity="0.88" stroke-width="' + (T + 3.5).toFixed(1) + '"/>');
+      out.push('<rect x="' + pad + '" y="' + pad + '" width="' + fw + '" height="' + fh + '" rx="' + cs + '" fill="none" stroke="url(#' + gid + ')" stroke-width="' + T.toFixed(1) + '"/>');
+    } else {
+      var cut = c.corner === 'sharp' ? 0 : Math.min(cs, fw * 0.22, fh * 0.22);
+      var k1 = cut, k2 = Math.round(cut * 0.62);
+      var pts = cut <= 1
+        ? (pad + ',' + pad + ' ' + (pad + fw) + ',' + pad + ' ' + (pad + fw) + ',' + (pad + fh) + ' ' + pad + ',' + (pad + fh))
+        : ((pad + k1) + ',' + pad + ' ' + (pad + fw - k2) + ',' + pad + ' ' + (pad + fw) + ',' + (pad + k2) + ' ' + (pad + fw) + ',' + (pad + fh - k1) + ' ' + (pad + fw - k1) + ',' + (pad + fh) + ' ' + (pad + k2) + ',' + (pad + fh) + ' ' + pad + ',' + (pad + fh - k2) + ' ' + pad + ',' + (pad + k1));
+      out.push('<polygon points="' + pts + '" fill="none" stroke="#090b10" stroke-opacity="0.88" stroke-width="' + (T + 3.5).toFixed(1) + '" stroke-linejoin="round"/>');
+      out.push('<polygon points="' + pts + '" fill="none" stroke="url(#' + gid + ')" stroke-width="' + T.toFixed(1) + '" stroke-linejoin="round"/>');
+    }
+
+    if (c.showBrackets !== false) {
+      var arm = Math.round(clamp(Math.min(fw, fh) * 0.14, 18, 44));
+      var bw = W - bOff * 2, bh = H - bOff * 2;
+      var bd = [
+        'M' + bOff + ',' + (bOff + arm) + ' L' + bOff + ',' + bOff + ' L' + (bOff + arm) + ',' + bOff,
+        'M' + (bOff + bw - arm) + ',' + bOff + ' L' + (bOff + bw) + ',' + bOff + ' L' + (bOff + bw) + ',' + (bOff + arm),
+        'M' + (bOff + bw) + ',' + (bOff + bh - arm) + ' L' + (bOff + bw) + ',' + (bOff + bh) + ' L' + (bOff + bw - arm) + ',' + (bOff + bh),
+        'M' + (bOff + arm) + ',' + (bOff + bh) + ' L' + bOff + ',' + (bOff + bh) + ' L' + bOff + ',' + (bOff + bh - arm)
+      ].join(' ');
+      out.push('<path d="' + bd + '" fill="none" stroke="#f8fafc" stroke-opacity="0.94" stroke-width="' + btVal.toFixed(1) + '" stroke-linecap="square"/>');
+    }
+
+    if (c.showLive !== false) {
+      var bPos = c.badgePos || 'tl';
+      var edgeOff = Math.max(12, cs * 0.72);
+      var ph = Math.round(clamp(22 + Math.max(0, T - 10) * 0.24, 22, 28)), pw = 68;
+      var lx = (bPos === 'tr' || bPos === 'br') ? (pad + fw - pw - edgeOff) : (pad + edgeOff);
+      var ly = (bPos === 'bl' || bPos === 'br') ? Math.min(H - ph - 1, pad + fh - Math.round(ph / 2)) : Math.max(1, pad - Math.round(ph / 2));
+      out.push('<rect x="' + lx + '" y="' + ly + '" width="' + pw + '" height="' + ph + '" rx="6" fill="' + c1 + '" stroke="#0f1118" stroke-width="2"/>');
+      out.push('<circle cx="' + (lx + 13) + '" cy="' + (ly + ph / 2) + '" r="3.6" fill="#ffffff"/>');
+      out.push('<text x="' + (lx + 24) + '" y="' + (ly + ph / 2 + 4) + '" fill="#ffffff" font-size="11.5" font-weight="900">LIVE</text>');
+    }
+
+    var tagBase = String(c.tag || '').trim();
+    var dispTag = (c.bpmSync && hr.active) ? (tagBase ? (tagBase + ' · ' + hr.bpm + ' BPM') : (hr.bpm + ' BPM')) : tagBase;
+    if (dispTag) {
+      var tw = Math.max(76, Math.min(fw * 0.56, dispTag.length * 8 + 26));
+      var th = Math.round(clamp(23 + Math.max(0, T - 10) * 0.22, 23, 29));
+      var tx = (c.showLive !== false && c.badgePos === 'br') ? (pad + Math.max(12, cs * 0.65)) : (pad + fw - tw - Math.max(12, cs * 0.65));
+      var ty = Math.min(H - th - 1, pad + fh - Math.round(th / 2));
+      var pd = 'M' + (tx + 7) + ',' + ty + ' L' + (tx + tw) + ',' + ty + ' L' + (tx + tw - 7) + ',' + (ty + th) + ' L' + tx + ',' + (ty + th) + ' Z';
+      out.push('<path d="' + pd + '" fill="#111319" fill-opacity="0.95" stroke="' + c1 + '" stroke-width="1.8"/>');
+      out.push('<text x="' + (tx + tw / 2) + '" y="' + (ty + th / 2 + 4) + '" text-anchor="middle" fill="#f8fafc" font-size="11" font-weight="800">' + escHtml(dispTag) + '</text>');
+    }
+    out.push('</svg>');
+    return out.join('');
+  }
+
+  function buildInputPartPreviewSvg(part) {
+    var rows = INPUT_LAYOUTS[inputCfg.layout] || INPUT_LAYOUTS['wasd-minimal'];
+    var rad = (clamp(Number(inputCfg.slant) || 0, 0, 18) * Math.PI) / 180;
+    var halfSkew = +(0.5 * KH * Math.tan(rad)).toFixed(2);
+    var skewBleed = Math.ceil(halfSkew) + 2;
+    var ks = clamp((Number(inputCfg.keyboardScale) || 100) / 100, 0.5, 2.0);
+    var ms = clamp((Number(inputCfg.mouseScale) || 100) / 100, 0.5, 2.0);
+    var ts = clamp((Number(inputCfg.scale) || 90) / 100, 0.5, 2.0);
+
+    var hr = resolveHrTier();
+    var hrActive = !!inputCfg.bpmSync && hr.active;
+    var accent = hrActive ? hr.accent : (inputCfg.accent || '#38bdf8');
+    var pressBg = hrActive ? mixHex(hr.accent, '#ffffff', 0.16) : (inputCfg.pressBg || '#ffffff');
+    var pressFg = hrActive ? pickContrast(pressBg) : (inputCfg.pressColor || '#07101d');
+    var idleStroke = hrActive ? mixHex(hr.accent, '#ffffff', 0.28) : mixHex(accent, '#ffffff', 0.18);
+    var idleFill = Math.max(0.08, (Number(inputCfg.idleFill) || 8) / 100);
+    var op = clamp((Number(inputCfg.overallOpacity) || 100) / 100, 0.2, 1);
+
+    if (part === 'kbd') {
+      var kbdW = Math.max.apply(null, rows.map(function (row) {
+        return row.reduce(function (a, c, i) { return a + (c.spacerW || c.w || KU) + (i > 0 ? KG : 0); }, 0);
+      }));
+      var kbdH = rows.length * KH + (rows.length - 1) * KG;
+      var pad = Math.ceil(14 * Math.max(1, ks));
+      var vw = Math.ceil(pad * 2 + (kbdW + skewBleed * 2) * ks);
+      var vh = Math.ceil(pad * 2 + kbdH * ks);
+      var w = Math.round(vw * ts), h = Math.round(vh * ts);
+      var kCx = pad + (kbdW * 0.5 + skewBleed) * ks;
+      var midY = pad + (kbdH * 0.5) * ks;
+      var parts = ['<svg width="' + w + '" height="' + h + '" viewBox="0 0 ' + vw + ' ' + vh + '" style="opacity:' + op + '">'];
+      parts.push('<g transform="translate(' + kCx + ',' + midY + ') scale(' + ks + ') translate(' + (-kbdW / 2) + ',' + (-kbdH / 2) + ')">');
+      for (var r = 0; r < rows.length; r++) {
+        var x = 0, y = r * (KH + KG);
+        for (var c = 0; c < rows[r].length; c++) {
+          var cell = rows[r][c];
+          if (cell.spacerW) { x += cell.spacerW + KG; continue; }
+          var kw = cell.w || KU;
+          var act = activeCodes.has(cell.code);
+          var d = 'M' + (x + halfSkew) + ',' + y + ' L' + (x + kw + halfSkew) + ',' + y + ' L' + (x + kw - halfSkew) + ',' + (y + KH) + ' L' + (x - halfSkew) + ',' + (y + KH) + ' Z';
+          parts.push('<path d="' + d + '" fill="' + (act ? pressBg : 'rgba(5,9,20,' + (idleFill + 0.45) + ')') + '" stroke="' + (act ? pressBg : idleStroke) + '" stroke-width="' + (inputCfg.borderWidth || 1.5) + '"/>');
+          if (cell.isSpace) {
+            parts.push('<rect x="' + (x + kw / 2 - 18) + '" y="' + (y + KH / 2 - 1) + '" width="36" height="2.2" rx="1" fill="' + (act ? pressFg : '#f8fafc') + '"/>');
+          } else {
+            parts.push('<text x="' + (x + kw / 2) + '" y="' + (y + KH / 2 + 4.5) + '" text-anchor="middle" fill="' + (act ? pressFg : '#f8fafc') + '" font-size="' + (cell.fs || 13.5) + '" font-weight="800">' + escHtml(cell.label) + '</text>');
+          }
+          x += kw + KG;
+        }
+      }
+      parts.push('</g></svg>');
+      return parts.join('');
+    }
+
+    var mouseH = rows.length <= 2 ? 98 : 118;
+    var mouseW = Math.round((mouseH / 162) * 112);
+    var padM = Math.ceil(14 * Math.max(1, ms));
+    var mVw = Math.ceil(padM * 2 + mouseW * ms);
+    var mVh = Math.ceil(padM * 2 + mouseH * ms);
+    var mw = Math.round(mVw * ts), mh = Math.round(mVh * ts);
+    var mSc = (mouseH / 162) * ms;
+    var mParts = ['<svg width="' + mw + '" height="' + mh + '" viewBox="0 0 ' + mVw + ' ' + mVh + '" style="opacity:' + op + '">'];
+    mParts.push('<g transform="translate(' + (mVw / 2) + ',' + (mVh / 2) + ') scale(' + mSc.toFixed(4) + ') translate(-56,-80)">');
+    var drawPoly = function (pts, code, opMul) {
+      var act = activeCodes.has(code);
+      mParts.push('<polygon points="' + pts + '" fill="' + (act ? pressBg : 'rgba(5,9,20,0.45)') + '" stroke="' + (act ? pressBg : idleStroke) + '" stroke-width="' + (inputCfg.borderWidth || 1.5) + '" opacity="' + (opMul || 1) + '"/>');
+    };
+    drawPoly('11,58 16,58 16,80 10,80 9,61', 'MOUSE5');
+    drawPoly('10,84 16,84 16,105 11,105 9,87', 'MOUSE4');
+    drawPoly('19,58 24,14 38,6 52,6 52,22 49,35 52,48 52,58', 'MOUSE1');
+    drawPoly('62,6 76,6 90,14 95,58 62,58 62,48 65,35 62,22', 'MOUSE2');
+    mParts.push('<rect x="52.5" y="19" width="9" height="29" rx="4.5" fill="' + (activeCodes.has('MOUSE3') ? pressBg : 'rgba(5,9,20,0.6)') + '" stroke="' + idleStroke + '" stroke-width="1.5"/>');
+    drawPoly('19,62 95,62 97,94 91,142 77,154 37,154 23,142 17,94', 'MOUSE_BODY', 0.55);
+    mParts.push('</g></svg>');
+    return mParts.join('');
+  }
+
+  function buildGearPreviewHtml() {
+    var hr = resolveHrTier();
+    var accent = (gearCfg.bpmSync && hr.active) ? hr.accent : (gearCfg.accent || '#38bdf8');
+    var op = clamp((Number(gearCfg.opacity) || 92) / 100, 0.2, 1);
+    var gList = gearCfg.games || [];
+    var game = gList.find(function (g) { return g.id === gearCfg.activeGameId; }) || gList[0] || { name: 'VALORANT', dpi: 800, sens: 0.3, yaw: 0.07 };
+    var p = gearCfg.peripherals || {};
+    var lines = [];
+    if ((gearCfg.pages || []).indexOf('sens') >= 0) {
+      var edpi = Math.round((game.dpi || 800) * (game.sens || 0.3));
+      lines.push({ tag: 'DPI', val: (game.dpi || 800) + ' × ' + (game.sens || 0.3).toFixed(2), sub: 'eDPI ' + edpi });
+    }
+    if ((gearCfg.pages || []).indexOf('gear') >= 0) {
+      if (p.mouse) lines.push({ tag: '鼠标', val: p.mouse, sub: '' });
+      if (p.keyboard) lines.push({ tag: '键盘', val: p.keyboard, sub: '' });
+      if (p.mousepad) lines.push({ tag: '鼠标垫', val: p.mousepad, sub: '' });
+    }
+    if (lines.length === 0) lines.push({ tag: 'DPI', val: '800 × 0.30', sub: 'eDPI 240' });
+    var line = lines[gearStep % lines.length];
+    var w = Math.round((gearCfg.width || 360) * ((Number(gearCfg.scale) || 100) / 100));
+    return '<div style="width:' + w + 'px;height:44px;display:flex;align-items:center;gap:9px;padding:0 12px;opacity:' + op + ';background:' + (gearCfg.solidBg ? 'rgba(10,15,28,0.95)' : 'transparent') + ';border-radius:10px;">' +
+      (gearCfg.displayMode === 'bare'
+        ? '<span style="width:9px;height:9px;background:' + accent + ';transform:rotate(45deg);box-shadow:0 0 10px ' + accent + ';"></span>'
+        : '<span style="width:5px;height:24px;border-radius:2px;background:' + accent + ';transform:skewX(-14deg);box-shadow:0 0 12px ' + accent + ';"></span>') +
+      '<span style="font-size:14.5px;font-weight:900;color:' + accent + ';text-shadow:0 1px 4px rgba(3,7,18,0.95);">' + escHtml(line.tag) + '</span>' +
+      '<span style="color:' + accent + ';font-weight:900;font-size:14px;">//</span>' +
+      '<span style="font-size:19px;font-weight:800;color:#ffffff;text-shadow:0 1px 4px rgba(3,7,18,0.95),0 0 10px rgba(0,0,0,0.8);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">' + escHtml(line.val) + '</span>' +
+      (line.sub ? '<span style="font-size:12.5px;font-weight:700;color:#cbd5e1;text-shadow:0 1px 3px rgba(3,7,18,0.95);">' + escHtml(line.sub) + '</span>' : '') +
+      '</div>';
+  }
+
+  function renderWidgetPreview(id) {
+    var el = boxEls[id];
+    if (!el) return;
+    var slot = cfg.widgets[id];
+    var meta = WIDGET_META[id];
+    var inner = el.querySelector('.wb-preview-inner');
+    if (!inner || !slot) return;
+
+    if (isCamWidget(id)) {
+      inner.style.transform = 'none';
+      inner.innerHTML = buildCamPreviewSvg(camSlotForId(id));
+    } else {
+      var sx = Number(slot.scaleX ?? slot.scale ?? 1) || 1;
+      var sy = Number(slot.scaleY ?? slot.scale ?? 1) || 1;
+      inner.style.transform = 'scale(' + sx.toFixed(4) + ', ' + sy.toFixed(4) + ')';
+      if (id === 'pulse') inner.innerHTML = buildPulsePreviewSvg();
+      else if (id === 'input-kbd') inner.innerHTML = buildInputPartPreviewSvg('kbd');
+      else if (id === 'input-mouse') inner.innerHTML = buildInputPartPreviewSvg('mouse');
+      else if (id === 'gear') inner.innerHTML = buildGearPreviewHtml();
+    }
+    var sz = widgetSize(id, slot);
+    var metaEl = el.querySelector('.wb-badge-meta');
+    if (metaEl) metaEl.textContent = slot.x + ', ' + slot.y + ' · ' + sz.w + '×' + sz.h;
+    var titleEl = el.querySelector('.wb-badge-title');
+    if (titleEl && meta) titleEl.textContent = meta.label;
+  }
+
+  function renderAllWidgetPreviews() {
+    Object.keys(WIDGET_META).forEach(renderWidgetPreview);
+  }
+
   var boxEls = {};
-  function isCamWidget(id) {
-    return id === 'cam-main' || id === 'cam-hand';
-  }
-  function camSlotForId(id) {
-    return id === 'cam-hand' ? 'hand' : 'main';
-  }
   function ensureBox(id) {
     if (boxEls[id]) return boxEls[id];
     var el = document.createElement('div');
     el.className = 'widget-box';
     el.dataset.id = id;
-    var handlesHtml = isCamWidget(id)
-      ? '<div class="resize-h rh-nw" data-dir="nw" title="左上自由拉伸"></div>' +
-        '<div class="resize-h rh-n" data-dir="n" title="向上拉伸高度"></div>' +
-        '<div class="resize-h rh-ne" data-dir="ne" title="右上自由拉伸"></div>' +
-        '<div class="resize-h rh-e" data-dir="e" title="向右拉伸宽度"></div>' +
-        '<div class="resize-h rh-se" data-dir="se" title="右下自由拉伸"></div>' +
-        '<div class="resize-h rh-s" data-dir="s" title="向下拉伸高度"></div>' +
-        '<div class="resize-h rh-sw" data-dir="sw" title="左下自由拉伸"></div>' +
-        '<div class="resize-h rh-w" data-dir="w" title="向左拉伸宽度"></div>'
-      : '';
-    el.innerHTML = '<div class="wb-title">' + WIDGET_META[id].label + '</div><div class="wb-meta"></div>' + handlesHtml;
+    var handlesHtml =
+      '<div class="resize-h rh-nw" data-dir="nw" title="左上自由拉伸"></div>' +
+      '<div class="resize-h rh-n" data-dir="n" title="向上自由拉伸"></div>' +
+      '<div class="resize-h rh-ne" data-dir="ne" title="右上自由拉伸"></div>' +
+      '<div class="resize-h rh-e" data-dir="e" title="向右自由拉伸"></div>' +
+      '<div class="resize-h rh-se" data-dir="se" title="右下自由拉伸"></div>' +
+      '<div class="resize-h rh-s" data-dir="s" title="向下自由拉伸"></div>' +
+      '<div class="resize-h rh-sw" data-dir="sw" title="左下自由拉伸"></div>' +
+      '<div class="resize-h rh-w" data-dir="w" title="向左自由拉伸"></div>';
+    el.innerHTML =
+      '<div class="wb-badge"><span class="wb-badge-title">' + WIDGET_META[id].label + '</span><span class="wb-badge-meta"></span></div>' +
+      '<div class="wb-preview-inner"></div>' +
+      handlesHtml;
+
     el.addEventListener('pointerdown', function (e) {
       e.preventDefault();
       selectedId = id;
       var slot = cfg.widgets[id];
       if (!slot || slot.locked) { renderStageBoxes(); renderSidebar(); return; }
       var rect = frameEl.getBoundingClientRect();
-      var scaleX = (cfg.canvasW || 1920) / Math.max(1, rect.width);
-      var scaleY = (cfg.canvasH || 1080) / Math.max(1, rect.height);
+      var ratioX = (cfg.canvasW || 1920) / Math.max(1, rect.width);
+      var ratioY = (cfg.canvasH || 1080) / Math.max(1, rect.height);
       var rh = e.target.closest('.resize-h');
-      if (rh && isCamWidget(id)) {
+      if (rh) {
         e.stopPropagation();
         var meta = WIDGET_META[id];
-        var sc = Number(slot.scale) || 1;
-        var curW = Math.max(120, Math.min(cfg.canvasW || 1920, Math.round(meta.baseW * sc)));
-        var curH = Math.max(90, Math.min(cfg.canvasH || 1080, Math.round(meta.baseH * sc)));
-        if (Math.abs(sc - 1) > 0.001) {
-          slot.scale = 1;
-          meta.baseW = curW;
-          meta.baseH = curH;
-        }
+        var curSz = widgetSize(id, slot);
         resizeState = {
           id: id,
-          slotName: camSlotForId(id),
+          isCam: isCamWidget(id),
+          slotName: isCamWidget(id) ? camSlotForId(id) : '',
           dir: rh.dataset.dir,
           startX: e.clientX,
           startY: e.clientY,
           origX: slot.x,
           origY: slot.y,
-          origW: curW,
-          origH: curH,
-          scaleX: scaleX,
-          scaleY: scaleY
+          origW: curSz.w,
+          origH: curSz.h,
+          baseW: Math.max(32, meta.baseW),
+          baseH: Math.max(24, meta.baseH),
+          ratioX: ratioX,
+          ratioY: ratioY
         };
+        if (resizeState.isCam) {
+          slot.scale = 1; slot.scaleX = 1; slot.scaleY = 1;
+        }
         renderStageBoxes(); renderSidebar();
         return;
       }
@@ -450,19 +1016,18 @@
         startY: e.clientY,
         origX: slot.x,
         origY: slot.y,
-        scaleX: scaleX,
-        scaleY: scaleY
+        ratioX: ratioX,
+        ratioY: ratioY
       };
       renderStageBoxes(); renderSidebar();
     });
-    frameEl.appendChild(el);
+    canvasEl.appendChild(el);
     boxEls[id] = el;
     return el;
   }
 
   function renderStageBoxes() {
-    var cw = cfg.canvasW || 1920;
-    var ch = cfg.canvasH || 1080;
+    updateCanvasScale();
     safeEl.classList.toggle('visible', !!cfg.showSafeZones);
     document.getElementById('cfg-safe-zones').checked = !!cfg.showSafeZones;
     document.getElementById('cfg-auto-launch').checked = !!cfg.autoLaunchNative;
@@ -474,47 +1039,62 @@
       el.classList.toggle('disabled', !slot.enabled);
       el.classList.toggle('selected', selectedId === id);
       el.classList.toggle('locked', !!slot.locked);
-      el.style.left = ((slot.x / cw) * 100).toFixed(2) + '%';
-      el.style.top = ((slot.y / ch) * 100).toFixed(2) + '%';
-      el.style.width = ((sz.w / cw) * 100).toFixed(2) + '%';
-      el.style.height = ((sz.h / ch) * 100).toFixed(2) + '%';
+      el.style.left = slot.x + 'px';
+      el.style.top = slot.y + 'px';
+      el.style.width = sz.w + 'px';
+      el.style.height = sz.h + 'px';
       el.style.zIndex = String(10 + (slot.zIndex || 10));
-      el.querySelector('.wb-meta').textContent = isCamWidget(id)
-        ? (slot.x + ', ' + slot.y + ' · ' + sz.w + '×' + sz.h)
-        : (slot.x + ', ' + slot.y + ' · ' + Math.round((slot.scale || 1) * 100) + '%');
+      renderWidgetPreview(id);
     });
   }
 
-  function updateSidebarCamUi(id) {
+  function syncStatusForId(id) {
+    if (id === 'cam-main') return !!camSlots.main?.bpmSync;
+    if (id === 'cam-hand') return !!camSlots.hand?.bpmSync;
+    if (id === 'input-kbd' || id === 'input-mouse') return !!inputCfg?.bpmSync;
+    if (id === 'gear') return !!gearCfg?.bpmSync;
+    return false;
+  }
+
+  function updateSidebarItemUi(id) {
     var item = listEl.querySelector('.widget-item[data-wid="' + id + '"]');
     if (!item) return;
     var slot = cfg.widgets[id];
     var sz = widgetSize(id, slot);
     var coords = item.querySelector('.wi-coords');
+    var pct = Math.round(((Number(slot.scaleX ?? slot.scale ?? 1) + Number(slot.scaleY ?? slot.scale ?? 1)) / 2) * 100);
     if (coords && coords.children[0]) {
       coords.children[0].textContent = '(' + slot.x + ', ' + slot.y + ') · ' + sz.w + '×' + sz.h;
     }
-    var inpW = item.querySelector('input[data-act="cam-w"]');
-    var inpH = item.querySelector('input[data-act="cam-h"]');
-    if (inpW && document.activeElement !== inpW) inpW.value = String(WIDGET_META[id].baseW);
-    if (inpH && document.activeElement !== inpH) inpH.value = String(WIDGET_META[id].baseH);
-    var scRange = item.querySelector('input[data-act="scale"]');
-    if (scRange) scRange.value = String(Math.round((slot.scale || 1) * 100));
     if (coords && coords.children[1]) {
-      coords.children[1].textContent = '缩放 ' + Math.round((slot.scale || 1) * 100) + '%';
+      coords.children[1].textContent = '缩放 ' + pct + '%';
     }
+    var inpW = item.querySelector(isCamWidget(id) ? 'input[data-act="cam-w"]' : 'input[data-act="wid-w"]');
+    var inpH = item.querySelector(isCamWidget(id) ? 'input[data-act="cam-h"]' : 'input[data-act="wid-h"]');
+    if (inpW && document.activeElement !== inpW) inpW.value = String(sz.w);
+    if (inpH && document.activeElement !== inpH) inpH.value = String(sz.h);
+    var scRange = item.querySelector('input[data-act="scale"]');
+    if (scRange && document.activeElement !== scRange) scRange.value = String(pct);
   }
 
   function renderSidebar() {
     listEl.innerHTML = Object.keys(WIDGET_META).map(function (id) {
       var slot = cfg.widgets[id];
+      var meta = WIDGET_META[id];
       var sz = widgetSize(id, slot);
-      var camExtra = isCamWidget(id)
+      var pct = Math.round(((Number(slot.scaleX ?? slot.scale ?? 1) + Number(slot.scaleY ?? slot.scale ?? 1)) / 2) * 100);
+      var isCam = isCamWidget(id);
+      var synced = syncStatusForId(id);
+      var syncBtn = meta.syncable
+        ? '<button type="button" class="mini-btn sync' + (synced ? ' on' : '') + '" data-act="bpm-sync" title="切换该组件是否跟随心率变色">' + (synced ? '💓同步中' : '💓同步') + '</button>'
+        : '';
+
+      var sizeControls = isCam
         ? '<div class="wi-cam-size">' +
-            '<span>自由宽高:</span>' +
-            '<input type="number" class="wi-num" data-act="cam-w" min="120" max="1920" value="' + WIDGET_META[id].baseW + '" />' +
+            '<span>宽高:</span>' +
+            '<input type="number" class="wi-num" data-act="cam-w" min="120" max="1920" value="' + meta.baseW + '" />' +
             '<span>×</span>' +
-            '<input type="number" class="wi-num" data-act="cam-h" min="90" max="1080" value="' + WIDGET_META[id].baseH + '" />' +
+            '<input type="number" class="wi-num" data-act="cam-h" min="90" max="1080" value="' + meta.baseH + '" />' +
           '</div>' +
           '<div class="wi-ratios">' +
             '<button type="button" class="mini-btn" data-act="cam-ratio" data-w="640" data-h="360">16:9</button>' +
@@ -522,38 +1102,39 @@
             '<button type="button" class="mini-btn" data-act="cam-ratio" data-w="360" data-h="360">1:1</button>' +
             '<button type="button" class="mini-btn" data-act="cam-ratio" data-w="270" data-h="480">9:16</button>' +
           '</div>'
-        : '';
+        : '<div class="wi-cam-size">' +
+            '<span>拉伸:</span>' +
+            '<input type="number" class="wi-num" data-act="wid-w" min="32" max="1920" value="' + sz.w + '" />' +
+            '<span>×</span>' +
+            '<input type="number" class="wi-num" data-act="wid-h" min="20" max="1080" value="' + sz.h + '" />' +
+            '<button type="button" class="mini-btn" data-act="reset-ratio" title="恢复 1:1 比例">还原比例</button>' +
+          '</div>';
+
       return '<div class="widget-item' + (selectedId === id ? ' active' : '') + '" data-wid="' + id + '">' +
         '<div class="wi-top">' +
-          '<span class="wi-name">' + WIDGET_META[id].label + '</span>' +
+          '<span class="wi-name">' + meta.label + '</span>' +
           '<div class="wi-btns">' +
+            syncBtn +
             '<button type="button" class="mini-btn' + (slot.enabled ? ' on' : '') + '" data-act="toggle">' + (slot.enabled ? '显示' : '隐藏') + '</button>' +
             '<button type="button" class="mini-btn' + (slot.locked ? ' on' : '') + '" data-act="lock">' + (slot.locked ? '🔒' : '🔓') + '</button>' +
           '</div>' +
         '</div>' +
-        '<div class="wi-coords"><span>(' + slot.x + ', ' + slot.y + ') · ' + sz.w + '×' + sz.h + '</span><span>缩放 ' + Math.round((slot.scale || 1) * 100) + '%</span></div>' +
-        camExtra +
-        '<input type="range" min="40" max="200" step="5" value="' + Math.round((slot.scale || 1) * 100) + '" data-act="scale" />' +
+        '<div class="wi-coords"><span>(' + slot.x + ', ' + slot.y + ') · ' + sz.w + '×' + sz.h + '</span><span>缩放 ' + pct + '%</span></div>' +
+        sizeControls +
+        '<input type="range" min="25" max="300" step="5" value="' + pct + '" data-act="scale" />' +
       '</div>';
     }).join('');
   }
 
-  function pushCamSize(slotName, w, h, immediate) {
-    var payload = { w: Math.round(w), h: Math.round(h), lockRatio: false, editorId: CLIENT_ID };
-    if (camSlots[slotName]) {
-      camSlots[slotName].w = payload.w;
-      camSlots[slotName].h = payload.h;
-      camSlots[slotName].lockRatio = false;
-    }
+  function pushCamConfig(slotName, patch, immediate) {
+    var payload = Object.assign({ editorId: CLIENT_ID }, patch);
+    if (camSlots[slotName]) Object.assign(camSlots[slotName], payload);
     if (wsConn && wsConn.readyState === 1) {
       try { wsConn.send(JSON.stringify({ type: 'cam_config', slot: slotName, config: payload })); } catch (e) {}
     }
     var post = function () {
       fetch('/api/cam-config?slot=' + encodeURIComponent(slotName), {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(payload),
-        keepalive: true
+        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload), keepalive: true
       }).catch(function () {});
     };
     clearTimeout(camSaveTimers[slotName]);
@@ -568,10 +1149,7 @@
     }
     var post = function () {
       fetch('/api/stage-config', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(payload),
-        keepalive: true
+        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload), keepalive: true
       }).catch(function () {});
     };
     if (immediate) { clearTimeout(saveTimer); post(); }
@@ -587,16 +1165,15 @@
     trySnap(0, 0);
     trySnap(canvasLen - size, canvasLen);
     guides.forEach(function (g) { trySnap(g, g); trySnap(g - size, g); });
-    return { val: Math.round(Math.max(0, Math.min(canvasLen - size, best))), line: snappedTo };
+    return { val: Math.round(clamp(best, -EDGE_BLEED, Math.max(0, canvasLen - MIN_VISIBLE))), line: snappedTo };
   }
 
   function snapEdge(edgePos, guides) {
     var best = edgePos, bestDist = 10, snappedTo = null;
-    var trySnap = function (g) {
+    guides.forEach(function (g) {
       var d = Math.abs(edgePos - g);
       if (d < bestDist) { bestDist = d; best = g; snappedTo = g; }
-    };
-    guides.forEach(trySnap);
+    });
     return { val: Math.round(best), line: snappedTo };
   }
 
@@ -604,67 +1181,78 @@
     var cw = cfg.canvasW || 1920;
     var ch = cfg.canvasH || 1080;
     if (resizeState) {
-      var slot = cfg.widgets[resizeState.id];
-      var dx = (e.clientX - resizeState.startX) * resizeState.scaleX;
-      var dy = (e.clientY - resizeState.startY) * resizeState.scaleY;
-      var dir = resizeState.dir;
+      var st = resizeState;
+      var slot = cfg.widgets[st.id];
+      var dx = (e.clientX - st.startX) * st.ratioX;
+      var dy = (e.clientY - st.startY) * st.ratioY;
+      var dir = st.dir;
       var fromE = dir === 'e' || dir === 'ne' || dir === 'se';
       var fromW = dir === 'w' || dir === 'nw' || dir === 'sw';
       var fromS = dir === 's' || dir === 'se' || dir === 'sw';
       var fromN = dir === 'n' || dir === 'ne' || dir === 'nw';
 
-      var nx = resizeState.origX, ny = resizeState.origY;
-      var nw = resizeState.origW, nh = resizeState.origH;
+      var minW = st.isCam ? 120 : Math.max(48, st.baseW * 0.25);
+      var minH = st.isCam ? 90 : Math.max(24, st.baseH * 0.25);
+      var maxWBound = st.isCam ? cw : st.baseW * 3.0;
+      var maxHBound = st.isCam ? ch : st.baseH * 3.0;
+
+      var nx = st.origX, ny = st.origY, nw = st.origW, nh = st.origH;
       var vSnap = null, hSnap = null;
 
       if (fromE) {
-        var se = snapEdge(resizeState.origX + resizeState.origW + dx, [40, 960, 1880, cw]);
-        nw = Math.max(120, Math.min(cw - resizeState.origX, se.val - resizeState.origX));
+        var se = snapEdge(st.origX + st.origW + dx, [40, 960, 1880, cw]);
+        nw = clamp(se.val - st.origX, minW, Math.min(maxWBound, cw + EDGE_BLEED - st.origX));
         vSnap = se.line;
       } else if (fromW) {
-        var right = resizeState.origX + resizeState.origW;
-        var sw = snapEdge(resizeState.origX + dx, [0, 40, 960, 1880]);
-        nx = Math.max(0, Math.min(right - 120, sw.val));
+        var right = st.origX + st.origW;
+        var sw = snapEdge(st.origX + dx, [0, 40, 960, 1880]);
+        nx = clamp(sw.val, Math.max(-EDGE_BLEED, right - maxWBound), right - minW);
         nw = right - nx;
         vSnap = sw.line;
       }
       if (fromS) {
-        var ss = snapEdge(resizeState.origY + resizeState.origH + dy, [40, 540, 1040, ch]);
-        nh = Math.max(90, Math.min(ch - resizeState.origY, ss.val - resizeState.origY));
+        var ss = snapEdge(st.origY + st.origH + dy, [40, 540, 1040, ch]);
+        nh = clamp(ss.val - st.origY, minH, Math.min(maxHBound, ch + EDGE_BLEED - st.origY));
         hSnap = ss.line;
       } else if (fromN) {
-        var bottom = resizeState.origY + resizeState.origH;
-        var sn = snapEdge(resizeState.origY + dy, [0, 40, 540, 1040]);
-        ny = Math.max(0, Math.min(bottom - 90, sn.val));
+        var bottom = st.origY + st.origH;
+        var sn = snapEdge(st.origY + dy, [0, 40, 540, 1040]);
+        ny = clamp(sn.val, Math.max(-EDGE_BLEED, bottom - maxHBound), bottom - minH);
         nh = bottom - ny;
         hSnap = sn.line;
       }
 
-      if (e.shiftKey && (fromE || fromW) && (fromN || fromS) && resizeState.origW > 0 && resizeState.origH > 0) {
-        var ratio = resizeState.origW / resizeState.origH;
-        var maxW = fromW ? (resizeState.origX + resizeState.origW) : (cw - resizeState.origX);
-        var maxH = fromN ? (resizeState.origY + resizeState.origH) : (ch - resizeState.origY);
-        var kw = nw / resizeState.origW, kh = nh / resizeState.origH;
+      if (e.shiftKey && (fromE || fromW) && (fromN || fromS) && st.origW > 0 && st.origH > 0) {
+        var ratio = st.origW / st.origH;
+        var availW = Math.min(maxWBound, fromW ? (st.origX + st.origW + EDGE_BLEED) : (cw + EDGE_BLEED - st.origX));
+        var availH = Math.min(maxHBound, fromN ? (st.origY + st.origH + EDGE_BLEED) : (ch + EDGE_BLEED - st.origY));
+        var kw = nw / st.origW, kh = nh / st.origH;
         var k = Math.abs(kw - 1) >= Math.abs(kh - 1) ? kw : kh;
-        nw = Math.max(120, Math.min(maxW, Math.round(resizeState.origW * k)));
-        nh = Math.max(90, Math.min(maxH, Math.round(nw / ratio)));
-        nw = Math.max(120, Math.min(maxW, Math.round(nh * ratio)));
-        if (fromW) nx = (resizeState.origX + resizeState.origW) - nw;
-        if (fromN) ny = (resizeState.origY + resizeState.origH) - nh;
+        nw = clamp(Math.round(st.origW * k), minW, availW);
+        nh = clamp(Math.round(nw / ratio), minH, availH);
+        nw = clamp(Math.round(nh * ratio), minW, availW);
+        if (fromW) nx = (st.origX + st.origW) - nw;
+        if (fromN) ny = (st.origY + st.origH) - nh;
       }
 
       slot.x = Math.round(nx);
       slot.y = Math.round(ny);
-      slot.scale = 1;
-      WIDGET_META[resizeState.id].baseW = Math.round(nw);
-      WIDGET_META[resizeState.id].baseH = Math.round(nh);
+      if (st.isCam) {
+        slot.scale = 1; slot.scaleX = 1; slot.scaleY = 1;
+        WIDGET_META[st.id].baseW = Math.round(nw);
+        WIDGET_META[st.id].baseH = Math.round(nh);
+        pushCamConfig(st.slotName, { w: Math.round(nw), h: Math.round(nh), lockRatio: false }, false);
+      } else {
+        slot.scaleX = Math.round(clamp(nw / st.baseW, 0.25, 3.0) * 100) / 100;
+        slot.scaleY = Math.round(clamp(nh / st.baseH, 0.25, 3.0) * 100) / 100;
+        slot.scale = Math.round(((slot.scaleX + slot.scaleY) / 2) * 100) / 100;
+      }
       snapVEl.style.display = vSnap !== null ? 'block' : 'none';
-      if (vSnap !== null) snapVEl.style.left = ((vSnap / cw) * 100) + '%';
+      if (vSnap !== null) snapVEl.style.left = vSnap + 'px';
       snapHEl.style.display = hSnap !== null ? 'block' : 'none';
-      if (hSnap !== null) snapHEl.style.top = ((hSnap / ch) * 100) + '%';
+      if (hSnap !== null) snapHEl.style.top = hSnap + 'px';
       renderStageBoxes();
-      updateSidebarCamUi(resizeState.id);
-      pushCamSize(resizeState.slotName, nw, nh, false);
+      updateSidebarItemUi(st.id);
       pushConfig(false);
       return;
     }
@@ -672,17 +1260,17 @@
     if (!dragState) return;
     var slot = cfg.widgets[dragState.id];
     var sz = widgetSize(dragState.id, slot);
-    var rawX = dragState.origX + (e.clientX - dragState.startX) * dragState.scaleX;
-    var rawY = dragState.origY + (e.clientY - dragState.startY) * dragState.scaleY;
+    var rawX = dragState.origX + (e.clientX - dragState.startX) * dragState.ratioX;
+    var rawY = dragState.origY + (e.clientY - dragState.startY) * dragState.ratioY;
     var sx = snapCoord(rawX, sz.w, cw, [40, 960, 1880]);
     var sy = snapCoord(rawY, sz.h, ch, [40, 540, 1040]);
     slot.x = sx.val;
     slot.y = sy.val;
     snapVEl.style.display = sx.line !== null ? 'block' : 'none';
-    if (sx.line !== null) snapVEl.style.left = ((sx.line / cw) * 100) + '%';
+    if (sx.line !== null) snapVEl.style.left = sx.line + 'px';
     snapHEl.style.display = sy.line !== null ? 'block' : 'none';
-    if (sy.line !== null) snapHEl.style.top = ((sy.line / ch) * 100) + '%';
-    renderStageBoxes(); renderSidebar(); pushConfig(false);
+    if (sy.line !== null) snapHEl.style.top = sy.line + 'px';
+    renderStageBoxes(); updateSidebarItemUi(dragState.id); pushConfig(false);
   });
 
   window.addEventListener('pointerup', function () {
@@ -691,7 +1279,9 @@
       resizeState = null;
       snapVEl.style.display = 'none';
       snapHEl.style.display = 'none';
-      pushCamSize(st.slotName, WIDGET_META[st.id].baseW, WIDGET_META[st.id].baseH, true);
+      if (st.isCam) {
+        pushCamConfig(st.slotName, { w: WIDGET_META[st.id].baseW, h: WIDGET_META[st.id].baseH, lockRatio: false }, true);
+      }
       pushConfig(true);
       return;
     }
@@ -712,26 +1302,42 @@
       var act = actBtn.dataset.act;
       if (act === 'toggle') cfg.widgets[id].enabled = !cfg.widgets[id].enabled;
       else if (act === 'lock') cfg.widgets[id].locked = !cfg.widgets[id].locked;
-      else if (act === 'cam-ratio' && isCamWidget(id)) {
+      else if (act === 'bpm-sync') {
+        var nextSync = !syncStatusForId(id);
+        if (isCamWidget(id)) {
+          pushCamConfig(camSlotForId(id), { bpmSync: nextSync }, true);
+        } else if (id === 'input-kbd' || id === 'input-mouse') {
+          inputCfg.bpmSync = nextSync;
+          fetch('/api/input-config', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ bpmSync: nextSync, editorId: CLIENT_ID }) }).catch(function () {});
+        } else if (id === 'gear') {
+          gearCfg.bpmSync = nextSync;
+          fetch('/api/gear-config', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ bpmSync: nextSync, editorId: CLIENT_ID }) }).catch(function () {});
+        }
+        renderAllWidgetPreviews(); renderSidebar();
+        showToast(WIDGET_META[id].label + (nextSync ? ' 已开启心率同步' : ' 已关闭心率同步'));
+        return;
+      } else if (act === 'reset-ratio') {
+        var sAvg = Math.round(((cfg.widgets[id].scaleX + cfg.widgets[id].scaleY) / 2) * 100) / 100;
+        cfg.widgets[id].scale = sAvg;
+        cfg.widgets[id].scaleX = sAvg;
+        cfg.widgets[id].scaleY = sAvg;
+        pushConfig(true); renderStageBoxes(); renderSidebar();
+        return;
+      } else if (act === 'cam-ratio' && isCamWidget(id)) {
         var pw = parseInt(actBtn.dataset.w, 10) || 640;
         var ph = parseInt(actBtn.dataset.h, 10) || 360;
         WIDGET_META[id].baseW = pw;
         WIDGET_META[id].baseH = ph;
-        cfg.widgets[id].scale = 1;
-        cfg.widgets[id].x = Math.min(cfg.widgets[id].x, Math.max(0, (cfg.canvasW || 1920) - pw));
-        cfg.widgets[id].y = Math.min(cfg.widgets[id].y, Math.max(0, (cfg.canvasH || 1080) - ph));
-        pushCamSize(camSlotForId(id), pw, ph, true);
-        pushConfig(true);
-        renderStageBoxes(); renderSidebar();
+        cfg.widgets[id].scale = 1; cfg.widgets[id].scaleX = 1; cfg.widgets[id].scaleY = 1;
+        pushCamConfig(camSlotForId(id), { w: pw, h: ph, lockRatio: false }, true);
+        pushConfig(true); renderStageBoxes(); renderSidebar();
         return;
       } else if (e.target.tagName === 'INPUT') {
-        renderStageBoxes();
-        return;
+        renderStageBoxes(); return;
       }
       pushConfig(true);
     } else if (e.target.tagName === 'INPUT') {
-      renderStageBoxes();
-      return;
+      renderStageBoxes(); return;
     }
     renderStageBoxes(); renderSidebar();
   });
@@ -742,39 +1348,69 @@
     if (!item) return;
     var id = item.dataset.wid;
     if (act === 'scale') {
-      cfg.widgets[id].scale = Math.max(0.4, Math.min(2.0, (parseInt(e.target.value, 10) || 100) / 100));
-      renderStageBoxes();
-      updateSidebarCamUi(id);
-      pushConfig(false);
+      var val = clamp((parseInt(e.target.value, 10) || 100) / 100, 0.25, 3.0);
+      cfg.widgets[id].scale = val;
+      cfg.widgets[id].scaleX = val;
+      cfg.widgets[id].scaleY = val;
+      renderStageBoxes(); updateSidebarItemUi(id); pushConfig(false);
     } else if ((act === 'cam-w' || act === 'cam-h') && isCamWidget(id)) {
-      var nw = act === 'cam-w'
-        ? Math.max(120, Math.min(cfg.canvasW || 1920, parseInt(e.target.value, 10) || WIDGET_META[id].baseW))
-        : WIDGET_META[id].baseW;
-      var nh = act === 'cam-h'
-        ? Math.max(90, Math.min(cfg.canvasH || 1080, parseInt(e.target.value, 10) || WIDGET_META[id].baseH))
-        : WIDGET_META[id].baseH;
+      var nw = act === 'cam-w' ? clamp(parseInt(e.target.value, 10) || WIDGET_META[id].baseW, 120, cfg.canvasW || 1920) : WIDGET_META[id].baseW;
+      var nh = act === 'cam-h' ? clamp(parseInt(e.target.value, 10) || WIDGET_META[id].baseH, 90, cfg.canvasH || 1080) : WIDGET_META[id].baseH;
       WIDGET_META[id].baseW = nw;
       WIDGET_META[id].baseH = nh;
-      cfg.widgets[id].scale = 1;
-      cfg.widgets[id].x = Math.min(cfg.widgets[id].x, Math.max(0, (cfg.canvasW || 1920) - nw));
-      cfg.widgets[id].y = Math.min(cfg.widgets[id].y, Math.max(0, (cfg.canvasH || 1080) - nh));
-      renderStageBoxes();
-      updateSidebarCamUi(id);
-      pushCamSize(camSlotForId(id), nw, nh, false);
+      cfg.widgets[id].scale = 1; cfg.widgets[id].scaleX = 1; cfg.widgets[id].scaleY = 1;
+      renderStageBoxes(); updateSidebarItemUi(id);
+      pushCamConfig(camSlotForId(id), { w: nw, h: nh, lockRatio: false }, false);
       pushConfig(false);
+    } else if (act === 'wid-w' || act === 'wid-h') {
+      var bw = Math.max(32, WIDGET_META[id].baseW);
+      var bh = Math.max(24, WIDGET_META[id].baseH);
+      if (act === 'wid-w') {
+        var tw = clamp(parseInt(e.target.value, 10) || bw, Math.round(bw * 0.25), Math.round(bw * 3));
+        cfg.widgets[id].scaleX = Math.round((tw / bw) * 100) / 100;
+      } else {
+        var th = clamp(parseInt(e.target.value, 10) || bh, Math.round(bh * 0.25), Math.round(bh * 3));
+        cfg.widgets[id].scaleY = Math.round((th / bh) * 100) / 100;
+      }
+      cfg.widgets[id].scale = Math.round(((cfg.widgets[id].scaleX + cfg.widgets[id].scaleY) / 2) * 100) / 100;
+      renderStageBoxes(); updateSidebarItemUi(id); pushConfig(false);
     }
   });
   listEl.addEventListener('change', function (e) {
     var act = e.target.dataset.act;
-    if (act === 'scale') pushConfig(true);
-    else if (act === 'cam-w' || act === 'cam-h') {
-      var item = e.target.closest('.widget-item');
-      if (item) {
-        var id = item.dataset.wid;
-        pushCamSize(camSlotForId(id), WIDGET_META[id].baseW, WIDGET_META[id].baseH, true);
-        pushConfig(true);
-      }
+    var item = e.target.closest('.widget-item');
+    if (act === 'scale' || act === 'wid-w' || act === 'wid-h') pushConfig(true);
+    else if ((act === 'cam-w' || act === 'cam-h') && item) {
+      var id = item.dataset.wid;
+      pushCamConfig(camSlotForId(id), { w: WIDGET_META[id].baseW, h: WIDGET_META[id].baseH, lockRatio: false }, true);
+      pushConfig(true);
     }
+  });
+
+  document.getElementById('preview-toolbar').addEventListener('click', function (e) {
+    var bgBtn = e.target.closest('[data-bg]');
+    if (bgBtn) {
+      var mode = bgBtn.getAttribute('data-bg');
+      frameEl.classList.remove('bg-game', 'bg-checker', 'bg-light');
+      frameEl.classList.add('bg-' + mode);
+      document.querySelectorAll('#preview-toolbar [data-bg]').forEach(function (b) {
+        b.classList.toggle('active', b === bgBtn);
+      });
+      return;
+    }
+    var hrBtn = e.target.closest('[data-hr]');
+    if (hrBtn) {
+      var hrVal = hrBtn.getAttribute('data-hr');
+      var url = hrVal === 'live' ? '/api/mock?enable=0' : ('/api/mock?enable=1&bpm=' + encodeURIComponent(hrVal));
+      fetch(url).then(function (r) { return r.json(); }).then(function (snap) {
+        if (snap) liveSnap = snap;
+        renderHrToolbarUi(); renderAllWidgetPreviews();
+      }).catch(function () {});
+    }
+  });
+  document.getElementById('btn-clean-preview').addEventListener('click', function () {
+    var on = frameEl.classList.toggle('clean-preview');
+    this.classList.toggle('active', on);
   });
 
   document.getElementById('cfg-safe-zones').addEventListener('change', function () {
@@ -785,11 +1421,12 @@
   });
   document.getElementById('btn-reset-stage').addEventListener('click', function () {
     cfg.widgets = {
-      pulse: { enabled: true, x: 40, y: 820, scale: 1, zIndex: 20, locked: false },
-      input: { enabled: true, x: 640, y: 820, scale: 1, zIndex: 30, locked: false },
-      'cam-main': { enabled: false, x: 40, y: 40, scale: 1, zIndex: 10, locked: false },
-      'cam-hand': { enabled: true, x: 1480, y: 670, scale: 1, zIndex: 15, locked: false },
-      gear: { enabled: true, x: 1560, y: 40, scale: 1, zIndex: 25, locked: false }
+      pulse: { enabled: true, x: 40, y: 820, scale: 1, scaleX: 1, scaleY: 1, zIndex: 20, locked: false },
+      'input-kbd': { enabled: true, x: 560, y: 830, scale: 1, scaleX: 1, scaleY: 1, zIndex: 30, locked: false },
+      'input-mouse': { enabled: true, x: 830, y: 830, scale: 1, scaleX: 1, scaleY: 1, zIndex: 31, locked: false },
+      'cam-main': { enabled: false, x: 0, y: 40, scale: 1, scaleX: 1, scaleY: 1, zIndex: 10, locked: false },
+      'cam-hand': { enabled: true, x: 1480, y: 670, scale: 1, scaleX: 1, scaleY: 1, zIndex: 15, locked: false },
+      gear: { enabled: true, x: 1520, y: 40, scale: 1, scaleX: 1, scaleY: 1, zIndex: 25, locked: false }
     };
     renderStageBoxes(); renderSidebar(); pushConfig(true);
     showToast('已恢复推荐位置布局');
@@ -822,6 +1459,11 @@
       });
   });
 
+  setInterval(function () {
+    gearStep++;
+    renderWidgetPreview('gear');
+  }, Math.max(2000, (Number(gearCfg.intervalSec) || 5) * 1000));
+
   function startWs() {
     if (location.protocol !== 'http:' && location.protocol !== 'https:') return;
     try {
@@ -834,6 +1476,7 @@
           if (d.type === 'stage_config' && d.config) {
             if (d.config.editorId === CLIENT_ID && (dragState || resizeState)) return;
             cfg = Object.assign(cfg, d.config);
+            normalizeStageWidgets(cfg);
             renderStageBoxes();
             if (!listEl.contains(document.activeElement)) renderSidebar();
             renderNativeStatus();
@@ -842,16 +1485,38 @@
           } else if (d.type === 'cam_config' && d.config) {
             var sl = d.slot === 'hand' ? 'hand' : 'main';
             if (resizeState && resizeState.slotName === sl && d.config.editorId === CLIENT_ID) return;
-            var k = sl === 'hand' ? 'cam-hand' : 'cam-main';
-            WIDGET_META[k].baseW = d.config.w || WIDGET_META[k].baseW;
-            WIDGET_META[k].baseH = d.config.h || WIDGET_META[k].baseH;
-            if (camSlots[sl]) Object.assign(camSlots[sl], d.config);
+            camSlots[sl] = Object.assign(camSlots[sl] || {}, d.config);
+            computeWidgetBaseSizes();
             renderStageBoxes();
-            updateSidebarCamUi(k);
+            if (!listEl.contains(document.activeElement)) renderSidebar();
           } else if (d.type === 'gear_config' && d.config) {
-            if (d.config.width) WIDGET_META.gear.baseW = d.config.width;
-            WIDGET_META.gear.baseH = d.config.displayMode === 'card' ? 175 : 44;
-            renderStageBoxes(); renderSidebar();
+            gearCfg = Object.assign(gearCfg || {}, d.config);
+            computeWidgetBaseSizes();
+            renderStageBoxes();
+            if (!listEl.contains(document.activeElement)) renderSidebar();
+          } else if (d.type === 'input_config' && d.config) {
+            inputCfg = Object.assign(inputCfg || {}, d.config);
+            computeWidgetBaseSizes();
+            renderStageBoxes();
+            if (!listEl.contains(document.activeElement)) renderSidebar();
+          } else if (d.type === 'input_status' && d.status && Array.isArray(d.status.activeCodes)) {
+            activeCodes = new Set(d.status.activeCodes);
+            renderWidgetPreview('input-kbd'); renderWidgetPreview('input-mouse');
+          } else if (d.type === 'input_event' && d.code) {
+            var isDown = d.down === true || d.state === 'down';
+            if (isDown) activeCodes.add(d.code);
+            else activeCodes.delete(d.code);
+            renderWidgetPreview('input-kbd'); renderWidgetPreview('input-mouse');
+          } else if (d.type === 'input_clear' || d.type === 'clear_all') {
+            activeCodes.clear();
+            renderWidgetPreview('input-kbd'); renderWidgetPreview('input-mouse');
+          } else if (d.type === 'style' && d.style) {
+            pulseStyle = Object.assign(pulseStyle || {}, d.style);
+            computeWidgetBaseSizes();
+            renderStageBoxes(); renderHrToolbarUi();
+          } else if (typeof d.bpm === 'number' || typeof d.heart_rate === 'number') {
+            liveSnap = d;
+            renderHrToolbarUi(); renderAllWidgetPreviews();
           }
         } catch (e) {}
       };
@@ -862,6 +1527,7 @@
 
   renderStageBoxes();
   renderSidebar();
+  renderHrToolbarUi();
   renderNativeStatus();
   startWs();
 })();

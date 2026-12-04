@@ -31,7 +31,13 @@ class GearCarouselModule : public IOverlayModule {
     }
   }
 
-  bool Tick(double nowSec) override { return model_.Tick(nowSec); }
+  bool Tick(double nowSec) override {
+    bool anim = model_.Tick(nowSec);
+    if (model_.Config().bpmSync && !lastStale_ && lastBpm_ > 0) {
+      anim = true;
+    }
+    return anim;
+  }
 
   D2D1_SIZE_F MeasurePreferredSize() const override {
     float s = static_cast<float>(model_.Config().scale) / 100.0f;
@@ -279,21 +285,24 @@ class GearCarouselModule : public IOverlayModule {
     std::wstring wVal = Utf8ToWide(line.text);
     std::wstring wSub = Utf8ToWide(line.sub);
 
+    float beatPulse = (cfg.bpmSync && hr.active) ? ComputeBeatPulse(ctx.nowSec, hr.beatSec) : 0.0f;
     float tagStartX = 27.0f;
     if (!isBare) {
       // 1. Left Slanted Neon Blade (-14 deg) with radial bloom + vertical gradient + center sheen
+      float bloomRx = 16.0f * (1.0f + beatPulse * 0.16f);
+      float bloomRy = 22.0f * (1.0f + beatPulse * 0.16f);
       D2D1_GRADIENT_STOP bloomStops[3] = {
-          {0.0f, ToD2D(accent, 0.40f * op)},
-          {0.55f, ToD2D(accent, 0.12f * op)},
+          {0.0f, ToD2D(accent, std::min(1.0f, 0.40f + beatPulse * 0.26f) * op)},
+          {0.55f, ToD2D(accent, std::min(1.0f, 0.12f + beatPulse * 0.10f) * op)},
           {1.0f, ToD2D(accent, 0.0f)},
       };
       Microsoft::WRL::ComPtr<ID2D1GradientStopCollection> bsc;
       Microsoft::WRL::ComPtr<ID2D1RadialGradientBrush> radBrush;
       if (SUCCEEDED(ctx.d2d->CreateGradientStopCollection(bloomStops, 3, &bsc)) &&
           SUCCEEDED(ctx.d2d->CreateRadialGradientBrush(
-              D2D1::RadialGradientBrushProperties(D2D1::Point2F(15.2f, 22.5f), D2D1::Point2F(0, 0), 16.0f, 22.0f),
+              D2D1::RadialGradientBrushProperties(D2D1::Point2F(15.2f, 22.5f), D2D1::Point2F(0, 0), bloomRx, bloomRy),
               bsc.Get(), &radBrush))) {
-        ctx.d2d->FillEllipse(D2D1::Ellipse(D2D1::Point2F(15.2f, 22.5f), 16.0f, 22.0f), radBrush.Get());
+        ctx.d2d->FillEllipse(D2D1::Ellipse(D2D1::Point2F(15.2f, 22.5f), bloomRx, bloomRy), radBrush.Get());
       }
 
       Microsoft::WRL::ComPtr<ID2D1PathGeometry> bladeGeo;
@@ -325,17 +334,18 @@ class GearCarouselModule : public IOverlayModule {
       }
     } else {
       // Bare mode: subtle glowing neon diamond anchor (◆)
+      float bareR = 11.0f * (1.0f + beatPulse * 0.16f);
       D2D1_GRADIENT_STOP bloomStops[2] = {
-          {0.0f, ToD2D(accent, 0.36f * op)},
+          {0.0f, ToD2D(accent, std::min(1.0f, 0.36f + beatPulse * 0.24f) * op)},
           {1.0f, ToD2D(accent, 0.0f)},
       };
       Microsoft::WRL::ComPtr<ID2D1GradientStopCollection> bsc;
       Microsoft::WRL::ComPtr<ID2D1RadialGradientBrush> radBrush;
       if (SUCCEEDED(ctx.d2d->CreateGradientStopCollection(bloomStops, 2, &bsc)) &&
           SUCCEEDED(ctx.d2d->CreateRadialGradientBrush(
-              D2D1::RadialGradientBrushProperties(D2D1::Point2F(12.0f, 22.0f), D2D1::Point2F(0, 0), 11.0f, 11.0f),
+              D2D1::RadialGradientBrushProperties(D2D1::Point2F(12.0f, 22.0f), D2D1::Point2F(0, 0), bareR, bareR),
               bsc.Get(), &radBrush))) {
-        ctx.d2d->FillEllipse(D2D1::Ellipse(D2D1::Point2F(12.0f, 22.0f), 11.0f, 11.0f), radBrush.Get());
+        ctx.d2d->FillEllipse(D2D1::Ellipse(D2D1::Point2F(12.0f, 22.0f), bareR, bareR), radBrush.Get());
       }
       Microsoft::WRL::ComPtr<ID2D1PathGeometry> diaGeo;
       if (SUCCEEDED(CreatePolygonGeometry(ctx.d2dFactory,

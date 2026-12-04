@@ -73,49 +73,54 @@ class PulseModel {
   bool Tick(double nowSec) {
     if (lastTickSec_ <= 0.0) {
       lastTickSec_ = nowSec;
-      return !stale_ && bpm_ > 0;
+      return !stale_ && bpm_ > 0 || style_.showHeart;
     }
-    double dt = std::clamp(nowSec - lastTickSec_, 0.0, 0.25);
+    double dt = std::clamp(nowSec - lastTickSec_, 0.0, 0.1);
     lastTickSec_ = nowSec;
 
-    if (stale_ || bpm_ <= 0) {
-      beatBounce_ *= 0.85f;
-      if (beatBounce_ < 0.01f) beatBounce_ = 0.0f;
-      return beatBounce_ > 0.01f;
-    }
+    bool liveActive = (!stale_ && bpm_ > 0);
+    double targetBpm = liveActive ? static_cast<double>(std::clamp(bpm_, 40, 200)) : 64.0;
+    smoothBpm_ += (targetBpm - smoothBpm_) * std::min(1.0, dt * 4.5);
+    beatPhase_ = std::fmod(beatPhase_ + dt * (smoothBpm_ / 60.0), 1.0);
 
-    double beatsPerSec = static_cast<double>(std::clamp(bpm_, 40, 200)) / 60.0;
-    double prevPhase = beatPhase_;
-    beatPhase_ = std::fmod(beatPhase_ + dt * beatsPerSec, 1.0);
-    if (beatPhase_ < prevPhase) {
-      beatBounce_ = 1.0f;
-    } else {
-      beatBounce_ = std::max(0.0f, beatBounce_ - static_cast<float>(dt * 2.8));
-    }
+    double lub = std::exp(-std::pow(beatPhase_ - 0.24, 2.0) / 0.0025);
+    double dub = 0.52 * std::exp(-std::pow(beatPhase_ - 0.42, 2.0) / 0.0038);
+    beatPulse_ = static_cast<float>(std::clamp(lub + dub, 0.0, 1.25));
+    beatBounce_ = std::clamp(beatPulse_, 0.0f, 1.0f);
 
-    // Advance ECG scroll at ~48 samples/sec
-    sampleAccumSec_ += dt;
-    while (sampleAccumSec_ >= (1.0 / 48.0)) {
-      sampleAccumSec_ -= (1.0 / 48.0);
-      double p = std::fmod(beatPhase_, 1.0);
-      float v = 0.0f;
-      // P-Q-R-S-T realistic ECG waveform
-      if (p > 0.08 && p < 0.16) {
-        v = 0.18f * std::sin(static_cast<float>((p - 0.08) / 0.08 * 3.14159));
-      } else if (p >= 0.18 && p < 0.21) {
-        v = -0.20f * static_cast<float>((p - 0.18) / 0.03);
-      } else if (p >= 0.21 && p < 0.25) {
-        float u = static_cast<float>((p - 0.21) / 0.04);
-        v = (u < 0.5f) ? (-0.20f + 2.40f * u) : (1.00f - 2.65f * (u - 0.5f));
-      } else if (p >= 0.25 && p < 0.29) {
-        v = -0.32f * (1.0f - static_cast<float>((p - 0.25) / 0.04));
-      } else if (p >= 0.36 && p < 0.50) {
-        v = 0.26f * std::sin(static_cast<float>((p - 0.36) / 0.14 * 3.14159));
+    if (style_.showEcg) {
+      sampleAccumSec_ = std::min(0.1, sampleAccumSec_ + dt);
+      while (sampleAccumSec_ >= 0.032) {
+        sampleAccumSec_ -= 0.032;
+        float v = 0.0f;
+        if (liveActive) {
+          double p = beatPhase_;
+          if (p > 0.08 && p < 0.16) {
+            v = 0.16f * std::sin(static_cast<float>((p - 0.08) / 0.08 * 3.14159));
+          } else if (p >= 0.20 && p < 0.23) {
+            v = -0.22f * static_cast<float>((p - 0.20) / 0.03);
+          } else if (p >= 0.23 && p < 0.26) {
+            v = -0.22f + 1.18f * static_cast<float>((p - 0.23) / 0.03);
+          } else if (p >= 0.26 && p < 0.295) {
+            v = 0.96f - 1.30f * static_cast<float>((p - 0.26) / 0.035);
+          } else if (p >= 0.295 && p < 0.33) {
+            v = -0.34f * (1.0f - static_cast<float>((p - 0.295) / 0.035));
+          } else if (p >= 0.42 && p < 0.56) {
+            v = 0.26f * std::sin(static_cast<float>((p - 0.42) / 0.14 * 3.14159));
+          }
+        }
+        if (std::fabs(v) < 0.001f) {
+          ++ecgFlatFrames_;
+        } else {
+          ecgFlatFrames_ = 0;
+        }
+        if (liveActive || ecgFlatFrames_ <= static_cast<int>(kEcgSamples) + 2) {
+          ecgHead_ = (ecgHead_ + 1) % kEcgSamples;
+          ecg_[ecgHead_] = v;
+        }
       }
-      ecgHead_ = (ecgHead_ + 1) % kEcgSamples;
-      ecg_[ecgHead_] = v;
     }
-    return true;
+    return liveActive || style_.showHeart || ecgFlatFrames_ <= static_cast<int>(kEcgSamples);
   }
 
   HrVisuals Visuals() const {
@@ -131,6 +136,9 @@ class PulseModel {
   bool Connected() const { return connected_; }
   bool Stale() const { return stale_; }
   float BeatBounce() const { return beatBounce_; }
+  float BeatPulse() const { return beatPulse_; }
+  double BeatPhase() const { return beatPhase_; }
+  double SmoothBpm() const { return smoothBpm_; }
   const PulseStyleConfig& Style() const { return style_; }
   const std::string& Device() const { return device_; }
 
@@ -141,9 +149,12 @@ class PulseModel {
   bool stale_ = true;
   std::string device_ = "小米手环 9 Pro";
   double lastTickSec_ = 0.0;
+  double smoothBpm_ = 64.0;
   double beatPhase_ = 0.0;
   double sampleAccumSec_ = 0.0;
+  float beatPulse_ = 0.0f;
   float beatBounce_ = 0.0f;
+  int ecgFlatFrames_ = 0;
   std::array<float, kEcgSamples> ecg_{};
   size_t ecgHead_ = 0;
 };

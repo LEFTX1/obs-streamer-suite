@@ -15,7 +15,13 @@ namespace suite::native {
 
 class InputHudModule : public IOverlayModule {
  public:
-  const char* Name() const override { return "input"; }
+  explicit InputHudModule(InputHudPart part = InputHudPart::Both) : part_(part) {}
+
+  const char* Name() const override {
+    if (part_ == InputHudPart::KeyboardOnly) return "input-kbd";
+    if (part_ == InputHudPart::MouseOnly) return "input-mouse";
+    return "input";
+  }
 
   void OnMessage(const JsonValue& msg, double nowSec) override {
     std::string t = msg.GetString("type");
@@ -39,13 +45,13 @@ class InputHudModule : public IOverlayModule {
   }
 
   D2D1_SIZE_F MeasurePreferredSize() const override {
-    HudGeometry g = model_.Measure();
-    return D2D1::SizeF(std::max(120.0f, g.scaledW), std::max(80.0f, g.scaledH));
+    HudGeometry g = model_.Measure(part_);
+    return D2D1::SizeF(std::max(64.0f, g.scaledW), std::max(64.0f, g.scaledH));
   }
 
   void Render(const RenderContext& ctx) override {
     const InputHudConfig& cfg = model_.Config();
-    HudGeometry g = model_.Measure();
+    HudGeometry g = model_.Measure(part_);
 
     HrVisuals hr = ResolveHrTier(
         ctx.pulse.bpm, ctx.pulse.midBpm, ctx.pulse.highBpm,
@@ -100,12 +106,8 @@ class InputHudModule : public IOverlayModule {
 
     float beatMult = 1.0f;
     if (hrActive && gf > 0.0f && hr.beatSec > 0.05f) {
-      double phase = std::fmod(ctx.nowSec / hr.beatSec, 1.0);
-      if (phase < 0.28) {
-        beatMult = 0.72f + 0.28f * std::sin(static_cast<float>(phase / 0.28 * 3.14159));
-      } else {
-        beatMult = 0.72f + 0.14f * std::sin(static_cast<float>(phase * 6.28318));
-      }
+      float pulse = ComputeBeatPulse(ctx.nowSec, hr.beatSec);
+      beatMult = 0.72f + 0.34f * std::min(1.0f, pulse);
     }
 
     EnsureTextFormat(ctx.dwrite);
@@ -185,7 +187,7 @@ class InputHudModule : public IOverlayModule {
     };
 
     // 1. Keyboard group (center-anchored scaling)
-    {
+    if (g.showKeyboard) {
       D2D1_MATRIX_3X2_F kbdMat =
           D2D1::Matrix3x2F::Translation(-g.kbdW * 0.5f, -g.kbdH * 0.5f) *
           D2D1::Matrix3x2F::Scale(g.ks, g.ks) *
@@ -311,7 +313,7 @@ class InputHudModule : public IOverlayModule {
     }
 
     // 3. Optional KPS / APM pill
-    if (cfg.showApm) {
+    if (cfg.showApm && part_ != InputHudPart::MouseOnly) {
       ctx.d2d->SetTransform(savedXform);
       float py = g.vh * g.totalScale + 4.0f;
       D2D1_ROUNDED_RECT pill = D2D1::RoundedRect(D2D1::RectF(12.0f, py, 168.0f, py + 24.0f), 12.0f, 12.0f);
@@ -369,6 +371,7 @@ class InputHudModule : public IOverlayModule {
     }
   }
 
+  InputHudPart part_ = InputHudPart::Both;
   InputHudModel model_;
   Microsoft::WRL::ComPtr<IDWriteTextFormat> keyFmt_;
   Microsoft::WRL::ComPtr<IDWriteTextFormat> keySmallFmt_;

@@ -41,7 +41,9 @@ class ModuleRegistry {
  private:
   ModuleRegistry() {
     Register("composite", [](const std::string&) { return std::make_unique<CompositeStageModule>(); });
-    Register("input", [](const std::string&) { return std::make_unique<InputHudModule>(); });
+    Register("input", [](const std::string&) { return std::make_unique<InputHudModule>(InputHudPart::Both); });
+    Register("input-kbd", [](const std::string&) { return std::make_unique<InputHudModule>(InputHudPart::KeyboardOnly); });
+    Register("input-mouse", [](const std::string&) { return std::make_unique<InputHudModule>(InputHudPart::MouseOnly); });
     Register("cam", [](const std::string& slot) { return std::make_unique<CamFrameModule>(slot); });
     Register("pulse", [](const std::string&) { return std::make_unique<PulseHeartModule>(); });
     Register("gear", [](const std::string&) { return std::make_unique<GearCarouselModule>(); });

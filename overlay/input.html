@@ -884,6 +884,8 @@
 (function () {
   var params = new URLSearchParams(location.search);
   var isObs = params.get('obs') === '1' || params.get('clean') === '1';
+  var partMode = String(params.get('part') || 'both').toLowerCase();
+  if (partMode !== 'kbd' && partMode !== 'mouse') partMode = 'both';
   if (isObs) {
     document.documentElement.classList.add('obs-clean');
     document.body.classList.add('obs-clean');
@@ -1123,7 +1125,10 @@
     });
     var kbdW = Math.max.apply(null, rowWidths);
     var kbdH = rows.length * KH + (rows.length - 1) * KG;
-    var showMouse = (cfg.layout !== 'compact-keys') && !!cfg.showMouse;
+    var showKbd = partMode !== 'mouse';
+    var showMouse = partMode === 'mouse'
+      ? true
+      : (partMode === 'kbd' ? false : ((cfg.layout !== 'compact-keys') && !!cfg.showMouse));
 
     var ks = Math.max(0.5, Math.min(2.0, (Number(cfg.keyboardScale ?? 100) || 100) / 100));
     var ms = Math.max(0.5, Math.min(2.0, (Number(cfg.mouseScale ?? 100) || 100) / 100));
@@ -1132,18 +1137,40 @@
     var mouseGap = Math.max(0, Math.min(180, Number(cfg.mouseGap ?? 20)));
     var skewBleed = Math.ceil(halfSkew) + 2;
 
-    var padLeft = Math.ceil(24 * Math.max(1, ks));
-    var padRight = Math.ceil(24 * Math.max(1, showMouse ? ms : ks));
-    var padY = Math.ceil(24 * Math.max(1, showMouse ? Math.max(ks, ms) : ks));
-
     var kbdHalfSpan = (kbdW / 2 + skewBleed) * ks;
     var mouseHalfSpan = (mouseW / 2) * ms;
-    var contentH = Math.max(kbdH * ks, showMouse ? mouseH * ms : 0);
-    var kbdCx = padLeft + kbdHalfSpan;
-    var midY = padY + contentH / 2;
-    var mouseCx = kbdCx + kbdHalfSpan + mouseGap + mouseHalfSpan;
-    var vw = Math.ceil(padLeft + kbdHalfSpan * 2 + (showMouse ? mouseGap + mouseHalfSpan * 2 : 0) + padRight);
-    var vh = Math.ceil(padY * 2 + contentH);
+    var padLeft, padRight, padY, contentH, kbdCx, mouseCx, midY, vw, vh;
+    if (showKbd && !showMouse) {
+      padLeft = Math.ceil(14 * Math.max(1, ks));
+      padRight = padLeft;
+      padY = padLeft;
+      contentH = kbdH * ks;
+      kbdCx = padLeft + kbdHalfSpan;
+      midY = padY + contentH / 2;
+      mouseCx = kbdCx;
+      vw = Math.ceil(padLeft * 2 + kbdHalfSpan * 2);
+      vh = Math.ceil(padY * 2 + contentH);
+    } else if (!showKbd && showMouse) {
+      padLeft = Math.ceil(14 * Math.max(1, ms));
+      padRight = padLeft;
+      padY = padLeft;
+      contentH = mouseH * ms;
+      kbdCx = 0;
+      mouseCx = padLeft + mouseHalfSpan;
+      midY = padY + contentH / 2;
+      vw = Math.ceil(padLeft * 2 + mouseHalfSpan * 2);
+      vh = Math.ceil(padY * 2 + contentH);
+    } else {
+      padLeft = Math.ceil(24 * Math.max(1, ks));
+      padRight = Math.ceil(24 * Math.max(1, showMouse ? ms : ks));
+      padY = Math.ceil(24 * Math.max(1, showMouse ? Math.max(ks, ms) : ks));
+      contentH = Math.max(kbdH * ks, showMouse ? mouseH * ms : 0);
+      kbdCx = padLeft + kbdHalfSpan;
+      midY = padY + contentH / 2;
+      mouseCx = kbdCx + kbdHalfSpan + mouseGap + mouseHalfSpan;
+      vw = Math.ceil(padLeft + kbdHalfSpan * 2 + (showMouse ? mouseGap + mouseHalfSpan * 2 : 0) + padRight);
+      vh = Math.ceil(padY * 2 + contentH);
+    }
 
     var scaleFactor = Math.max(0.5, Math.min(2.0, (Number(cfg.scale) || 100) / 100));
     hudSvgEl.setAttribute('viewBox', '0 0 ' + vw + ' ' + vh);
@@ -1169,45 +1196,47 @@
     parts.push('</radialGradient>');
     parts.push('</defs>');
 
-    var localKbdCx = +(kbdW / 2).toFixed(2);
-    var localKbdCy = +(kbdH / 2).toFixed(2);
-    parts.push('<g id="kbd-group" transform="translate(' + kbdCx.toFixed(2) + ',' + midY.toFixed(2) + ') scale(' + ks.toFixed(4) + ') translate(' + (-localKbdCx).toFixed(2) + ',' + (-localKbdCy).toFixed(2) + ')">');
-    for (var r = 0; r < rows.length; r++) {
-      var y = r * (KH + KG);
-      var x = 0;
-      var row = rows[r];
-      for (var c = 0; c < row.length; c++) {
-        var cell = row[c];
-        if (cell.spacerW) {
-          x += cell.spacerW + KG;
-          continue;
+    if (showKbd) {
+      var localKbdCx = +(kbdW / 2).toFixed(2);
+      var localKbdCy = +(kbdH / 2).toFixed(2);
+      parts.push('<g id="kbd-group" transform="translate(' + kbdCx.toFixed(2) + ',' + midY.toFixed(2) + ') scale(' + ks.toFixed(4) + ') translate(' + (-localKbdCx).toFixed(2) + ',' + (-localKbdCy).toFixed(2) + ')">');
+      for (var r = 0; r < rows.length; r++) {
+        var y = r * (KH + KG);
+        var x = 0;
+        var row = rows[r];
+        for (var c = 0; c < row.length; c++) {
+          var cell = row[c];
+          if (cell.spacerW) {
+            x += cell.spacerW + KG;
+            continue;
+          }
+          var kw = cell.w || KU;
+          var d = parallelogramPath(x, y, kw, KH, halfSkew);
+          var cx = +(x + kw / 2).toFixed(2);
+          var cy = +(y + KH / 2).toFixed(2);
+          var bloomRx = +(kw * 0.78 + 16).toFixed(1);
+          var bloomRy = +(KH * 0.88 + 16).toFixed(1);
+          var bloomSkewAttr = slantDeg ? (' transform="skewX(' + slantDeg + ')" style="transform-origin:' + cx + 'px ' + cy + 'px"') : '';
+          var activeCls = activeSet.has(cell.code) ? ' active' : '';
+          parts.push('<g class="v-key' + activeCls + keyIdleCls(cell.code) + '" data-code="' + escAttr(cell.code) + '">');
+          parts.push('<ellipse class="v-bloom" cx="' + cx + '" cy="' + cy + '" rx="' + bloomRx + '" ry="' + bloomRy + '"' + bloomSkewAttr + '/>');
+          parts.push('<path class="v-halo-far" d="' + d + '"/>');
+          parts.push('<path class="v-halo" d="' + d + '"/>');
+          parts.push('<path class="v-casing" d="' + d + '"/>');
+          parts.push('<path class="v-shape" d="' + d + '"/>');
+          if (cell.isSpace) {
+            var bw = 40;
+            parts.push('<rect class="v-space-bar" x="' + +(cx - bw / 2).toFixed(2) + '" y="' + +(cy - 1.1).toFixed(2) + '" width="' + bw + '" height="2.2" rx="1.1" transform="skewX(' + slantDeg + ')" style="transform-origin:' + cx + 'px ' + cy + 'px"/>');
+          } else {
+            var fs = cell.fs || 13.5;
+            parts.push('<text class="v-label" x="' + cx + '" y="' + cy + '" font-size="' + fs + '" text-anchor="middle" dominant-baseline="central" transform="skewX(' + slantDeg + ')" style="transform-origin:' + cx + 'px ' + cy + 'px">' + escAttr(cell.label) + '</text>');
+          }
+          parts.push('</g>');
+          x += kw + KG;
         }
-        var kw = cell.w || KU;
-        var d = parallelogramPath(x, y, kw, KH, halfSkew);
-        var cx = +(x + kw / 2).toFixed(2);
-        var cy = +(y + KH / 2).toFixed(2);
-        var bloomRx = +(kw * 0.78 + 16).toFixed(1);
-        var bloomRy = +(KH * 0.88 + 16).toFixed(1);
-        var bloomSkewAttr = slantDeg ? (' transform="skewX(' + slantDeg + ')" style="transform-origin:' + cx + 'px ' + cy + 'px"') : '';
-        var activeCls = activeSet.has(cell.code) ? ' active' : '';
-        parts.push('<g class="v-key' + activeCls + keyIdleCls(cell.code) + '" data-code="' + escAttr(cell.code) + '">');
-        parts.push('<ellipse class="v-bloom" cx="' + cx + '" cy="' + cy + '" rx="' + bloomRx + '" ry="' + bloomRy + '"' + bloomSkewAttr + '/>');
-        parts.push('<path class="v-halo-far" d="' + d + '"/>');
-        parts.push('<path class="v-halo" d="' + d + '"/>');
-        parts.push('<path class="v-casing" d="' + d + '"/>');
-        parts.push('<path class="v-shape" d="' + d + '"/>');
-        if (cell.isSpace) {
-          var bw = 40;
-          parts.push('<rect class="v-space-bar" x="' + +(cx - bw / 2).toFixed(2) + '" y="' + +(cy - 1.1).toFixed(2) + '" width="' + bw + '" height="2.2" rx="1.1" transform="skewX(' + slantDeg + ')" style="transform-origin:' + cx + 'px ' + cy + 'px"/>');
-        } else {
-          var fs = cell.fs || 13.5;
-          parts.push('<text class="v-label" x="' + cx + '" y="' + cy + '" font-size="' + fs + '" text-anchor="middle" dominant-baseline="central" transform="skewX(' + slantDeg + ')" style="transform-origin:' + cx + 'px ' + cy + 'px">' + escAttr(cell.label) + '</text>');
-        }
-        parts.push('</g>');
-        x += kw + KG;
       }
+      parts.push('</g>');
     }
-    parts.push('</g>');
 
     if (showMouse) {
       var mScale = (mouseH / 162) * ms;
@@ -1424,7 +1453,7 @@
     hudWrapEl.className = 'theme-' + cfg.theme + (shouldBeat ? ' bpm-beating' : '') + (!isObs && previewSolid100 ? ' preview-solid-100' : '');
 
     syncGlowGradientStops(activeAccent);
-    apmPillEl.classList.toggle('hidden', !cfg.showApm);
+    apmPillEl.classList.toggle('hidden', !cfg.showApm || partMode === 'mouse');
     updateIdleDecayHint();
     updateBpmSyncStatusUi(hr);
   }
