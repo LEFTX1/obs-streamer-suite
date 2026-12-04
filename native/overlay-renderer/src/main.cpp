@@ -274,7 +274,7 @@ int main(int argc, char** argv) {
       dirty = false;
     }
 
-    DWORD waitMs = activeAnim ? 8 : 30;
+    DWORD waitMs = activeAnim ? 6 : 16;
     MsgWaitForMultipleObjectsEx(0, nullptr, waitMs, QS_ALLINPUT, MWMO_INPUTAVAILABLE);
   }
 }

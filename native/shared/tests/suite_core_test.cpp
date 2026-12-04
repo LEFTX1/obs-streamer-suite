@@ -76,6 +76,45 @@ int main() {
     assert(!hud.IsActive("MOUSE1"));
     // Decayed after hold + delay
     assert(hud.ComputeElementOpacity("MOUSE1", 13.0) < 0.15f);
+
+    // Real input-hub.mjs wire protocol payloads (down:bool, kind:key|mouse|wheel, input_move, input_clear, input_status)
+    JsonValue zeroIdleCfg;
+    assert(ParseJson("{\"idleOpacity\":0,\"showMove\":true,\"fadeMs\":0}", zeroIdleCfg));
+    hud.ApplyConfigJson(zeroIdleCfg);
+
+    JsonValue wireKeyDown;
+    assert(ParseJson("{\"type\":\"input_event\",\"kind\":\"key\",\"code\":\"W\",\"down\":true,\"kps\":5,\"apm\":90}", wireKeyDown));
+    hud.ApplyInputEventJson(wireKeyDown, 20.0);
+    assert(hud.IsActive("W"));
+    assert(hud.Kps() == 5 && hud.Apm() == 90);
+    assert(hud.ComputeElementOpacity("W", 20.0) > 0.99f);
+
+    JsonValue wireMouseDown;
+    assert(ParseJson("{\"type\":\"input_event\",\"kind\":\"mouse\",\"code\":\"MOUSE1\",\"down\":true}", wireMouseDown));
+    hud.ApplyInputEventJson(wireMouseDown, 20.05);
+    assert(hud.IsActive("MOUSE1"));
+    assert(hud.ComputeElementOpacity("MOUSE_BODY", 20.05) >= 0.49f);
+
+    JsonValue wireWheel;
+    assert(ParseJson("{\"type\":\"input_event\",\"kind\":\"wheel\",\"code\":\"WHEEL_UP\",\"down\":false,\"delta\":120}", wireWheel));
+    hud.ApplyInputEventJson(wireWheel, 20.1);
+    assert(hud.IsWheelUpActive(20.12));
+
+    JsonValue wireMove;
+    assert(ParseJson("{\"type\":\"input_move\",\"dx\":20,\"dy\":-10}", wireMove));
+    hud.ApplyInputEventJson(wireMove, 20.15);
+    assert(hud.MoveDotX() > 0.0f && hud.MoveDotY() < 0.0f);
+
+    JsonValue wireClear;
+    assert(ParseJson("{\"type\":\"input_clear\"}", wireClear));
+    hud.ApplyInputEventJson(wireClear, 20.2);
+    assert(!hud.IsActive("W") && !hud.IsActive("MOUSE1"));
+
+    JsonValue wireStatus;
+    assert(ParseJson("{\"type\":\"input_status\",\"status\":{\"activeCodes\":[\"A\",\"D\"],\"kps\":8,\"apm\":150}}", wireStatus));
+    hud.ApplyInputStateJson(wireStatus, 21.0);
+    assert(hud.IsActive("A") && hud.IsActive("D"));
+    assert(hud.Kps() == 8 && hud.Apm() == 150);
   }
 
   // 4. CamGeometry main vs hand slot + 4 corner badge positions + inputPulse

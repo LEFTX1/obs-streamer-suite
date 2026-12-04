@@ -1722,7 +1722,7 @@
             return;
           }
           if (d && d.type === 'input_event' && cfg.inputPulse) {
-            if (d.kind === 'mouse_btn' && d.state === 'down') triggerWebInputPulse();
+            if ((d.kind === 'mouse' || d.kind === 'mouse_btn') && (d.down === true || d.state === 'down')) triggerWebInputPulse();
             return;
           }
           if (d && d.type === 'style' && d.style) {

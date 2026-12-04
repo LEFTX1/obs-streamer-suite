@@ -21,9 +21,9 @@ class InputHudModule : public IOverlayModule {
     std::string t = msg.GetString("type");
     if (t == "input_config") {
       model_.ApplyConfigJson(msg);
-    } else if (t == "input_state") {
+    } else if (t == "input_state" || t == "input_status") {
       model_.ApplyInputStateJson(msg, nowSec);
-    } else if (t == "input_event" || t == "clear_all") {
+    } else if (t == "input_event" || t == "input_move" || t == "input_clear" || t == "clear_all") {
       model_.ApplyInputEventJson(msg, nowSec);
     }
   }
@@ -137,13 +137,24 @@ class InputHudModule : public IOverlayModule {
       }
     };
 
+    auto effectiveElementOpacity = [&](std::string_view code) -> float {
+      float elemOp = model_.ComputeElementOpacity(code, ctx.nowSec);
+      if (ctx.editMode && cfg.idleOpacity == 0) {
+        float floor = (code == "MOUSE_BODY")
+                          ? std::min(0.28f, static_cast<float>(cfg.mouseBodyOpacity) / 100.0f)
+                          : 0.42f;
+        elemOp = std::max(elemOp, floor * (static_cast<float>(cfg.overallOpacity) / 100.0f));
+      }
+      return elemOp;
+    };
+
     auto drawStyledPolygon = [&](const std::vector<D2D1_POINT_2F>& pts,
                                  const std::string& code,
                                  float bloomCx,
                                  float bloomCy,
                                  float bloomRx,
                                  float bloomRy) {
-      float elemOp = model_.ComputeElementOpacity(code, ctx.nowSec);
+      float elemOp = effectiveElementOpacity(code);
       if (elemOp <= 0.005f) return;
       float flash = (code == "MOUSE_BODY") ? 0.0f : model_.PressFlash(code, ctx.nowSec);
       float localBloom = elemOp * ((flash > 0.05f ? bloomOp : bloomOp * 0.22f) * beatMult);
@@ -202,7 +213,7 @@ class InputHudModule : public IOverlayModule {
           float cy = y + InputHudModel::kKeyH * 0.5f;
           drawStyledPolygon(pts, cell.code, cx, cy, cell.w * 0.78f + 16.0f, InputHudModel::kKeyH * 0.88f + 16.0f);
 
-          float elemOp = model_.ComputeElementOpacity(cell.code, ctx.nowSec);
+          float elemOp = effectiveElementOpacity(cell.code);
           if (elemOp > 0.005f) {
             float flash = model_.PressFlash(cell.code, ctx.nowSec);
             Rgba fgCol = MixColor(idleFg, pressFg, flash);
@@ -249,7 +260,7 @@ class InputHudModule : public IOverlayModule {
 
       // Middle click wheel capsule (MOUSE3)
       {
-        float m3Op = model_.ComputeElementOpacity("MOUSE3", ctx.nowSec);
+        float m3Op = effectiveElementOpacity("MOUSE3");
         if (m3Op > 0.005f) {
           float flash = model_.PressFlash("MOUSE3", ctx.nowSec);
           drawBloom(57.0f, 33.5f, 17.0f, 27.0f, m3Op * (flash > 0.05f ? bloomOp : bloomOp * 0.22f) * beatMult);
@@ -282,7 +293,7 @@ class InputHudModule : public IOverlayModule {
       // Mouse body (hard capped at mouseBodyOpacity <= 50%)
       drawStyledPolygon({{19, 62}, {95, 62}, {97, 94}, {91, 142}, {77, 154}, {37, 154}, {23, 142}, {17, 94}},
                         "MOUSE_BODY", 57.0f, 108.0f, 58.0f, 66.0f);
-      float bodyOp = model_.ComputeElementOpacity("MOUSE_BODY", ctx.nowSec);
+      float bodyOp = effectiveElementOpacity("MOUSE_BODY");
       if (bodyOp > 0.005f) {
         brush->SetColor(ToD2D(idleStroke, 0.45f * bodyOp));
         ctx.d2d->DrawLine(D2D1::Point2F(27, 78), D2D1::Point2F(57, 96), brush.Get(), 1.2f);

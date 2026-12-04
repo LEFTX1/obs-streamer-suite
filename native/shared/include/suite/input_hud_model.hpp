@@ -158,7 +158,14 @@ class InputHudModel {
   }
 
   void ApplyInputStateJson(const JsonValue& msg, double nowSec) {
-    if (const JsonValue* keys = msg.Find("activeKeys"); keys && keys->IsArray()) {
+    const JsonValue* src = (msg.GetString("type") == "input_status" && msg.Find("status"))
+                               ? msg.Find("status")
+                               : &msg;
+    const JsonValue* keys = src->Find("activeCodes");
+    if (!keys || !keys->IsArray()) {
+      keys = src->Find("activeKeys");
+    }
+    if (keys && keys->IsArray()) {
       std::unordered_set<std::string> nextActive;
       for (const auto& item : keys->arrVal) {
         if (item.IsString()) nextActive.insert(item.strVal);
@@ -176,43 +183,25 @@ class InputHudModel {
       }
       activeCodes_ = std::move(nextActive);
     }
-    if (msg.Has("kps")) kps_ = std::max(0, msg.GetInt("kps", kps_));
-    if (msg.Has("apm")) apm_ = std::max(0, msg.GetInt("apm", apm_));
+    if (src->Has("kps")) kps_ = std::max(0, src->GetInt("kps", kps_));
+    if (src->Has("apm")) apm_ = std::max(0, src->GetInt("apm", apm_));
   }
 
   void ApplyInputEventJson(const JsonValue& msg, double nowSec) {
     if (msg.Has("kps")) kps_ = std::max(0, msg.GetInt("kps", kps_));
     if (msg.Has("apm")) apm_ = std::max(0, msg.GetInt("apm", apm_));
 
+    std::string msgType = msg.GetString("type");
     std::string kind = msg.GetString("kind");
     std::string code = msg.GetString("code");
-    std::string state = msg.GetString("state");
 
-    if (kind == "key" || kind == "mouse_btn") {
-      if (state == "down" && !code.empty()) {
-        if (activeCodes_.find(code) == activeCodes_.end()) {
-          pressedAt_[code] = nowSec;
-        }
-        activeCodes_.insert(code);
-        excitedUntil_[code] = nowSec + HoldSeconds();
-        if (kind == "mouse_btn") {
-          excitedUntil_["MOUSE_BODY"] = nowSec + HoldSeconds();
-        }
-      } else if (state == "up" && !code.empty()) {
-        activeCodes_.erase(code);
-        releasedAt_[code] = nowSec;
-        excitedUntil_[code] = nowSec + HoldSeconds();
-      }
-    } else if (kind == "mouse_wheel") {
-      std::string dir = msg.GetString("dir");
-      if (dir == "up" || code == "WHEEL_UP") {
-        wheelUpUntil_ = nowSec + 0.16;
-      } else if (dir == "down" || code == "WHEEL_DOWN") {
-        wheelDownUntil_ = nowSec + 0.16;
-      }
-      excitedUntil_["MOUSE3"] = nowSec + HoldSeconds();
-      excitedUntil_["MOUSE_BODY"] = nowSec + HoldSeconds();
-    } else if (kind == "mouse_move") {
+    if (msgType == "input_clear" || msgType == "clear_all" || kind == "clear_all") {
+      for (const auto& c : activeCodes_) releasedAt_[c] = nowSec;
+      activeCodes_.clear();
+      return;
+    }
+
+    if (msgType == "input_move" || kind == "mouse_move") {
       double dx = msg.GetDouble("dx", 0.0);
       double dy = msg.GetDouble("dy", 0.0);
       double sens = static_cast<double>(cfg_.moveSensitivity) / 100.0;
@@ -220,14 +209,59 @@ class InputHudModel {
       float targetY = std::clamp(static_cast<float>(dy * 0.45 * sens), -13.0f, 13.0f);
       moveDotX_ = targetX;
       moveDotY_ = targetY;
-      moveHoldUntil_ = nowSec + 0.09;
-      double speed = std::hypot(dx, dy) * sens;
-      if (speed >= 8.0) {
-        excitedUntil_["MOUSE_BODY"] = nowSec + HoldSeconds();
+      moveHoldUntil_ = nowSec + 0.16;
+      if (cfg_.showMove) {
+        double speed = std::hypot(dx, dy) * sens;
+        if (speed >= 8.0) {
+          excitedUntil_["MOUSE_BODY"] = nowSec + HoldSeconds();
+        }
       }
-    } else if (kind == "clear_all" || msg.GetString("type") == "clear_all") {
-      for (const auto& c : activeCodes_) releasedAt_[c] = nowSec;
-      activeCodes_.clear();
+      return;
+    }
+
+    if (kind == "wheel" || kind == "mouse_wheel" || code == "WHEEL_UP" || code == "WHEEL_DOWN") {
+      std::string dir = msg.GetString("dir");
+      double delta = msg.GetDouble("delta", 0.0);
+      if (code == "WHEEL_UP" || dir == "up" || delta > 0.0) {
+        wheelUpUntil_ = nowSec + 0.16;
+      } else if (code == "WHEEL_DOWN" || dir == "down" || delta < 0.0) {
+        wheelDownUntil_ = nowSec + 0.16;
+      }
+      excitedUntil_["MOUSE3"] = nowSec + HoldSeconds();
+      excitedUntil_["MOUSE_BODY"] = nowSec + HoldSeconds();
+      return;
+    }
+
+    if (kind == "key" || kind == "mouse" || kind == "mouse_btn" || (!code.empty() && msgType == "input_event")) {
+      bool hasState = false;
+      bool isDown = false;
+      if (msg.Has("down")) {
+        hasState = true;
+        isDown = msg.GetBool("down", false);
+      } else if (msg.Has("state")) {
+        std::string state = msg.GetString("state");
+        if (state == "down" || state == "up") {
+          hasState = true;
+          isDown = (state == "down");
+        }
+      }
+      if (!hasState || code.empty()) return;
+
+      bool isMouse = (kind == "mouse" || kind == "mouse_btn" || code.rfind("MOUSE", 0) == 0);
+      if (isDown) {
+        if (activeCodes_.find(code) == activeCodes_.end()) {
+          pressedAt_[code] = nowSec;
+        }
+        activeCodes_.insert(code);
+        excitedUntil_[code] = nowSec + HoldSeconds();
+        if (isMouse) {
+          excitedUntil_["MOUSE_BODY"] = nowSec + HoldSeconds();
+        }
+      } else {
+        activeCodes_.erase(code);
+        releasedAt_[code] = nowSec;
+        excitedUntil_[code] = nowSec + HoldSeconds();
+      }
     }
   }
 

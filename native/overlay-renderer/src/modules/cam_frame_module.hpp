@@ -23,12 +23,16 @@ class CamFrameModule : public IOverlayModule {
       model_.ApplyConfigJson(msg);
     } else if (t == "input_event") {
       std::string kind = msg.GetString("kind");
-      if (kind == "mouse_btn" && msg.GetString("state") == "down") {
+      bool isDown = msg.Has("down") ? msg.GetBool("down", false) : (msg.GetString("state") == "down");
+      if ((kind == "mouse" || kind == "mouse_btn") && isDown) {
         model_.TriggerInputPulse(nowSec, 1.0f);
       } else if (kind == "mouse_move") {
         double spd = std::hypot(msg.GetDouble("dx", 0.0), msg.GetDouble("dy", 0.0));
         if (spd > 18.0) model_.TriggerInputPulse(nowSec, 0.72f);
       }
+    } else if (t == "input_move") {
+      double spd = std::hypot(msg.GetDouble("dx", 0.0), msg.GetDouble("dy", 0.0));
+      if (spd > 18.0) model_.TriggerInputPulse(nowSec, 0.72f);
     }
   }
 
