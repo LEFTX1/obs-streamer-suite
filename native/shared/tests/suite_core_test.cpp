@@ -94,6 +94,19 @@ int main() {
     auto geom = hand.ComputeGeometry(5.05, 85, 92, 105, false, true, "#ff3b6b");
     assert(geom.livePill.x > geom.W * 0.5f && geom.livePill.y > geom.H * 0.5f);
     assert(geom.tagPlate.x < geom.W * 0.5f);  // moved away from br LIVE pill
+
+    hand.SetSize(200, 640);
+    auto tallGeom = hand.ComputeGeometry(5.10, 85, 92, 105, false, true, "#ff3b6b");
+    assert(tallGeom.W == 200.0f && tallGeom.H == 640.0f);
+    assert(tallGeom.fw > 40.0f && tallGeom.fh > 40.0f && tallGeom.outerPoly.size() >= 4);
+
+    hand.SetSize(960, 180);
+    auto wideGeom = hand.ComputeGeometry(5.15, 85, 92, 105, false, true, "#ff3b6b");
+    assert(wideGeom.W == 960.0f && wideGeom.H == 180.0f);
+    assert(wideGeom.fw > 40.0f && wideGeom.fh > 40.0f && wideGeom.outerPoly.size() >= 4);
+
+    hand.SetSize(50, 40);
+    assert(hand.Config().w == 120 && hand.Config().h == 90);
   }
 
   // 5. GearModel defaults & eDPI / cm360 calculation

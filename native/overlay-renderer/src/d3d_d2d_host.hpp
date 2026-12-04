@@ -332,11 +332,23 @@ class D3dD2dHost {
           return 0;
         }
         break;
+      case WM_SETCURSOR:
+        if (editMode_ && module_ && LOWORD(lParam) == HTCLIENT) {
+          POINT pt{};
+          GetCursorPos(&pt);
+          ScreenToClient(hwnd, &pt);
+          SetCursor(LoadCursorW(nullptr, module_->QueryCursor(static_cast<float>(pt.x), static_cast<float>(pt.y))));
+          return TRUE;
+        }
+        break;
       case WM_MOUSEMOVE:
         if (editMode_ && module_) {
           float x = static_cast<float>(static_cast<short>(LOWORD(lParam)));
           float y = static_cast<float>(static_cast<short>(HIWORD(lParam)));
           module_->OnPointerMove(x, y, NowSec());
+          for (auto& liveMsg : module_->ConsumeLiveOutboundPayloads()) {
+            pendingStageMsgs_.push_back(std::move(liveMsg));
+          }
           return 0;
         }
         break;
@@ -346,6 +358,9 @@ class D3dD2dHost {
           float x = static_cast<float>(static_cast<short>(LOWORD(lParam)));
           float y = static_cast<float>(static_cast<short>(HIWORD(lParam)));
           std::string json = module_->OnPointerUp(x, y, NowSec());
+          for (auto& liveMsg : module_->ConsumeLiveOutboundPayloads()) {
+            pendingStageMsgs_.push_back(std::move(liveMsg));
+          }
           if (!json.empty()) pendingStageMsgs_.push_back(std::move(json));
           return 0;
         }

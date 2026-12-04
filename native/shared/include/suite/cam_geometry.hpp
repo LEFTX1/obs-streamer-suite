@@ -140,8 +140,8 @@ class CamModel {
     if (preset == "yt-red" || preset == "yt-gold" || preset == "val-clove" || preset == "minimal") {
       cfg_.preset = preset;
     }
-    cfg_.w = std::clamp(src->GetInt("w", cfg_.w), 180, 1920);
-    cfg_.h = std::clamp(src->GetInt("h", cfg_.h), 120, 1080);
+    cfg_.w = std::clamp(src->GetInt("w", cfg_.w), 120, 1920);
+    cfg_.h = std::clamp(src->GetInt("h", cfg_.h), 90, 1080);
     auto corner = src->GetString("corner", cfg_.corner);
     if (corner == "chamfer" || corner == "round" || corner == "sharp") cfg_.corner = corner;
     double th = std::clamp(src->GetDouble("thick", cfg_.thick), 2.0, 36.0);
@@ -306,6 +306,11 @@ class CamModel {
       }
     }
     return g;
+  }
+
+  void SetSize(int w, int h) {
+    cfg_.w = std::clamp(w, 120, 1920);
+    cfg_.h = std::clamp(h, 90, 1080);
   }
 
   const CamSlotConfig& Config() const { return cfg_; }

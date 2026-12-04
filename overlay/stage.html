@@ -120,6 +120,59 @@
   .widget-box.locked { border-style: dashed; border-color: rgba(148, 163, 184, 0.5); cursor: not-allowed; }
   .widget-box.disabled { display: none; }
 
+  .resize-h {
+    position: absolute;
+    z-index: 12;
+    opacity: 0.78;
+    transition: opacity 0.12s ease, transform 0.12s ease;
+  }
+  .widget-box:hover .resize-h,
+  .widget-box.selected .resize-h { opacity: 1; }
+  .widget-box.locked .resize-h { display: none; }
+  .rh-nw, .rh-ne, .rh-sw, .rh-se {
+    width: 11px; height: 11px;
+    border-radius: 3px;
+    background: #38bdf8;
+    border: 1.5px solid #060911;
+    box-shadow: 0 0 6px rgba(56, 189, 248, 0.7);
+  }
+  .widget-box.selected .rh-nw,
+  .widget-box.selected .rh-ne,
+  .widget-box.selected .rh-sw,
+  .widget-box.selected .rh-se {
+    background: #e879f9;
+    box-shadow: 0 0 8px rgba(232, 121, 249, 0.8);
+  }
+  .rh-nw { left: -5px; top: -5px; cursor: nwse-resize; }
+  .rh-ne { right: -5px; top: -5px; cursor: nesw-resize; }
+  .rh-sw { left: -5px; bottom: -5px; cursor: nesw-resize; }
+  .rh-se { right: -5px; bottom: -5px; cursor: nwse-resize; }
+  .rh-n, .rh-s { left: 10px; right: 10px; height: 8px; cursor: ns-resize; }
+  .rh-n { top: -4px; }
+  .rh-s { bottom: -4px; }
+  .rh-w, .rh-e { top: 10px; bottom: 10px; width: 8px; cursor: ew-resize; }
+  .rh-w { left: -4px; }
+  .rh-e { right: -4px; }
+  .rh-n::after, .rh-s::after, .rh-w::after, .rh-e::after {
+    content: ""; position: absolute; border-radius: 99px;
+    background: #7dd3fc; opacity: 0.72;
+  }
+  .rh-n::after, .rh-s::after { left: 50%; top: 50%; width: 22px; height: 3px; transform: translate(-50%, -50%); }
+  .rh-w::after, .rh-e::after { left: 50%; top: 50%; width: 3px; height: 22px; transform: translate(-50%, -50%); }
+
+  .wi-cam-size {
+    display: flex; align-items: center; gap: 6px; font-size: 11px; color: #94a3b8; margin-top: 2px;
+  }
+  .wi-num {
+    width: 66px; padding: 3px 6px; border-radius: 5px;
+    border: 1px solid rgba(148, 163, 184, 0.28);
+    background: rgba(15, 23, 42, 0.85); color: #f8fafc;
+    font-size: 11px; font-family: var(--font-mono);
+  }
+  .wi-ratios {
+    display: flex; align-items: center; gap: 4px; flex-wrap: wrap;
+  }
+
   .wb-title { font-size: 11px; font-weight: 800; color: #f8fafc; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .wb-meta { font-size: 10px; font-family: var(--font-mono); color: #94a3b8; }
 
@@ -290,10 +343,12 @@
   }
 
   var nativeStatus = window.__NATIVE_OVERLAY_STATUS__ || { binaryPresent: false, running: false, pid: 0 };
-  var selectedId = 'input';
+  var selectedId = 'cam-main';
   var wsConn = null;
   var saveTimer = null;
+  var camSaveTimers = {};
   var dragState = null;
+  var resizeState = null;
 
   var frameEl = document.getElementById('stage-frame');
   var safeEl = document.getElementById('safe-zones-layer');
@@ -331,26 +386,72 @@
   }
 
   var boxEls = {};
+  function isCamWidget(id) {
+    return id === 'cam-main' || id === 'cam-hand';
+  }
+  function camSlotForId(id) {
+    return id === 'cam-hand' ? 'hand' : 'main';
+  }
   function ensureBox(id) {
     if (boxEls[id]) return boxEls[id];
     var el = document.createElement('div');
     el.className = 'widget-box';
     el.dataset.id = id;
-    el.innerHTML = '<div class="wb-title">' + WIDGET_META[id].label + '</div><div class="wb-meta"></div>';
+    var handlesHtml = isCamWidget(id)
+      ? '<div class="resize-h rh-nw" data-dir="nw" title="左上自由拉伸"></div>' +
+        '<div class="resize-h rh-n" data-dir="n" title="向上拉伸高度"></div>' +
+        '<div class="resize-h rh-ne" data-dir="ne" title="右上自由拉伸"></div>' +
+        '<div class="resize-h rh-e" data-dir="e" title="向右拉伸宽度"></div>' +
+        '<div class="resize-h rh-se" data-dir="se" title="右下自由拉伸"></div>' +
+        '<div class="resize-h rh-s" data-dir="s" title="向下拉伸高度"></div>' +
+        '<div class="resize-h rh-sw" data-dir="sw" title="左下自由拉伸"></div>' +
+        '<div class="resize-h rh-w" data-dir="w" title="向左拉伸宽度"></div>'
+      : '';
+    el.innerHTML = '<div class="wb-title">' + WIDGET_META[id].label + '</div><div class="wb-meta"></div>' + handlesHtml;
     el.addEventListener('pointerdown', function (e) {
       e.preventDefault();
       selectedId = id;
       var slot = cfg.widgets[id];
       if (!slot || slot.locked) { renderStageBoxes(); renderSidebar(); return; }
       var rect = frameEl.getBoundingClientRect();
+      var scaleX = (cfg.canvasW || 1920) / Math.max(1, rect.width);
+      var scaleY = (cfg.canvasH || 1080) / Math.max(1, rect.height);
+      var rh = e.target.closest('.resize-h');
+      if (rh && isCamWidget(id)) {
+        e.stopPropagation();
+        var meta = WIDGET_META[id];
+        var sc = Number(slot.scale) || 1;
+        var curW = Math.max(120, Math.min(cfg.canvasW || 1920, Math.round(meta.baseW * sc)));
+        var curH = Math.max(90, Math.min(cfg.canvasH || 1080, Math.round(meta.baseH * sc)));
+        if (Math.abs(sc - 1) > 0.001) {
+          slot.scale = 1;
+          meta.baseW = curW;
+          meta.baseH = curH;
+        }
+        resizeState = {
+          id: id,
+          slotName: camSlotForId(id),
+          dir: rh.dataset.dir,
+          startX: e.clientX,
+          startY: e.clientY,
+          origX: slot.x,
+          origY: slot.y,
+          origW: curW,
+          origH: curH,
+          scaleX: scaleX,
+          scaleY: scaleY
+        };
+        renderStageBoxes(); renderSidebar();
+        return;
+      }
       dragState = {
         id: id,
         startX: e.clientX,
         startY: e.clientY,
         origX: slot.x,
         origY: slot.y,
-        scaleX: (cfg.canvasW || 1920) / Math.max(1, rect.width),
-        scaleY: (cfg.canvasH || 1080) / Math.max(1, rect.height)
+        scaleX: scaleX,
+        scaleY: scaleY
       };
       renderStageBoxes(); renderSidebar();
     });
@@ -378,14 +479,50 @@
       el.style.width = ((sz.w / cw) * 100).toFixed(2) + '%';
       el.style.height = ((sz.h / ch) * 100).toFixed(2) + '%';
       el.style.zIndex = String(10 + (slot.zIndex || 10));
-      el.querySelector('.wb-meta').textContent = slot.x + ', ' + slot.y + ' · ' + Math.round((slot.scale || 1) * 100) + '%';
+      el.querySelector('.wb-meta').textContent = isCamWidget(id)
+        ? (slot.x + ', ' + slot.y + ' · ' + sz.w + '×' + sz.h)
+        : (slot.x + ', ' + slot.y + ' · ' + Math.round((slot.scale || 1) * 100) + '%');
     });
+  }
+
+  function updateSidebarCamUi(id) {
+    var item = listEl.querySelector('.widget-item[data-wid="' + id + '"]');
+    if (!item) return;
+    var slot = cfg.widgets[id];
+    var sz = widgetSize(id, slot);
+    var coords = item.querySelector('.wi-coords');
+    if (coords && coords.children[0]) {
+      coords.children[0].textContent = '(' + slot.x + ', ' + slot.y + ') · ' + sz.w + '×' + sz.h;
+    }
+    var inpW = item.querySelector('input[data-act="cam-w"]');
+    var inpH = item.querySelector('input[data-act="cam-h"]');
+    if (inpW && document.activeElement !== inpW) inpW.value = String(WIDGET_META[id].baseW);
+    if (inpH && document.activeElement !== inpH) inpH.value = String(WIDGET_META[id].baseH);
+    var scRange = item.querySelector('input[data-act="scale"]');
+    if (scRange) scRange.value = String(Math.round((slot.scale || 1) * 100));
+    if (coords && coords.children[1]) {
+      coords.children[1].textContent = '缩放 ' + Math.round((slot.scale || 1) * 100) + '%';
+    }
   }
 
   function renderSidebar() {
     listEl.innerHTML = Object.keys(WIDGET_META).map(function (id) {
       var slot = cfg.widgets[id];
       var sz = widgetSize(id, slot);
+      var camExtra = isCamWidget(id)
+        ? '<div class="wi-cam-size">' +
+            '<span>自由宽高:</span>' +
+            '<input type="number" class="wi-num" data-act="cam-w" min="120" max="1920" value="' + WIDGET_META[id].baseW + '" />' +
+            '<span>×</span>' +
+            '<input type="number" class="wi-num" data-act="cam-h" min="90" max="1080" value="' + WIDGET_META[id].baseH + '" />' +
+          '</div>' +
+          '<div class="wi-ratios">' +
+            '<button type="button" class="mini-btn" data-act="cam-ratio" data-w="640" data-h="360">16:9</button>' +
+            '<button type="button" class="mini-btn" data-act="cam-ratio" data-w="480" data-h="360">4:3</button>' +
+            '<button type="button" class="mini-btn" data-act="cam-ratio" data-w="360" data-h="360">1:1</button>' +
+            '<button type="button" class="mini-btn" data-act="cam-ratio" data-w="270" data-h="480">9:16</button>' +
+          '</div>'
+        : '';
       return '<div class="widget-item' + (selectedId === id ? ' active' : '') + '" data-wid="' + id + '">' +
         '<div class="wi-top">' +
           '<span class="wi-name">' + WIDGET_META[id].label + '</span>' +
@@ -395,9 +532,33 @@
           '</div>' +
         '</div>' +
         '<div class="wi-coords"><span>(' + slot.x + ', ' + slot.y + ') · ' + sz.w + '×' + sz.h + '</span><span>缩放 ' + Math.round((slot.scale || 1) * 100) + '%</span></div>' +
+        camExtra +
         '<input type="range" min="40" max="200" step="5" value="' + Math.round((slot.scale || 1) * 100) + '" data-act="scale" />' +
       '</div>';
     }).join('');
+  }
+
+  function pushCamSize(slotName, w, h, immediate) {
+    var payload = { w: Math.round(w), h: Math.round(h), lockRatio: false, editorId: CLIENT_ID };
+    if (camSlots[slotName]) {
+      camSlots[slotName].w = payload.w;
+      camSlots[slotName].h = payload.h;
+      camSlots[slotName].lockRatio = false;
+    }
+    if (wsConn && wsConn.readyState === 1) {
+      try { wsConn.send(JSON.stringify({ type: 'cam_config', slot: slotName, config: payload })); } catch (e) {}
+    }
+    var post = function () {
+      fetch('/api/cam-config?slot=' + encodeURIComponent(slotName), {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+        keepalive: true
+      }).catch(function () {});
+    };
+    clearTimeout(camSaveTimers[slotName]);
+    if (immediate) post();
+    else camSaveTimers[slotName] = setTimeout(post, 80);
   }
 
   function pushConfig(immediate) {
@@ -429,24 +590,111 @@
     return { val: Math.round(Math.max(0, Math.min(canvasLen - size, best))), line: snappedTo };
   }
 
+  function snapEdge(edgePos, guides) {
+    var best = edgePos, bestDist = 10, snappedTo = null;
+    var trySnap = function (g) {
+      var d = Math.abs(edgePos - g);
+      if (d < bestDist) { bestDist = d; best = g; snappedTo = g; }
+    };
+    guides.forEach(trySnap);
+    return { val: Math.round(best), line: snappedTo };
+  }
+
   window.addEventListener('pointermove', function (e) {
+    var cw = cfg.canvasW || 1920;
+    var ch = cfg.canvasH || 1080;
+    if (resizeState) {
+      var slot = cfg.widgets[resizeState.id];
+      var dx = (e.clientX - resizeState.startX) * resizeState.scaleX;
+      var dy = (e.clientY - resizeState.startY) * resizeState.scaleY;
+      var dir = resizeState.dir;
+      var fromE = dir === 'e' || dir === 'ne' || dir === 'se';
+      var fromW = dir === 'w' || dir === 'nw' || dir === 'sw';
+      var fromS = dir === 's' || dir === 'se' || dir === 'sw';
+      var fromN = dir === 'n' || dir === 'ne' || dir === 'nw';
+
+      var nx = resizeState.origX, ny = resizeState.origY;
+      var nw = resizeState.origW, nh = resizeState.origH;
+      var vSnap = null, hSnap = null;
+
+      if (fromE) {
+        var se = snapEdge(resizeState.origX + resizeState.origW + dx, [40, 960, 1880, cw]);
+        nw = Math.max(120, Math.min(cw - resizeState.origX, se.val - resizeState.origX));
+        vSnap = se.line;
+      } else if (fromW) {
+        var right = resizeState.origX + resizeState.origW;
+        var sw = snapEdge(resizeState.origX + dx, [0, 40, 960, 1880]);
+        nx = Math.max(0, Math.min(right - 120, sw.val));
+        nw = right - nx;
+        vSnap = sw.line;
+      }
+      if (fromS) {
+        var ss = snapEdge(resizeState.origY + resizeState.origH + dy, [40, 540, 1040, ch]);
+        nh = Math.max(90, Math.min(ch - resizeState.origY, ss.val - resizeState.origY));
+        hSnap = ss.line;
+      } else if (fromN) {
+        var bottom = resizeState.origY + resizeState.origH;
+        var sn = snapEdge(resizeState.origY + dy, [0, 40, 540, 1040]);
+        ny = Math.max(0, Math.min(bottom - 90, sn.val));
+        nh = bottom - ny;
+        hSnap = sn.line;
+      }
+
+      if (e.shiftKey && (fromE || fromW) && (fromN || fromS) && resizeState.origW > 0 && resizeState.origH > 0) {
+        var ratio = resizeState.origW / resizeState.origH;
+        var maxW = fromW ? (resizeState.origX + resizeState.origW) : (cw - resizeState.origX);
+        var maxH = fromN ? (resizeState.origY + resizeState.origH) : (ch - resizeState.origY);
+        var kw = nw / resizeState.origW, kh = nh / resizeState.origH;
+        var k = Math.abs(kw - 1) >= Math.abs(kh - 1) ? kw : kh;
+        nw = Math.max(120, Math.min(maxW, Math.round(resizeState.origW * k)));
+        nh = Math.max(90, Math.min(maxH, Math.round(nw / ratio)));
+        nw = Math.max(120, Math.min(maxW, Math.round(nh * ratio)));
+        if (fromW) nx = (resizeState.origX + resizeState.origW) - nw;
+        if (fromN) ny = (resizeState.origY + resizeState.origH) - nh;
+      }
+
+      slot.x = Math.round(nx);
+      slot.y = Math.round(ny);
+      slot.scale = 1;
+      WIDGET_META[resizeState.id].baseW = Math.round(nw);
+      WIDGET_META[resizeState.id].baseH = Math.round(nh);
+      snapVEl.style.display = vSnap !== null ? 'block' : 'none';
+      if (vSnap !== null) snapVEl.style.left = ((vSnap / cw) * 100) + '%';
+      snapHEl.style.display = hSnap !== null ? 'block' : 'none';
+      if (hSnap !== null) snapHEl.style.top = ((hSnap / ch) * 100) + '%';
+      renderStageBoxes();
+      updateSidebarCamUi(resizeState.id);
+      pushCamSize(resizeState.slotName, nw, nh, false);
+      pushConfig(false);
+      return;
+    }
+
     if (!dragState) return;
     var slot = cfg.widgets[dragState.id];
     var sz = widgetSize(dragState.id, slot);
     var rawX = dragState.origX + (e.clientX - dragState.startX) * dragState.scaleX;
     var rawY = dragState.origY + (e.clientY - dragState.startY) * dragState.scaleY;
-    var sx = snapCoord(rawX, sz.w, cfg.canvasW || 1920, [40, 960, 1880]);
-    var sy = snapCoord(rawY, sz.h, cfg.canvasH || 1080, [40, 540, 1040]);
+    var sx = snapCoord(rawX, sz.w, cw, [40, 960, 1880]);
+    var sy = snapCoord(rawY, sz.h, ch, [40, 540, 1040]);
     slot.x = sx.val;
     slot.y = sy.val;
     snapVEl.style.display = sx.line !== null ? 'block' : 'none';
-    if (sx.line !== null) snapVEl.style.left = ((sx.line / (cfg.canvasW || 1920)) * 100) + '%';
+    if (sx.line !== null) snapVEl.style.left = ((sx.line / cw) * 100) + '%';
     snapHEl.style.display = sy.line !== null ? 'block' : 'none';
-    if (sy.line !== null) snapHEl.style.top = ((sy.line / (cfg.canvasH || 1080)) * 100) + '%';
+    if (sy.line !== null) snapHEl.style.top = ((sy.line / ch) * 100) + '%';
     renderStageBoxes(); renderSidebar(); pushConfig(false);
   });
 
   window.addEventListener('pointerup', function () {
+    if (resizeState) {
+      var st = resizeState;
+      resizeState = null;
+      snapVEl.style.display = 'none';
+      snapHEl.style.display = 'none';
+      pushCamSize(st.slotName, WIDGET_META[st.id].baseW, WIDGET_META[st.id].baseH, true);
+      pushConfig(true);
+      return;
+    }
     if (!dragState) return;
     dragState = null;
     snapVEl.style.display = 'none';
@@ -464,22 +712,70 @@
       var act = actBtn.dataset.act;
       if (act === 'toggle') cfg.widgets[id].enabled = !cfg.widgets[id].enabled;
       else if (act === 'lock') cfg.widgets[id].locked = !cfg.widgets[id].locked;
+      else if (act === 'cam-ratio' && isCamWidget(id)) {
+        var pw = parseInt(actBtn.dataset.w, 10) || 640;
+        var ph = parseInt(actBtn.dataset.h, 10) || 360;
+        WIDGET_META[id].baseW = pw;
+        WIDGET_META[id].baseH = ph;
+        cfg.widgets[id].scale = 1;
+        cfg.widgets[id].x = Math.min(cfg.widgets[id].x, Math.max(0, (cfg.canvasW || 1920) - pw));
+        cfg.widgets[id].y = Math.min(cfg.widgets[id].y, Math.max(0, (cfg.canvasH || 1080) - ph));
+        pushCamSize(camSlotForId(id), pw, ph, true);
+        pushConfig(true);
+        renderStageBoxes(); renderSidebar();
+        return;
+      } else if (e.target.tagName === 'INPUT') {
+        renderStageBoxes();
+        return;
+      }
       pushConfig(true);
+    } else if (e.target.tagName === 'INPUT') {
+      renderStageBoxes();
+      return;
     }
     renderStageBoxes(); renderSidebar();
   });
 
   listEl.addEventListener('input', function (e) {
-    if (e.target.dataset.act !== 'scale') return;
+    var act = e.target.dataset.act;
     var item = e.target.closest('.widget-item');
     if (!item) return;
     var id = item.dataset.wid;
-    cfg.widgets[id].scale = Math.max(0.4, Math.min(2.0, (parseInt(e.target.value, 10) || 100) / 100));
-    renderStageBoxes();
-    item.querySelector('.wi-coords').children[1].textContent = '缩放 ' + Math.round(cfg.widgets[id].scale * 100) + '%';
-    pushConfig(false);
+    if (act === 'scale') {
+      cfg.widgets[id].scale = Math.max(0.4, Math.min(2.0, (parseInt(e.target.value, 10) || 100) / 100));
+      renderStageBoxes();
+      updateSidebarCamUi(id);
+      pushConfig(false);
+    } else if ((act === 'cam-w' || act === 'cam-h') && isCamWidget(id)) {
+      var nw = act === 'cam-w'
+        ? Math.max(120, Math.min(cfg.canvasW || 1920, parseInt(e.target.value, 10) || WIDGET_META[id].baseW))
+        : WIDGET_META[id].baseW;
+      var nh = act === 'cam-h'
+        ? Math.max(90, Math.min(cfg.canvasH || 1080, parseInt(e.target.value, 10) || WIDGET_META[id].baseH))
+        : WIDGET_META[id].baseH;
+      WIDGET_META[id].baseW = nw;
+      WIDGET_META[id].baseH = nh;
+      cfg.widgets[id].scale = 1;
+      cfg.widgets[id].x = Math.min(cfg.widgets[id].x, Math.max(0, (cfg.canvasW || 1920) - nw));
+      cfg.widgets[id].y = Math.min(cfg.widgets[id].y, Math.max(0, (cfg.canvasH || 1080) - nh));
+      renderStageBoxes();
+      updateSidebarCamUi(id);
+      pushCamSize(camSlotForId(id), nw, nh, false);
+      pushConfig(false);
+    }
   });
-  listEl.addEventListener('change', function (e) { if (e.target.dataset.act === 'scale') pushConfig(true); });
+  listEl.addEventListener('change', function (e) {
+    var act = e.target.dataset.act;
+    if (act === 'scale') pushConfig(true);
+    else if (act === 'cam-w' || act === 'cam-h') {
+      var item = e.target.closest('.widget-item');
+      if (item) {
+        var id = item.dataset.wid;
+        pushCamSize(camSlotForId(id), WIDGET_META[id].baseW, WIDGET_META[id].baseH, true);
+        pushConfig(true);
+      }
+    }
+  });
 
   document.getElementById('cfg-safe-zones').addEventListener('change', function () {
     cfg.showSafeZones = this.checked; renderStageBoxes(); pushConfig(true);
@@ -536,16 +832,22 @@
         try {
           var d = JSON.parse(ev.data);
           if (d.type === 'stage_config' && d.config) {
-            if (d.config.editorId === CLIENT_ID && dragState) return;
+            if (d.config.editorId === CLIENT_ID && (dragState || resizeState)) return;
             cfg = Object.assign(cfg, d.config);
-            renderStageBoxes(); renderSidebar(); renderNativeStatus();
+            renderStageBoxes();
+            if (!listEl.contains(document.activeElement)) renderSidebar();
+            renderNativeStatus();
           } else if (d.type === 'native_overlay_status' && d.status) {
             nativeStatus = d.status; renderNativeStatus();
           } else if (d.type === 'cam_config' && d.config) {
-            var k = d.slot === 'hand' ? 'cam-hand' : 'cam-main';
+            var sl = d.slot === 'hand' ? 'hand' : 'main';
+            if (resizeState && resizeState.slotName === sl && d.config.editorId === CLIENT_ID) return;
+            var k = sl === 'hand' ? 'cam-hand' : 'cam-main';
             WIDGET_META[k].baseW = d.config.w || WIDGET_META[k].baseW;
             WIDGET_META[k].baseH = d.config.h || WIDGET_META[k].baseH;
-            renderStageBoxes(); renderSidebar();
+            if (camSlots[sl]) Object.assign(camSlots[sl], d.config);
+            renderStageBoxes();
+            updateSidebarCamUi(k);
           } else if (d.type === 'gear_config' && d.config) {
             if (d.config.width) WIDGET_META.gear.baseW = d.config.width;
             WIDGET_META.gear.baseH = d.config.displayMode === 'card' ? 175 : 52;

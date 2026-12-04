@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstdio>
 #include <memory>
 #include <string>
 #include <unordered_map>
@@ -21,15 +22,20 @@ class CompositeStageModule : public IOverlayModule {
   CompositeStageModule() {
     children_["pulse"] = std::make_unique<PulseHeartModule>();
     children_["input"] = std::make_unique<InputHudModule>();
-    children_["cam-main"] = std::make_unique<CamFrameModule>("main");
-    children_["cam-hand"] = std::make_unique<CamFrameModule>("hand");
+    auto cm = std::make_unique<CamFrameModule>("main");
+    camMain_ = cm.get();
+    children_["cam-main"] = std::move(cm);
+    auto ch = std::make_unique<CamFrameModule>("hand");
+    camHand_ = ch.get();
+    children_["cam-hand"] = std::move(ch);
     children_["gear"] = std::make_unique<GearCarouselModule>();
   }
 
   const char* Name() const override { return "composite"; }
 
   void OnMessage(const JsonValue& msg, double nowSec) override {
-    if (msg.GetString("type") == "stage_config") {
+    std::string t = msg.GetString("type");
+    if (t == "stage_config") {
       bool prevEdit = stage_.Config().editMode;
       if (!dragging_) {
         stage_.ApplyConfigJson(msg);
@@ -44,6 +50,13 @@ class CompositeStageModule : public IOverlayModule {
       }
     }
     for (auto& kv : children_) {
+      if (t == "cam_config" && dragKind_ != DragKind::None && dragKind_ != DragKind::Move) {
+        std::string msgSlot = msg.GetString("slot", "main");
+        if ((dragId_ == "cam-main" && msgSlot == "main" && kv.first == "cam-main") ||
+            (dragId_ == "cam-hand" && msgSlot == "hand" && kv.first == "cam-hand")) {
+          continue;
+        }
+      }
       kv.second->OnMessage(msg, nowSec);
     }
   }
@@ -60,6 +73,7 @@ class CompositeStageModule : public IOverlayModule {
     }
     dashedStroke_.Reset();
     tipFmt_.Reset();
+    dimFmt_.Reset();
   }
 
   bool Tick(double nowSec) override {
@@ -89,43 +103,191 @@ class CompositeStageModule : public IOverlayModule {
     return true;
   }
 
-  bool OnPointerDown(float x, float y, double /*nowSec*/) override {
+  std::vector<std::string> ConsumeLiveOutboundPayloads() override {
+    std::vector<std::string> out;
+    out.swap(outboundPayloads_);
+    return out;
+  }
+
+  LPCWSTR QueryCursor(float x, float y) const override {
+    if (!stage_.Config().editMode) return IDC_ARROW;
+    DragKind activeKind = (dragging_ && dragKind_ != DragKind::None) ? dragKind_ : DragKind::None;
+    if (activeKind == DragKind::None) {
+      auto rects = BuildRects();
+      std::sort(rects.begin(), rects.end(), [](const StageWidgetRect& a, const StageWidgetRect& b) {
+        return a.zIndex > b.zIndex;
+      });
+      for (const auto& r : rects) {
+        DragKind hk = HitTestCamResizeHandle(x, y, r);
+        if (hk != DragKind::None) {
+          activeKind = hk;
+          break;
+        }
+      }
+    }
+    switch (activeKind) {
+      case DragKind::NW:
+      case DragKind::SE:
+        return IDC_SIZENWSE;
+      case DragKind::NE:
+      case DragKind::SW:
+        return IDC_SIZENESW;
+      case DragKind::E:
+      case DragKind::W:
+        return IDC_SIZEWE;
+      case DragKind::N:
+      case DragKind::S:
+        return IDC_SIZENS;
+      case DragKind::Move:
+        return IDC_SIZEALL;
+      case DragKind::None:
+      default:
+        break;
+    }
+    std::string hit = StageModel::HitTestWidget(x, y, BuildRects(), false);
+    return hit.empty() ? IDC_ARROW : IDC_SIZEALL;
+  }
+
+  bool OnPointerDown(float x, float y, double nowSec) override {
     if (!stage_.Config().editMode) return false;
     auto rects = BuildRects();
+    std::sort(rects.begin(), rects.end(), [](const StageWidgetRect& a, const StageWidgetRect& b) {
+      return a.zIndex > b.zIndex;
+    });
+    for (const auto& r : rects) {
+      DragKind hk = HitTestCamResizeHandle(x, y, r);
+      if (hk != DragKind::None) {
+        StageWidgetSlot* slot = stage_.FindWidget(r.id);
+        CamFrameModule* camMod = CamModuleForId(r.id);
+        if (slot && camMod) {
+          float cw = static_cast<float>(stage_.Config().canvasW);
+          float ch = static_cast<float>(stage_.Config().canvasH);
+          dragging_ = true;
+          dragKind_ = hk;
+          dragId_ = r.id;
+          selectedId_ = r.id;
+          dragStartX_ = x;
+          dragStartY_ = y;
+          dragOrigX_ = slot->x;
+          dragOrigY_ = slot->y;
+          dragOrigW_ = std::clamp(std::round(r.w), 120.0f, cw);
+          dragOrigH_ = std::clamp(std::round(r.h), 90.0f, ch);
+          slot->scale = 1.0f;
+          camMod->SetSize(static_cast<int>(dragOrigW_), static_cast<int>(dragOrigH_));
+          lastLivePushSec_ = nowSec;
+          return true;
+        }
+      }
+    }
+
     std::string hit = StageModel::HitTestWidget(x, y, rects, false);
     if (hit.empty()) return false;
     StageWidgetSlot* slot = stage_.FindWidget(hit);
     if (!slot) return false;
     dragging_ = true;
+    dragKind_ = DragKind::Move;
     dragId_ = hit;
     selectedId_ = hit;
     dragStartX_ = x;
     dragStartY_ = y;
     dragOrigX_ = slot->x;
     dragOrigY_ = slot->y;
+    lastLivePushSec_ = nowSec;
     return true;
   }
 
-  bool OnPointerMove(float x, float y, double /*nowSec*/) override {
+  bool OnPointerMove(float x, float y, double nowSec) override {
     if (!dragging_ || dragId_.empty()) return false;
     StageWidgetSlot* slot = stage_.FindWidget(dragId_);
     auto it = children_.find(dragId_);
     if (!slot || it == children_.end()) return false;
-    D2D1_SIZE_F sz = it->second->MeasurePreferredSize();
-    float w = sz.width * slot->scale;
-    float h = sz.height * slot->scale;
-    float rawX = dragOrigX_ + (x - dragStartX_);
-    float rawY = dragOrigY_ + (y - dragStartY_);
-    slot->x = StageModel::SnapCoordinate(rawX, w, static_cast<float>(stage_.Config().canvasW), {40.0f, 960.0f, 1880.0f});
-    slot->y = StageModel::SnapCoordinate(rawY, h, static_cast<float>(stage_.Config().canvasH), {40.0f, 540.0f, 1040.0f});
-    StageModel::ClampWidget(*slot, w, h, stage_.Config().canvasW, stage_.Config().canvasH);
+
+    float cw = static_cast<float>(stage_.Config().canvasW);
+    float ch = static_cast<float>(stage_.Config().canvasH);
+    if (dragKind_ == DragKind::Move) {
+      D2D1_SIZE_F sz = it->second->MeasurePreferredSize();
+      float w = sz.width * slot->scale;
+      float h = sz.height * slot->scale;
+      float rawX = dragOrigX_ + (x - dragStartX_);
+      float rawY = dragOrigY_ + (y - dragStartY_);
+      slot->x = StageModel::SnapCoordinate(rawX, w, cw, {40.0f, 960.0f, 1880.0f});
+      slot->y = StageModel::SnapCoordinate(rawY, h, ch, {40.0f, 540.0f, 1040.0f});
+      StageModel::ClampWidget(*slot, w, h, stage_.Config().canvasW, stage_.Config().canvasH);
+      return true;
+    }
+
+    CamFrameModule* camMod = CamModuleForId(dragId_);
+    if (!camMod) return false;
+
+    float dx = x - dragStartX_;
+    float dy = y - dragStartY_;
+    float nx = dragOrigX_;
+    float ny = dragOrigY_;
+    float nw = dragOrigW_;
+    float nh = dragOrigH_;
+
+    bool fromEast = (dragKind_ == DragKind::E || dragKind_ == DragKind::NE || dragKind_ == DragKind::SE);
+    bool fromWest = (dragKind_ == DragKind::W || dragKind_ == DragKind::NW || dragKind_ == DragKind::SW);
+    bool fromSouth = (dragKind_ == DragKind::S || dragKind_ == DragKind::SE || dragKind_ == DragKind::SW);
+    bool fromNorth = (dragKind_ == DragKind::N || dragKind_ == DragKind::NE || dragKind_ == DragKind::NW);
+
+    if (fromEast) {
+      nw = std::clamp(dragOrigW_ + dx, 120.0f, cw - dragOrigX_);
+    } else if (fromWest) {
+      float right = dragOrigX_ + dragOrigW_;
+      nx = std::clamp(dragOrigX_ + dx, 0.0f, right - 120.0f);
+      nw = right - nx;
+    }
+    if (fromSouth) {
+      nh = std::clamp(dragOrigH_ + dy, 90.0f, ch - dragOrigY_);
+    } else if (fromNorth) {
+      float bottom = dragOrigY_ + dragOrigH_;
+      ny = std::clamp(dragOrigY_ + dy, 0.0f, bottom - 90.0f);
+      nh = bottom - ny;
+    }
+
+    // Hold Shift while dragging a corner to lock original aspect ratio
+    bool isCorner = (fromEast || fromWest) && (fromNorth || fromSouth);
+    if (isCorner && (GetKeyState(VK_SHIFT) & 0x8000) != 0 && dragOrigW_ > 0.0f && dragOrigH_ > 0.0f) {
+      float ratio = dragOrigW_ / dragOrigH_;
+      float maxW = fromWest ? (dragOrigX_ + dragOrigW_) : (cw - dragOrigX_);
+      float maxH = fromNorth ? (dragOrigY_ + dragOrigH_) : (ch - dragOrigY_);
+      float scaleFromW = nw / dragOrigW_;
+      float scaleFromH = nh / dragOrigH_;
+      float k = (std::fabs(scaleFromW - 1.0f) >= std::fabs(scaleFromH - 1.0f)) ? scaleFromW : scaleFromH;
+      nw = std::clamp(dragOrigW_ * k, 120.0f, maxW);
+      nh = std::clamp(nw / ratio, 90.0f, maxH);
+      nw = std::clamp(nh * ratio, 120.0f, maxW);
+      if (fromWest) nx = (dragOrigX_ + dragOrigW_) - nw;
+      if (fromNorth) ny = (dragOrigY_ + dragOrigH_) - nh;
+    }
+
+    int finalW = std::clamp(static_cast<int>(std::round(nw)), 120, static_cast<int>(cw));
+    int finalH = std::clamp(static_cast<int>(std::round(nh)), 90, static_cast<int>(ch));
+    slot->x = std::round(nx);
+    slot->y = std::round(ny);
+    slot->scale = 1.0f;
+    camMod->SetSize(finalW, finalH);
+
+    if (nowSec - lastLivePushSec_ >= 0.05) {
+      lastLivePushSec_ = nowSec;
+      outboundPayloads_.push_back(SerializeCamSizeMessage(camMod->Slot(), finalW, finalH));
+      outboundPayloads_.push_back(stage_.SerializeStageConfigMessage("native-overlay"));
+    }
     return true;
   }
 
   std::string OnPointerUp(float x, float y, double nowSec) override {
     if (!dragging_) return {};
     OnPointerMove(x, y, nowSec);
+    if (dragKind_ != DragKind::Move && dragKind_ != DragKind::None) {
+      if (CamFrameModule* camMod = CamModuleForId(dragId_)) {
+        outboundPayloads_.push_back(
+            SerializeCamSizeMessage(camMod->Slot(), camMod->Config().w, camMod->Config().h));
+      }
+    }
     dragging_ = false;
+    dragKind_ = DragKind::None;
     dragId_.clear();
     return stage_.SerializeStageConfigMessage("native-overlay");
   }
@@ -160,6 +322,51 @@ class CompositeStageModule : public IOverlayModule {
   }
 
  private:
+  enum class DragKind { None, Move, N, S, E, W, NW, NE, SW, SE };
+
+  CamFrameModule* CamModuleForId(const std::string& id) const {
+    if (id == "cam-main") return camMain_;
+    if (id == "cam-hand") return camHand_;
+    return nullptr;
+  }
+
+  static DragKind HitTestCamResizeHandle(float x, float y, const StageWidgetRect& r) {
+    if (!r.enabled || r.locked || (r.id != "cam-main" && r.id != "cam-hand")) {
+      return DragKind::None;
+    }
+    const float cornerR = 14.0f;
+    const float edgeR = 10.0f;
+    float x1 = r.x;
+    float y1 = r.y;
+    float x2 = r.x + r.w;
+    float y2 = r.y + r.h;
+    auto nearPt = [&](float px, float py) {
+      return std::fabs(x - px) <= cornerR && std::fabs(y - py) <= cornerR;
+    };
+    if (nearPt(x1, y1)) return DragKind::NW;
+    if (nearPt(x2, y1)) return DragKind::NE;
+    if (nearPt(x1, y2)) return DragKind::SW;
+    if (nearPt(x2, y2)) return DragKind::SE;
+    if (x >= x1 && x <= x2) {
+      if (std::fabs(y - y1) <= edgeR) return DragKind::N;
+      if (std::fabs(y - y2) <= edgeR) return DragKind::S;
+    }
+    if (y >= y1 && y <= y2) {
+      if (std::fabs(x - x1) <= edgeR) return DragKind::W;
+      if (std::fabs(x - x2) <= edgeR) return DragKind::E;
+    }
+    return DragKind::None;
+  }
+
+  static std::string SerializeCamSizeMessage(const std::string& slot, int w, int h) {
+    char buf[192];
+    std::snprintf(
+        buf, sizeof(buf),
+        "{\"type\":\"cam_config\",\"slot\":\"%s\",\"config\":{\"w\":%d,\"h\":%d,\"lockRatio\":false,\"editorId\":\"native-overlay\"}}",
+        slot.c_str(), w, h);
+    return buf;
+  }
+
   std::vector<StageWidgetRect> BuildRects() const {
     std::vector<StageWidgetRect> out;
     for (const auto& slot : stage_.Config().widgets) {
@@ -210,19 +417,46 @@ class CompositeStageModule : public IOverlayModule {
       brush->SetColor(sel ? D2D1::ColorF(0.91f, 0.47f, 0.98f, 0.92f)
                           : D2D1::ColorF(0.22f, 0.74f, 0.97f, 0.65f));
       ctx.d2d->DrawRectangle(D2D1::RectF(r.x, r.y, r.x + r.w, r.y + r.h), brush.Get(), sel ? 2.2f : 1.4f, dashedStroke_.Get());
+
+      if ((r.id == "cam-main" || r.id == "cam-hand") && !r.locked) {
+        const float hx[8] = {r.x, r.x + r.w * 0.5f, r.x + r.w, r.x + r.w, r.x + r.w, r.x + r.w * 0.5f, r.x, r.x};
+        const float hy[8] = {r.y, r.y, r.y, r.y + r.h * 0.5f, r.y + r.h, r.y + r.h, r.y + r.h, r.y + r.h * 0.5f};
+        for (int i = 0; i < 8; ++i) {
+          D2D1_RECT_F hRc = D2D1::RectF(hx[i] - 4.0f, hy[i] - 4.0f, hx[i] + 4.0f, hy[i] + 4.0f);
+          brush->SetColor(D2D1::ColorF(0.03f, 0.05f, 0.10f, 0.95f));
+          ctx.d2d->FillRectangle(hRc, brush.Get());
+          brush->SetColor(sel ? D2D1::ColorF(0.91f, 0.47f, 0.98f, 1.0f)
+                              : D2D1::ColorF(0.22f, 0.74f, 0.97f, 1.0f));
+          ctx.d2d->DrawRectangle(hRc, brush.Get(), 1.6f);
+        }
+        if (dimFmt_) {
+          wchar_t dimBuf[40];
+          std::swprintf(dimBuf, 40, L"%d × %d", static_cast<int>(std::round(r.w)), static_cast<int>(std::round(r.h)));
+          float cx = r.x + r.w * 0.5f;
+          float py = std::max(4.0f, r.y - 24.0f);
+          D2D1_ROUNDED_RECT dimPill = D2D1::RoundedRect(D2D1::RectF(cx - 46.0f, py, cx + 46.0f, py + 20.0f), 6.0f, 6.0f);
+          brush->SetColor(D2D1::ColorF(0.03f, 0.05f, 0.11f, 0.90f));
+          ctx.d2d->FillRoundedRectangle(dimPill, brush.Get());
+          brush->SetColor(D2D1::ColorF(0.22f, 0.74f, 0.97f, 0.85f));
+          ctx.d2d->DrawRoundedRectangle(dimPill, brush.Get(), 1.0f);
+          brush->SetColor(D2D1::ColorF(0.96f, 0.98f, 1.0f, 1.0f));
+          ctx.d2d->DrawText(dimBuf, static_cast<UINT32>(wcslen(dimBuf)), dimFmt_.Get(),
+                            D2D1::RectF(cx - 44.0f, py, cx + 44.0f, py + 20.0f), brush.Get());
+        }
+      }
     }
 
     // Floating tip bar at top-center
     brush->SetColor(D2D1::ColorF(0.04f, 0.07f, 0.13f, 0.88f));
-    D2D1_ROUNDED_RECT banner = D2D1::RoundedRect(D2D1::RectF(cw * 0.5f - 230, 12, cw * 0.5f + 230, 42), 15, 15);
+    D2D1_ROUNDED_RECT banner = D2D1::RoundedRect(D2D1::RectF(cw * 0.5f - 280, 12, cw * 0.5f + 280, 42), 15, 15);
     ctx.d2d->FillRoundedRectangle(banner, brush.Get());
     brush->SetColor(D2D1::ColorF(0.22f, 0.74f, 0.97f, 0.85f));
     ctx.d2d->DrawRoundedRectangle(banner, brush.Get(), 1.2f);
     if (tipFmt_) {
-      const wchar_t* msg = L"拖拽任意挂件调整位置 · Ctrl + Alt + F9 锁定穿透";
+      const wchar_t* msg = L"拖拽移动挂件 · 拖摄像头四边/四角自由拉伸宽高 · Ctrl + Alt + F9 锁定穿透";
       brush->SetColor(D2D1::ColorF(0.95f, 0.98f, 1.0f, 1.0f));
       ctx.d2d->DrawText(msg, static_cast<UINT32>(wcslen(msg)), tipFmt_.Get(),
-                        D2D1::RectF(cw * 0.5f - 220, 14, cw * 0.5f + 220, 40), brush.Get());
+                        D2D1::RectF(cw * 0.5f - 270, 14, cw * 0.5f + 270, 40), brush.Get());
     }
   }
 
@@ -242,21 +476,37 @@ class CompositeStageModule : public IOverlayModule {
         tipFmt_->SetParagraphAlignment(DWRITE_PARAGRAPH_ALIGNMENT_CENTER);
       }
     }
+    if (dw && !dimFmt_) {
+      dw->CreateTextFormat(L"Bahnschrift", nullptr, DWRITE_FONT_WEIGHT_BOLD, DWRITE_FONT_STYLE_NORMAL,
+                           DWRITE_FONT_STRETCH_NORMAL, 11.5f, L"zh-CN", &dimFmt_);
+      if (dimFmt_) {
+        dimFmt_->SetTextAlignment(DWRITE_TEXT_ALIGNMENT_CENTER);
+        dimFmt_->SetParagraphAlignment(DWRITE_PARAGRAPH_ALIGNMENT_CENTER);
+      }
+    }
   }
 
   StageModel stage_;
   std::unordered_map<std::string, std::unique_ptr<IOverlayModule>> children_;
+  CamFrameModule* camMain_ = nullptr;
+  CamFrameModule* camHand_ = nullptr;
   bool dragging_ = false;
+  DragKind dragKind_ = DragKind::None;
   std::string dragId_;
   std::string selectedId_;
   float dragStartX_ = 0.0f;
   float dragStartY_ = 0.0f;
   float dragOrigX_ = 0.0f;
   float dragOrigY_ = 0.0f;
+  float dragOrigW_ = 0.0f;
+  float dragOrigH_ = 0.0f;
+  double lastLivePushSec_ = 0.0;
+  std::vector<std::string> outboundPayloads_;
   bool pendingEditReq_ = false;
   bool pendingEditVal_ = false;
   Microsoft::WRL::ComPtr<ID2D1StrokeStyle> dashedStroke_;
   Microsoft::WRL::ComPtr<IDWriteTextFormat> tipFmt_;
+  Microsoft::WRL::ComPtr<IDWriteTextFormat> dimFmt_;
 };
 
 }  // namespace suite::native

@@ -196,6 +196,8 @@ class CamFrameModule : public IOverlayModule {
   }
 
   const CamSlotConfig& Config() const { return model_.Config(); }
+  const std::string& Slot() const { return slot_; }
+  void SetSize(int w, int h) { model_.SetSize(w, h); }
 
   void ReleaseGpuResources() override {
     roundStroke_.Reset();

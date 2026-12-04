@@ -234,8 +234,8 @@
     position: relative;
     width: 640px;
     height: 360px;
-    min-width: 180px;
-    min-height: 120px;
+    min-width: 120px;
+    min-height: 90px;
     max-width: 100%;
     max-height: 100%;
     flex-shrink: 0;
@@ -713,9 +713,9 @@
           <div class="s-row">
             <span>精准尺寸(px)</span>
             <div style="display:flex;align-items:center;gap:6px;">
-              <input type="number" id="inp-w" min="180" max="1920" value="640" />
+              <input type="number" id="inp-w" min="120" max="1920" value="640" />
               <span id="ratio-link-icon" title="比例联动状态">×</span>
-              <input type="number" id="inp-h" min="120" max="1080" value="360" />
+              <input type="number" id="inp-h" min="90" max="1080" value="360" />
             </div>
           </div>
           <div class="s-row" style="margin-top:2px;">
@@ -1480,10 +1480,10 @@
         }
       } else {
         if (dragState.dir === 'r' || dragState.dir === 'br') {
-          cfg.w = Math.round(clamp(dragState.startW + dx, 180, maxW));
+          cfg.w = Math.round(clamp(dragState.startW + dx, 120, maxW));
         }
         if (dragState.dir === 'b' || dragState.dir === 'br') {
-          cfg.h = Math.round(clamp(dragState.startH + dy, 120, maxH));
+          cfg.h = Math.round(clamp(dragState.startH + dy, 90, maxH));
         }
         anchorScaleBase(cfg.w, cfg.h);
       }
@@ -1550,7 +1550,7 @@
   });
 
   document.getElementById('inp-w').addEventListener('change', function () {
-    var newW = clamp(parseInt(this.value, 10) || 640, 180, 1920);
+    var newW = clamp(parseInt(this.value, 10) || 640, 120, 1920);
     if (cfg.lockRatio) {
       var res = scaleDimsWithinBounds(scaleBaseW, scaleBaseH, newW / scaleBaseW, 1920, 1080);
       cfg.w = res.w;
@@ -1566,7 +1566,7 @@
     saveCfg(true); applyBoxDimensions();
   });
   document.getElementById('inp-h').addEventListener('change', function () {
-    var newH = clamp(parseInt(this.value, 10) || 360, 120, 1080);
+    var newH = clamp(parseInt(this.value, 10) || 360, 90, 1080);
     if (cfg.lockRatio) {
       var res = scaleDimsWithinBounds(scaleBaseW, scaleBaseH, newH / scaleBaseH, 1920, 1080);
       cfg.w = res.w;

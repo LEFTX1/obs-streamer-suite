@@ -421,10 +421,7 @@ let currentStyle = {
 
 const VALID_THEMES = new Set(["neon", "ecg", "cyber", "glass", "ring", "pixel"]);
 
-const camConfigs = new Map([
-  ["main", defaultCamConfigForSlot("main")],
-  ["hand", defaultCamConfigForSlot("hand")],
-]);
+const camConfigs = new Map();
 
 function camConfigPathForSlot(slot) {
   const s = sanitizeCamSlot(slot);

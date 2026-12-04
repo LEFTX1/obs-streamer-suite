@@ -56,7 +56,7 @@ export const DEFAULT_CAM_CONFIG_HAND = {
   showBar: false,
   showBrackets: true,
   bpmSync: false,
-  lockRatio: true,
+  lockRatio: false,
   obsFit: "ratio",
   tag: "HANDCAM",
   badgePos: "tl",
@@ -80,8 +80,8 @@ export function sanitizeCamConfig(raw, current = DEFAULT_CAM_CONFIG_MAIN) {
   const badgePositions = new Set(["tl", "tr", "bl", "br"]);
   return {
     preset: presets.has(src.preset) ? src.preset : current.preset,
-    w: Math.round(clampNum(src.w, 180, 1920, current.w)),
-    h: Math.round(clampNum(src.h, 120, 1080, current.h)),
+    w: Math.round(clampNum(src.w, 120, 1920, current.w)),
+    h: Math.round(clampNum(src.h, 90, 1080, current.h)),
     corner: corners.has(src.corner) ? src.corner : current.corner,
     thick: Math.round(clampNum(src.thick, 2, 36, current.thick) * 2) / 2,
     cornerSize: Math.round(clampNum(src.cornerSize, 4, 60, current.cornerSize)),

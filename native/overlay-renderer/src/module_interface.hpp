@@ -91,6 +91,8 @@ class IOverlayModule {
   virtual bool OnPointerDown(float /*x*/, float /*y*/, double /*nowSec*/) { return false; }
   virtual bool OnPointerMove(float /*x*/, float /*y*/, double /*nowSec*/) { return false; }
   virtual std::string OnPointerUp(float /*x*/, float /*y*/, double /*nowSec*/) { return {}; }
+  virtual std::vector<std::string> ConsumeLiveOutboundPayloads() { return {}; }
+  virtual LPCWSTR QueryCursor(float /*x*/, float /*y*/) const { return IDC_ARROW; }
   virtual bool WantsEditMode() const { return false; }
   virtual bool ConsumeEditModeRequest(bool& /*outEdit*/) { return false; }
 };

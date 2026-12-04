@@ -308,6 +308,10 @@ test("unified overlay server integrates /, /cam, /input, /ws-input, and /api/inp
     assert.ok(!gearHtml.includes('color-mix('));
     assert.ok(!gearHtml.includes('<animate '));
     assert.ok(stageHtml.includes('window.__STAGE_CONFIG__='));
+    assert.ok(stageHtml.includes('.resize-h'));
+    assert.ok(stageHtml.includes('data-dir="se"'));
+    assert.ok(stageHtml.includes('data-act="cam-w"'));
+    assert.ok(stageHtml.includes('data-act="cam-h"'));
     assert.equal(typeof health.nativeOverlay, "object");
 
     assert.ok(rootHtml.includes('id="input-btn"'));
@@ -523,6 +527,61 @@ test("sanitizeGearConfig, sanitizeCamSlot, and sanitizeStageConfig enforce bound
   const stage = sanitizeStageConfig({ widgets: { input: { x: 9999, scale: 9 } } }, DEFAULT_STAGE_CONFIG);
   assert.equal(stage.widgets.input.x, 1920);
   assert.equal(stage.widgets.input.scale, 2.5);
+});
+
+test("server loads persisted cam-config.json on startup", async () => {
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "oss-cam-persist-"));
+  fs.writeFileSync(
+    path.join(tmpDir, "cam-config.json"),
+    JSON.stringify({ w: 812, h: 456, tag: "PERSISTED", corner: "round" }),
+    "utf8"
+  );
+  const proc = spawn(process.execPath, [path.join(REPO_ROOT, "overlay", "server.mjs")], {
+    cwd: REPO_ROOT,
+    env: {
+      ...process.env,
+      PORT: "0",
+      HISTORY_DIR: tmpDir,
+      DISABLE_UDP_DISCOVERY: "1",
+      AUTO_SPAWN_INPUT_AGENT: "0",
+      DISABLE_NATIVE_OVERLAY: "1",
+    },
+    stdio: ["ignore", "pipe", "pipe"],
+  });
+
+  try {
+    const port = await new Promise((resolve, reject) => {
+      let stdout = "";
+      const timer = setTimeout(() => reject(new Error(`Server boot timeout. out=${stdout}`)), 6000);
+      proc.stdout.setEncoding("utf8");
+      proc.stdout.on("data", (chunk) => {
+        stdout += chunk;
+        const m = stdout.match(/running on port (\d+)/);
+        if (m) {
+          clearTimeout(timer);
+          resolve(Number(m[1]));
+        }
+      });
+    });
+
+    const camMain = await (await fetch(`http://127.0.0.1:${port}/api/cam-config?slot=main`)).json();
+    assert.equal(camMain.w, 812);
+    assert.equal(camMain.h, 456);
+    assert.equal(camMain.tag, "PERSISTED");
+    assert.equal(camMain.corner, "round");
+  } finally {
+    if (proc.exitCode === null && proc.signalCode === null) {
+      proc.kill();
+      await new Promise((resolve) => {
+        const timer = setTimeout(resolve, 2000);
+        proc.once("exit", () => {
+          clearTimeout(timer);
+          resolve();
+        });
+      });
+    }
+    fs.rmSync(tmpDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
+  }
 });
 
 test("server exits gracefully (code 0) on EADDRINUSE without crash loop", async () => {
