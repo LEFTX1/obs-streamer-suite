@@ -113,13 +113,38 @@ export function createInputHub({
     console.warn(`[INPUT-CFG] Load failed: ${err.message}`);
   }
 
+  let saveTimer = null;
+
   function saveConfig() {
+    if (saveTimer) {
+      clearTimeout(saveTimer);
+      saveTimer = null;
+    }
     try {
       fs.mkdirSync(historyDir, { recursive: true });
       fs.writeFileSync(configFile, JSON.stringify(config, null, 2), "utf8");
     } catch (err) {
       console.warn(`[INPUT-CFG] Save failed: ${err.message}`);
     }
+  }
+
+  function scheduleSaveConfig() {
+    if (saveTimer) clearTimeout(saveTimer);
+    const timer = setTimeout(async () => {
+      if (saveTimer !== timer) return;
+      saveTimer = null;
+      const tmpFile = `${configFile}.tmp`;
+      try {
+        await fs.promises.mkdir(historyDir, { recursive: true });
+        await fs.promises.writeFile(tmpFile, JSON.stringify(config, null, 2), "utf8");
+        await fs.promises.rename(tmpFile, configFile);
+      } catch (err) {
+        try { fs.unlinkSync(tmpFile); } catch {}
+        console.warn(`[INPUT-CFG] Async save failed: ${err.message}`);
+      }
+    }, 180);
+    if (typeof timer.unref === "function") timer.unref();
+    saveTimer = timer;
   }
 
   const activeKeys = new Map();
@@ -337,7 +362,8 @@ export function createInputHub({
     const clean = sanitizeInputConfig(raw, config);
     if (!clean) return null;
     config = clean;
-    saveConfig();
+    if (excludeSocket !== null) scheduleSaveConfig();
+    else saveConfig();
     emitViewer({ type: "input_config", config }, excludeSocket);
     return config;
   }
@@ -446,6 +472,9 @@ export function createInputHub({
 
   function stop() {
     stopped = true;
+    if (saveTimer) {
+      saveConfig();
+    }
     if (childRespawnTimer) {
       clearTimeout(childRespawnTimer);
       childRespawnTimer = null;

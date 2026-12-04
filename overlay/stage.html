@@ -4,88 +4,217 @@
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
 <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate" />
-<title>伴侣全屏透明层控制台 · 统一拖拽排版与原生直出</title>
+<title>Obsidian 直播控制台 · 全组件排版与全参数精调</title>
 <!--STAGE_CONFIG-->
 <style>
   :root {
     --font-ui: "Bahnschrift", "DIN Next LT Pro", "Segoe UI", "PingFang SC", "Microsoft YaHei", system-ui, sans-serif;
     --font-mono: "JetBrains Mono", "Cascadia Mono", Consolas, monospace;
+    --bg-void: #070b13;
+    --bg-dock: #0b101c;
+    --bg-panel: #0f1626;
+    --bg-card: rgba(20, 29, 48, 0.72);
+    --bg-ctrl: rgba(11, 16, 28, 0.88);
+    --border-hair: rgba(148, 163, 184, 0.14);
+    --border-ctrl: rgba(148, 163, 184, 0.22);
+    --text-main: #f8fafc;
+    --text-sub: #94a3b8;
+    --accent: #38bdf8;
+    --accent-mag: #e879f9;
   }
   * { box-sizing: border-box; margin: 0; padding: 0; }
   html, body {
     width: 100%; height: 100%; overflow: hidden;
     font-family: var(--font-ui);
-    background: #080c14;
-    color: #f8fafc;
+    background: var(--bg-void);
+    color: var(--text-main);
     user-select: none;
   }
+
   #shell { position: fixed; inset: 0; display: flex; flex-direction: column; }
+
+  /* Top Command Bar: single non-wrapping row */
   #topbar {
-    height: 52px; padding: 0 18px;
-    display: flex; align-items: center; justify-content: space-between; gap: 12px;
-    background: rgba(15, 21, 34, 0.96);
-    border-bottom: 1px solid rgba(148, 163, 184, 0.14);
+    height: 48px; padding: 0 14px;
+    display: flex; align-items: center; justify-content: space-between; gap: 10px;
+    background: rgba(11, 16, 28, 0.96);
+    border-bottom: 1px solid var(--border-hair);
     flex-shrink: 0;
+    white-space: nowrap;
   }
-  .brand { display: flex; align-items: center; gap: 10px; }
+  .brand { display: flex; align-items: center; gap: 9px; min-width: 0; }
   .brand-badge {
-    width: 30px; height: 30px; border-radius: 8px;
+    width: 28px; height: 28px; border-radius: 7px; flex-shrink: 0;
     display: flex; align-items: center; justify-content: center;
-    background: rgba(56, 189, 248, 0.16);
-    border: 1px solid rgba(56, 189, 248, 0.45);
-    color: #38bdf8; font-size: 16px;
+    background: rgba(56, 189, 248, 0.14);
+    border: 1px solid rgba(56, 189, 248, 0.42);
+    color: var(--accent); font-size: 14px;
   }
-  .brand-title { font-size: 14px; font-weight: 800; }
-  .brand-sub { font-size: 11px; color: #94a3b8; }
-  .top-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+  .brand-title { font-size: 13.5px; font-weight: 800; letter-spacing: 0.01em; }
+  .native-chip {
+    display: inline-flex; align-items: center; gap: 6px;
+    height: 24px; padding: 0 9px; border-radius: 999px;
+    background: rgba(15, 23, 42, 0.85);
+    border: 1px solid var(--border-hair);
+    font-size: 11px; color: #cbd5e1;
+    max-width: 230px; overflow: hidden; text-overflow: ellipsis;
+  }
+  .dot { width: 7px; height: 7px; border-radius: 50%; background: #64748b; flex-shrink: 0; }
+  .dot.on { background: #22c55e; box-shadow: 0 0 8px #22c55e; }
+
+  .top-nav {
+    display: flex; align-items: center; gap: 3px;
+    padding: 3px; border-radius: 999px;
+    background: rgba(7, 11, 19, 0.78);
+    border: 1px solid var(--border-hair);
+  }
+  .nav-pill {
+    height: 24px; padding: 0 10px; border-radius: 999px;
+    color: #94a3b8; font-size: 11.5px; font-weight: 700;
+    text-decoration: none;
+    display: inline-flex; align-items: center; gap: 4px;
+    transition: background 0.14s ease-out, color 0.14s ease-out;
+  }
+  .nav-pill:hover { background: rgba(56, 189, 248, 0.14); color: #f8fafc; }
+
+  .top-actions { display: flex; align-items: center; gap: 6px; flex-shrink: 0; }
   .tb-btn {
-    height: 30px; padding: 0 11px; border-radius: 8px;
-    border: 1px solid rgba(148, 163, 184, 0.22);
-    background: rgba(22, 31, 50, 0.85);
+    height: 28px; padding: 0 10px; border-radius: 7px;
+    border: 1px solid var(--border-ctrl);
+    background: rgba(22, 31, 50, 0.88);
     color: #e2e8f0; font-size: 11.5px; font-weight: 700;
-    cursor: pointer; text-decoration: none;
+    cursor: pointer; text-decoration: none; white-space: nowrap;
     display: inline-flex; align-items: center; gap: 5px;
     font-family: var(--font-ui);
-    transition: border-color 0.15s ease-out, background 0.15s ease-out, transform 0.15s ease-out;
+    transition: border-color 0.14s ease-out, background 0.14s ease-out, transform 0.12s ease-out;
   }
   .tb-btn:hover { border-color: rgba(56, 189, 248, 0.58); color: #fff; }
-  .tb-btn:active, .pt-btn:active, .mini-btn:active { transform: scale(0.98); }
+  .tb-btn:active, .pt-btn:active, .mini-btn:active, .seg-btn:active { transform: scale(0.97); }
   .tb-btn.primary { background: #0284c7; border-color: #38bdf8; color: #fff; }
-  .tb-btn.danger { background: rgba(225, 29, 72, 0.25); border-color: rgba(244, 63, 94, 0.55); color: #fecdd3; }
-  .tb-btn.active { background: rgba(16, 185, 129, 0.24); border-color: #34d399; color: #d1fae5; }
+  .tb-btn.danger { background: rgba(225, 29, 72, 0.22); border-color: rgba(244, 63, 94, 0.52); color: #fecdd3; }
+  .tb-btn.active { background: rgba(16, 185, 129, 0.22); border-color: #34d399; color: #d1fae5; }
 
-  #workspace { flex: 1; display: flex; min-height: 0; }
+  /* 3-Pane Workspace */
+  #workspace {
+    flex: 1; min-height: 0;
+    display: grid;
+    grid-template-columns: 244px minmax(0, 1fr) 360px;
+  }
+
+  /* Left Pane: Layers Dock */
+  #layers-dock {
+    background: var(--bg-dock);
+    border-right: 1px solid var(--border-hair);
+    display: flex; flex-direction: column; min-height: 0;
+  }
+  .pane-head {
+    height: 38px; padding: 0 12px;
+    display: flex; align-items: center; justify-content: space-between;
+    border-bottom: 1px solid var(--border-hair);
+    flex-shrink: 0;
+  }
+  .pane-title {
+    font-size: 11px; font-weight: 800; letter-spacing: 0.08em;
+    text-transform: uppercase; color: var(--text-sub);
+  }
+  .pane-badge {
+    font-size: 10.5px; font-family: var(--font-mono); color: #bae6fd;
+    padding: 2px 7px; border-radius: 999px;
+    background: rgba(56, 189, 248, 0.12);
+    border: 1px solid rgba(56, 189, 248, 0.28);
+  }
+
+  #widget-list {
+    flex: 1; overflow-y: auto; overscroll-behavior: contain;
+    padding: 8px;
+    display: flex; flex-direction: column; gap: 6px;
+  }
+  .widget-item {
+    padding: 8px 9px; border-radius: 9px;
+    background: rgba(18, 26, 44, 0.72);
+    border: 1px solid rgba(148, 163, 184, 0.14);
+    display: flex; flex-direction: column; gap: 4px;
+    cursor: pointer;
+    transition: border-color 0.14s ease-out, background 0.14s ease-out;
+  }
+  .widget-item:hover { border-color: rgba(125, 211, 252, 0.42); background: rgba(24, 34, 58, 0.85); }
+  .widget-item.active {
+    border-color: rgba(232, 121, 249, 0.78);
+    background: rgba(46, 28, 68, 0.36);
+    box-shadow: inset 2px 0 0 #e879f9;
+  }
+  .widget-item.is-hidden { opacity: 0.62; }
+  .wi-top { display: flex; align-items: center; justify-content: space-between; gap: 4px; }
+  .wi-name { font-size: 12px; font-weight: 800; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .wi-btns { display: flex; align-items: center; gap: 3px; flex-shrink: 0; }
+  .mini-btn {
+    height: 21px; padding: 0 6px; border-radius: 5px;
+    font-size: 10.5px; font-weight: 700;
+    border: 1px solid rgba(148, 163, 184, 0.22);
+    background: rgba(11, 16, 28, 0.85); color: #94a3b8;
+    cursor: pointer; font-family: var(--font-ui);
+    display: inline-flex; align-items: center; justify-content: center;
+  }
+  .mini-btn:hover { color: #f8fafc; border-color: rgba(148, 163, 184, 0.45); }
+  .mini-btn.on { border-color: #38bdf8; color: #bae6fd; background: rgba(14, 165, 233, 0.2); }
+  .mini-btn.sync.on { border-color: #e879f9; color: #fae8ff; background: rgba(232, 121, 249, 0.22); }
+  .wi-coords {
+    display: flex; align-items: center; justify-content: space-between;
+    font-size: 10.5px; color: #64748b; font-family: var(--font-mono);
+  }
+  .widget-item.active .wi-coords { color: #cbd5e1; }
+
+  #dock-footer {
+    padding: 9px 10px 10px;
+    border-top: 1px solid var(--border-hair);
+    background: rgba(9, 13, 23, 0.92);
+    display: flex; flex-direction: column; gap: 7px;
+    flex-shrink: 0;
+  }
+  .toggle-row {
+    display: flex; align-items: center; justify-content: space-between; gap: 8px;
+    font-size: 11.5px; color: #cbd5e1; cursor: pointer;
+  }
+  .toggle-row input[type="checkbox"] { accent-color: var(--accent); width: 14px; height: 14px; cursor: pointer; }
+  .guide-details {
+    border-radius: 8px; padding: 6px 8px;
+    background: rgba(15, 23, 42, 0.72);
+    border: 1px solid rgba(56, 189, 248, 0.2);
+    font-size: 11px; color: #94a3b8; line-height: 1.5;
+  }
+  .guide-details summary { cursor: pointer; font-weight: 700; color: #bae6fd; outline: none; }
+  .guide-details code { color: #bae6fd; background: rgba(30, 41, 59, 0.85); padding: 1px 4px; border-radius: 4px; }
+
+  /* Center Pane: Interactive 1920x1080 Canvas Stage */
   #canvas-stage {
-    flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center;
-    padding: 12px 18px; position: relative; overflow: hidden;
+    min-width: 0; min-height: 0;
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+    padding: 10px 16px; position: relative; overflow: hidden;
     background:
-      radial-gradient(640px 380px at 50% 45%, rgba(56, 189, 248, 0.09), transparent 65%),
-      radial-gradient(rgba(148, 163, 184, 0.12) 1px, transparent 1px),
-      #080c14;
+      radial-gradient(660px 380px at 50% 46%, rgba(56, 189, 248, 0.085), transparent 65%),
+      radial-gradient(rgba(148, 163, 184, 0.11) 1px, transparent 1px),
+      var(--bg-void);
     background-size: 100% 100%, 22px 22px, 100% 100%;
   }
 
   #preview-toolbar {
-    width: min(100%, 1080px);
-    display: flex; align-items: center; justify-content: space-between; gap: 10px;
-    flex-wrap: wrap;
-    margin-bottom: 8px;
-    padding: 6px 10px;
-    border-radius: 12px;
+    width: min(100%, calc((100vh - 150px) * 16 / 9));
+    min-width: 320px;
+    display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap;
+    margin-bottom: 8px; padding: 5px 9px; border-radius: 10px;
     background: rgba(15, 21, 34, 0.92);
-    border: 1px solid rgba(148, 163, 184, 0.16);
+    border: 1px solid var(--border-hair);
     box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
   }
-  .pt-group { display: flex; align-items: center; gap: 5px; flex-wrap: wrap; }
-  .pt-label { font-size: 11px; color: #94a3b8; font-weight: 800; margin-right: 3px; }
+  .pt-group { display: flex; align-items: center; gap: 4px; flex-wrap: wrap; }
+  .pt-label { font-size: 11px; color: var(--text-sub); font-weight: 800; margin-right: 2px; }
   .pt-btn {
-    height: 25px; padding: 0 9px; border-radius: 6px;
+    height: 24px; padding: 0 8px; border-radius: 6px;
     border: 1px solid rgba(148, 163, 184, 0.2);
     background: rgba(22, 31, 50, 0.85);
     color: #cbd5e1; font-size: 11px; font-weight: 700;
     cursor: pointer; font-family: var(--font-ui);
     display: inline-flex; align-items: center; gap: 4px;
-    transition: border-color 0.15s ease-out, background 0.15s ease-out, transform 0.15s ease-out;
   }
   .pt-btn:hover { border-color: rgba(56, 189, 248, 0.55); color: #fff; }
   .pt-btn.active { border-color: #38bdf8; background: rgba(14, 165, 233, 0.24); color: #e0f2fe; }
@@ -93,7 +222,7 @@
   .pt-btn.tier-mid.active { border-color: #e879f9; background: rgba(232, 121, 249, 0.24); color: #fae8ff; }
   .pt-btn.tier-high.active { border-color: #ff3b6b; background: rgba(255, 59, 107, 0.26); color: #ffe4e6; }
   .hr-pill {
-    padding: 3px 9px; border-radius: 999px; font-size: 11px; font-weight: 800;
+    padding: 2px 8px; border-radius: 999px; font-size: 11px; font-weight: 800;
     font-family: var(--font-mono);
     background: rgba(15, 23, 42, 0.92);
     border: 1px solid rgba(56, 189, 248, 0.45);
@@ -102,13 +231,12 @@
 
   #stage-frame {
     position: relative;
-    width: min(100%, 1080px);
+    width: min(100%, calc((100vh - 150px) * 16 / 9));
     aspect-ratio: 16 / 9;
-    max-height: calc(100vh - 178px);
     border-radius: 12px;
-    border: 1.5px solid rgba(56, 189, 248, 0.35);
+    border: 1.5px solid rgba(56, 189, 248, 0.34);
     overflow: hidden;
-    box-shadow: 0 20px 56px rgba(0, 0, 0, 0.55);
+    box-shadow: 0 22px 58px rgba(0, 0, 0, 0.58);
   }
   #stage-frame.bg-game {
     background:
@@ -118,58 +246,41 @@
   }
   #stage-frame.bg-checker {
     background-image:
-      linear-gradient(45deg, rgba(255,255,255,0.04) 25%, transparent 25%),
-      linear-gradient(-45deg, rgba(255,255,255,0.04) 25%, transparent 25%),
-      linear-gradient(45deg, transparent 75%, rgba(255,255,255,0.04) 75%),
-      linear-gradient(-45deg, transparent 75%, rgba(255,255,255,0.04) 75%);
+      linear-gradient(45deg, rgba(255,255,255,0.045) 25%, transparent 25%),
+      linear-gradient(-45deg, rgba(255,255,255,0.045) 25%, transparent 25%),
+      linear-gradient(45deg, transparent 75%, rgba(255,255,255,0.045) 75%),
+      linear-gradient(-45deg, transparent 75%, rgba(255,255,255,0.045) 75%);
     background-size: 28px 28px;
     background-position: 0 0, 0 14px, 14px -14px, -14px 0;
     background-color: #0b1120;
   }
   #stage-frame.bg-light {
-    background:
-      linear-gradient(135deg, #e2e8f0 0%, #f8fafc 48%, #cbd5e1 100%);
+    background: linear-gradient(135deg, #e2e8f0 0%, #f8fafc 48%, #cbd5e1 100%);
   }
 
   #stage-canvas-1920 {
-    position: absolute;
-    left: 0; top: 0;
+    position: absolute; left: 0; top: 0;
     width: 1920px; height: 1080px;
     transform-origin: 0 0;
   }
 
-  #safe-zones-layer {
-    position: absolute; inset: 0; pointer-events: none; display: none; z-index: 4;
-  }
+  #safe-zones-layer { position: absolute; inset: 0; pointer-events: none; display: none; z-index: 4; }
   #safe-zones-layer.visible { display: block; }
   .safe-zone {
     position: absolute;
     border: 3px dashed rgba(251, 191, 36, 0.65);
     background: rgba(251, 191, 36, 0.08);
-    border-radius: 14px;
-    color: #fde68a;
-    font-size: 20px;
-    font-weight: 800;
-    padding: 14px 18px;
+    border-radius: 14px; color: #fde68a; font-size: 20px; font-weight: 800; padding: 14px 18px;
   }
 
-  .snap-line {
-    position: absolute;
-    pointer-events: none;
-    background: rgba(56, 189, 248, 0.85);
-    display: none;
-    z-index: 80;
-  }
+  .snap-line { position: absolute; pointer-events: none; background: rgba(56, 189, 248, 0.85); display: none; z-index: 80; }
   .snap-line.v { top: 0; bottom: 0; width: 2px; }
   .snap-line.h { left: 0; right: 0; height: 2px; }
 
   .widget-box {
-    position: absolute;
-    border-radius: 6px;
+    position: absolute; border-radius: 6px;
     border: 2px dashed rgba(56, 189, 248, 0.45);
-    background: transparent;
-    cursor: grab;
-    overflow: visible;
+    background: transparent; cursor: grab; overflow: visible;
     transition: border-color 0.12s ease, box-shadow 0.12s ease;
   }
   .widget-box:hover { border-color: #7dd3fc; box-shadow: 0 0 22px rgba(56, 189, 248, 0.25); }
@@ -181,148 +292,174 @@
   #stage-frame.clean-preview .wb-badge,
   #stage-frame.clean-preview .resize-h { display: none !important; }
 
-  .wb-preview-inner {
-    position: absolute;
-    left: 0; top: 0;
-    transform-origin: 0 0;
-    pointer-events: none;
-  }
+  .wb-preview-inner { position: absolute; left: 0; top: 0; transform-origin: 0 0; pointer-events: none; }
   .wb-input-shape.key-lit { fill: var(--lit-bg) !important; stroke: var(--lit-bg) !important; }
   .wb-input-fg.key-lit { fill: var(--lit-fg) !important; }
+
   .wb-badge {
-    position: absolute;
-    left: 0; top: -28px;
-    height: 24px;
-    padding: 0 8px;
-    border-radius: 6px;
-    background: rgba(7, 11, 20, 0.90);
-    border: 1px solid rgba(56, 189, 248, 0.65);
-    color: #f8fafc;
-    font-size: 13px;
-    font-weight: 800;
-    white-space: nowrap;
-    display: none;
-    align-items: center;
-    gap: 8px;
-    pointer-events: none;
-    z-index: 25;
+    position: absolute; left: 0; top: -28px; height: 24px; padding: 0 8px;
+    border-radius: 6px; background: rgba(7, 11, 20, 0.92);
+    border: 1px solid rgba(56, 189, 248, 0.65); color: #f8fafc;
+    font-size: 13px; font-weight: 800; white-space: nowrap;
+    display: none; align-items: center; gap: 8px; pointer-events: none; z-index: 25;
   }
-  .widget-box:hover .wb-badge,
-  .widget-box.selected .wb-badge { display: inline-flex; }
+  .widget-box:hover .wb-badge, .widget-box.selected .wb-badge { display: inline-flex; }
   .widget-box.selected .wb-badge { border-color: #e879f9; }
   .wb-badge-meta { color: #94a3b8; font-family: var(--font-mono); font-size: 12px; font-weight: 700; }
 
-  .resize-h {
-    position: absolute;
-    z-index: 20;
-    opacity: 0.28;
-    transition: opacity 0.12s ease;
-  }
-  .widget-box:hover .resize-h,
-  .widget-box.selected .resize-h { opacity: 1; }
+  .resize-h { position: absolute; z-index: 20; opacity: 0.28; transition: opacity 0.12s ease; }
+  .widget-box:hover .resize-h, .widget-box.selected .resize-h { opacity: 1; }
   .widget-box.locked .resize-h { display: none; }
   .rh-nw, .rh-ne, .rh-sw, .rh-se {
-    width: 16px; height: 16px;
-    border-radius: 4px;
-    background: #38bdf8;
-    border: 2px solid #060911;
-    box-shadow: 0 0 8px rgba(56, 189, 248, 0.8);
+    width: 16px; height: 16px; border-radius: 4px; background: #38bdf8;
+    border: 2px solid #060911; box-shadow: 0 0 8px rgba(56, 189, 248, 0.8);
   }
-  .widget-box.selected .rh-nw,
-  .widget-box.selected .rh-ne,
-  .widget-box.selected .rh-sw,
-  .widget-box.selected .rh-se {
-    background: #e879f9;
-    box-shadow: 0 0 10px rgba(232, 121, 249, 0.9);
+  .widget-box.selected .rh-nw, .widget-box.selected .rh-ne,
+  .widget-box.selected .rh-sw, .widget-box.selected .rh-se {
+    background: #e879f9; box-shadow: 0 0 10px rgba(232, 121, 249, 0.9);
   }
   .rh-nw { left: -8px; top: -8px; cursor: nwse-resize; }
   .rh-ne { right: -8px; top: -8px; cursor: nesw-resize; }
   .rh-sw { left: -8px; bottom: -8px; cursor: nesw-resize; }
   .rh-se { right: -8px; bottom: -8px; cursor: nwse-resize; }
   .rh-n, .rh-s { left: 16px; right: 16px; height: 14px; cursor: ns-resize; }
-  .rh-n { top: -7px; }
-  .rh-s { bottom: -7px; }
+  .rh-n { top: -7px; } .rh-s { bottom: -7px; }
   .rh-w, .rh-e { top: 16px; bottom: 16px; width: 14px; cursor: ew-resize; }
-  .rh-w { left: -7px; }
-  .rh-e { right: -7px; }
+  .rh-w { left: -7px; } .rh-e { right: -7px; }
   .rh-n::after, .rh-s::after, .rh-w::after, .rh-e::after {
-    content: ""; position: absolute; border-radius: 99px;
-    background: #7dd3fc; opacity: 0.82;
+    content: ""; position: absolute; border-radius: 99px; background: #7dd3fc; opacity: 0.82;
   }
   .rh-n::after, .rh-s::after { left: 50%; top: 50%; width: 34px; height: 4px; transform: translate(-50%, -50%); }
   .rh-w::after, .rh-e::after { left: 50%; top: 50%; width: 4px; height: 34px; transform: translate(-50%, -50%); }
 
   #stage-status-bar {
-    margin-top: 8px; font-size: 11.5px; color: #94a3b8;
-    display: flex; align-items: center; gap: 14px; flex-wrap: wrap;
+    margin-top: 7px; font-size: 11px; color: #64748b;
+    display: flex; align-items: center; gap: 10px; flex-wrap: wrap; justify-content: center;
   }
-  .status-pill {
-    display: inline-flex; align-items: center; gap: 6px;
-    padding: 4px 10px; border-radius: 999px;
-    background: rgba(15, 23, 42, 0.9); border: 1px solid rgba(148, 163, 184, 0.24);
-  }
-  .dot { width: 8px; height: 8px; border-radius: 50%; background: #64748b; }
-  .dot.on { background: #22c55e; }
+  #stage-status-bar code { color: #94a3b8; background: rgba(15, 23, 42, 0.85); padding: 1px 5px; border-radius: 4px; }
 
-  #sidebar {
-    width: 372px; flex-shrink: 0;
-    background: rgba(15, 21, 34, 0.96);
-    border-left: 1px solid rgba(148, 163, 184, 0.14);
-    padding: 14px 16px; overflow-y: auto;
-    overscroll-behavior: contain;
-    display: flex; flex-direction: column; gap: 12px;
+  /* Right Pane: Selected Widget Parameter Inspector */
+  #inspector-panel {
+    background: var(--bg-panel);
+    border-left: 1px solid var(--border-hair);
+    display: flex; flex-direction: column; min-height: 0;
   }
-  .sec { display: flex; flex-direction: column; gap: 8px; padding-bottom: 12px; border-bottom: 1px solid rgba(148, 163, 184, 0.12); }
-  .sec:last-child { border-bottom: none; padding-bottom: 0; }
-  .sec-title { font-size: 11px; font-weight: 800; letter-spacing: 0.08em; text-transform: uppercase; color: #94a3b8; }
-
-  .widget-item {
-    padding: 10px 11px; border-radius: 10px;
-    background: rgba(22, 31, 50, 0.78);
-    border: 1px solid rgba(148, 163, 184, 0.16);
-    display: flex; flex-direction: column; gap: 6px;
-    transition: border-color 0.15s ease-out, background 0.15s ease-out;
+  #insp-head {
+    min-height: 44px; padding: 6px 12px;
+    border-bottom: 1px solid var(--border-hair);
+    background: rgba(11, 16, 28, 0.92);
+    display: flex; align-items: center; justify-content: space-between; gap: 8px;
+    flex-shrink: 0;
   }
-  .widget-item.active { border-color: rgba(232, 121, 249, 0.65); background: rgba(46, 28, 66, 0.34); }
-  .wi-top { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
-  .wi-name { font-size: 12.5px; font-weight: 800; }
-  .wi-btns { display: flex; align-items: center; gap: 4px; flex-wrap: wrap; }
-  .mini-btn {
-    padding: 3px 7px; border-radius: 5px; font-size: 10.5px; font-weight: 700;
-    border: 1px solid rgba(148, 163, 184, 0.25);
-    background: rgba(15, 23, 42, 0.8); color: #cbd5e1; cursor: pointer;
+  .insp-ident { display: flex; align-items: center; gap: 7px; min-width: 0; }
+  .insp-title { font-size: 13px; font-weight: 800; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .insp-head-actions { display: flex; align-items: center; gap: 5px; flex-shrink: 0; }
+  .insp-act-btn {
+    height: 24px; padding: 0 8px; border-radius: 6px;
+    border: 1px solid rgba(56, 189, 248, 0.36);
+    background: rgba(14, 165, 233, 0.14);
+    color: #bae6fd; font-size: 11px; font-weight: 700;
+    text-decoration: none; cursor: pointer;
+    display: inline-flex; align-items: center; gap: 4px;
     font-family: var(--font-ui);
   }
-  .mini-btn.on { border-color: #38bdf8; color: #bae6fd; background: rgba(14, 165, 233, 0.22); }
-  .mini-btn.sync.on { border-color: #e879f9; color: #fae8ff; background: rgba(232, 121, 249, 0.22); }
-  .wi-coords { display: flex; align-items: center; justify-content: space-between; font-size: 11px; color: #94a3b8; font-family: var(--font-mono); }
+  .insp-act-btn:hover { border-color: #38bdf8; background: rgba(56, 189, 248, 0.25); color: #fff; }
 
-  .wi-cam-size {
-    display: flex; align-items: center; gap: 5px; font-size: 11px; color: #94a3b8; margin-top: 2px; flex-wrap: wrap;
+  #inspector-body {
+    flex: 1; overflow-y: auto; overscroll-behavior: contain;
+    padding: 10px 12px 16px;
+    display: flex; flex-direction: column; gap: 10px;
   }
-  .wi-num {
-    width: 62px; padding: 3px 6px; border-radius: 5px;
-    border: 1px solid rgba(148, 163, 184, 0.28);
-    background: rgba(15, 23, 42, 0.85); color: #f8fafc;
-    font-size: 11px; font-family: var(--font-mono);
+  .insp-card {
+    border-radius: 11px; padding: 10px 11px;
+    background: var(--bg-card);
+    border: 1px solid var(--border-hair);
+    display: flex; flex-direction: column; gap: 8px;
   }
-  .wi-ratios { display: flex; align-items: center; gap: 4px; flex-wrap: wrap; }
+  .insp-card-title {
+    display: flex; align-items: center; justify-content: space-between;
+    font-size: 10.5px; font-weight: 800; letter-spacing: 0.08em;
+    text-transform: uppercase; color: var(--text-sub);
+  }
+  .insp-sub-val { font-family: var(--font-mono); color: #bae6fd; font-size: 10.5px; text-transform: none; }
 
-  .toggle-row { display: flex; align-items: center; justify-content: space-between; font-size: 12px; color: #e2e8f0; cursor: pointer; }
-  .guide-box {
-    border-radius: 9px; padding: 10px 12px;
-    background: rgba(15, 23, 42, 0.78);
-    border: 1px solid rgba(56, 189, 248, 0.24);
-    font-size: 11.5px; line-height: 1.55; color: #cbd5e1;
+  .xywh-grid {
+    display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px;
   }
-  .guide-box code { color: #bae6fd; background: rgba(30, 41, 59, 0.85); padding: 1px 5px; border-radius: 4px; }
+  .num-field {
+    display: flex; align-items: center; justify-content: space-between; gap: 6px;
+    padding: 4px 8px; border-radius: 7px;
+    background: var(--bg-ctrl); border: 1px solid var(--border-ctrl);
+  }
+  .num-field span { font-size: 11px; color: #94a3b8; font-weight: 700; }
+  .num-input {
+    width: 72px; background: transparent; border: none; color: #f8fafc;
+    font-size: 12px; font-weight: 700; font-family: var(--font-mono);
+    text-align: right; outline: none;
+  }
+
+  .align-row { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 4px; }
+  .seg-grid-2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 5px; }
+  .seg-grid-3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 5px; }
+  .seg-grid-4 { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 4px; }
+  .seg-btn {
+    height: 26px; padding: 0 6px; border-radius: 6px;
+    border: 1px solid rgba(148, 163, 184, 0.2);
+    background: rgba(11, 16, 28, 0.85); color: #cbd5e1;
+    font-size: 11px; font-weight: 700; cursor: pointer; font-family: var(--font-ui);
+    display: inline-flex; align-items: center; justify-content: center; gap: 4px;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+  .seg-btn:hover { border-color: rgba(56, 189, 248, 0.55); color: #fff; }
+  .seg-btn.active { border-color: #38bdf8; background: rgba(14, 165, 233, 0.24); color: #e0f2fe; }
+  .seg-btn.mag.active { border-color: #e879f9; background: rgba(232, 121, 249, 0.22); color: #fae8ff; }
+
+  .slider-row { display: flex; flex-direction: column; gap: 3px; }
+  .slider-top { display: flex; align-items: center; justify-content: space-between; font-size: 11.5px; color: #cbd5e1; }
+  .slider-val { font-family: var(--font-mono); font-size: 11px; font-weight: 700; color: #7dd3fc; }
+  input[type="range"] { width: 100%; accent-color: #38bdf8; cursor: pointer; height: 16px; }
+
+  .color-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(84px, 1fr)); gap: 6px; }
+  .color-chip {
+    display: flex; align-items: center; justify-content: space-between; gap: 6px;
+    padding: 4px 7px; border-radius: 7px;
+    background: var(--bg-ctrl); border: 1px solid var(--border-ctrl);
+    font-size: 11px; color: #cbd5e1; cursor: pointer;
+  }
+  .color-chip input[type="color"] {
+    width: 24px; height: 18px; border: none; border-radius: 4px;
+    background: transparent; padding: 0; cursor: pointer;
+  }
+
+  .txt-input, .sel-input {
+    width: 100%; height: 28px; padding: 0 9px; border-radius: 7px;
+    border: 1px solid var(--border-ctrl);
+    background: var(--bg-ctrl); color: #f8fafc;
+    font-size: 11.5px; font-family: var(--font-ui); outline: none;
+  }
+  .txt-input:focus, .sel-input:focus, .num-field:focus-within { border-color: #38bdf8; }
+  .field-row { display: flex; align-items: center; gap: 6px; }
+  .field-lbl { font-size: 11px; color: #94a3b8; width: 46px; flex-shrink: 0; }
+
   #toast {
-    position: fixed; left: 50%; bottom: 22px; transform: translateX(-50%);
-    padding: 8px 16px; border-radius: 999px;
+    position: fixed; left: 50%; bottom: 20px; transform: translateX(-50%);
+    padding: 7px 15px; border-radius: 999px;
     background: rgba(15, 23, 42, 0.96); border: 1px solid rgba(56, 189, 248, 0.55);
-    color: #e0f2fe; font-size: 12px; font-weight: 700; opacity: 0; pointer-events: none; transition: opacity 0.18s; z-index: 95;
+    color: #e0f2fe; font-size: 12px; font-weight: 700;
+    opacity: 0; pointer-events: none; transition: opacity 0.16s; z-index: 120;
   }
   #toast.show { opacity: 1; }
+
+  @media (max-width: 1140px) {
+    #workspace { grid-template-columns: 212px minmax(0, 1fr) 326px; }
+    .native-chip { display: none; }
+  }
+  @media (max-width: 860px) {
+    html, body { overflow: auto; }
+    #shell { position: static; height: auto; }
+    #workspace { grid-template-columns: 1fr; }
+    #stage-frame { width: 100%; }
+  }
 </style>
 </head>
 <body>
@@ -330,39 +467,63 @@
     <header id="topbar">
       <div class="brand">
         <div class="brand-badge">🧩</div>
-        <div>
-          <div class="brand-title">抖音直播伴侣全屏透明层 · 所见即所得排版与心率联动台</div>
-          <div class="brand-sub">1:1 等比 1920×1080 实时预览 · 独立键鼠分拆 + 全组件 8 向自由拉伸 + 贴边零缝隙</div>
-        </div>
+        <span class="brand-title">Obsidian 直播控制台</span>
+        <span class="native-chip"><span class="dot" id="native-dot"></span><span id="native-status-text">检测透明层...</span></span>
       </div>
+
+      <nav class="top-nav" aria-label="子工作台切换">
+        <a class="nav-pill" href="/">💓 心率</a>
+        <a class="nav-pill" href="/cam">📷 摄像头</a>
+        <a class="nav-pill" href="/input">⌨ 键鼠</a>
+        <a class="nav-pill" href="/gear">⚙ 外设轮播</a>
+      </nav>
+
       <div class="top-actions">
-        <a class="tb-btn" href="/">💓 心率</a>
-        <a class="tb-btn" href="/cam">📷 摄像头</a>
-        <a class="tb-btn" href="/input">⌨ 键鼠</a>
-        <a class="tb-btn" href="/gear">⚙ 外设轮播</a>
-        <button type="button" class="tb-btn" id="btn-toggle-edit">✋ 桌面直接拖拽: 关</button>
+        <button type="button" class="tb-btn" id="btn-toggle-edit">✋ 桌面拖拽: 关</button>
         <button type="button" class="tb-btn primary" id="btn-start-native">🚀 启动全屏透明层</button>
         <button type="button" class="tb-btn danger" id="btn-stop-native">⏹ 停止</button>
       </div>
     </header>
 
     <div id="workspace">
+      <aside id="layers-dock">
+        <div class="pane-head">
+          <span class="pane-title">图层 Layers</span>
+          <span class="pane-badge">6 组件</span>
+        </div>
+        <div id="widget-list"></div>
+        <div id="dock-footer">
+          <label class="toggle-row"><span>抖音 UI 安全避让区</span><input type="checkbox" id="cfg-safe-zones" /></label>
+          <label class="toggle-row"><span>启动时自动拉起透明层</span><input type="checkbox" id="cfg-auto-launch" /></label>
+          <button type="button" class="tb-btn" id="btn-reset-stage" style="justify-content:center;width:100%;">↺ 重置为推荐布局</button>
+          <details class="guide-details">
+            <summary>抖音直播伴侣接入指引</summary>
+            <div style="margin-top:5px;">
+              1. 点右上角 <b>「🚀 启动全屏透明层」</b>；<br />
+              2. 伴侣点 <b>「添加素材 → 游戏进程」</b>；<br />
+              3. 选中 <code>OBS Streamer Suite Overlay</code> 并勾选 <b>「允许透明」</b>；<br />
+              4. 全局穿墙微调热键：<code>Ctrl+Alt+F9</code>。
+            </div>
+          </details>
+        </div>
+      </aside>
+
       <main id="canvas-stage">
         <div id="preview-toolbar">
           <div class="pt-group">
-            <span class="pt-label">画布底色:</span>
+            <span class="pt-label">画布</span>
             <button type="button" class="pt-btn active" data-bg="game">深色游戏</button>
             <button type="button" class="pt-btn" data-bg="checker">透明棋盘</button>
-            <button type="button" class="pt-btn" data-bg="light">纯白测试</button>
+            <button type="button" class="pt-btn" data-bg="light">纯白</button>
             <button type="button" class="pt-btn" id="btn-clean-preview">👁 纯净预览</button>
           </div>
           <div class="pt-group">
-            <span class="pt-label">心率配色联调:</span>
+            <span class="pt-label">心率联调</span>
             <button type="button" class="pt-btn active" id="btn-hr-live" data-hr="live">实时手环</button>
-            <button type="button" class="pt-btn tier-low" data-hr="76">冷静 76</button>
-            <button type="button" class="pt-btn tier-mid" data-hr="98">对枪 98</button>
-            <button type="button" class="pt-btn tier-high" data-hr="126">爆表 126</button>
-            <span class="hr-pill" id="live-hr-pill">-- BPM · 待机</span>
+            <button type="button" class="pt-btn tier-low" data-hr="76">76</button>
+            <button type="button" class="pt-btn tier-mid" data-hr="98">98</button>
+            <button type="button" class="pt-btn tier-high" data-hr="126">126</button>
+            <span class="hr-pill" id="live-hr-pill">-- BPM</span>
           </div>
         </div>
 
@@ -378,33 +539,22 @@
         </div>
 
         <div id="stage-status-bar">
-          <span class="status-pill"><span class="dot" id="native-dot"></span><span id="native-status-text">检测原生透明层状态...</span></span>
-          <span>提示：按住 <code>Shift</code> 拖四角等比拉伸 · 可推至屏幕负坐标 <code>-120</code> 贴死边缘 · 热键 <code>Ctrl+Alt+F9</code></span>
+          <span>点击画布或左侧图层即可在右侧精调全参数 · <code>Shift+四角</code> 等比缩放 · 可推至 <code>-120</code> 零缝贴边</span>
         </div>
       </main>
 
-      <aside id="sidebar">
-        <div class="sec">
-          <div class="sec-title">画布辅助</div>
-          <label class="toggle-row"><span>显示抖音 UI 安全避让区</span><input type="checkbox" id="cfg-safe-zones" /></label>
-          <label class="toggle-row"><span>服务端启动时自动拉起原生透明层</span><input type="checkbox" id="cfg-auto-launch" /></label>
-          <button type="button" class="tb-btn" id="btn-reset-stage" style="justify-content:center;">↺ 重置为推荐布局</button>
-        </div>
-
-        <div class="sec">
-          <div class="sec-title">全组件列表 (独立显示 / 8向自由拉伸 / 💓心率变色)</div>
-          <div id="widget-list" style="display:flex;flex-direction:column;gap:8px;"></div>
-        </div>
-
-        <div class="sec">
-          <div class="guide-box">
-            <b>抖音直播伴侣零 OBS 接入步骤：</b><br />
-            1. 点上方 <b>「🚀 启动全屏透明层」</b>；<br />
-            2. 在抖音直播伴侣点 <b>「添加素材 → 游戏进程」</b>；<br />
-            3. 选中 <code>OBS Streamer Suite Overlay</code> 并勾选 <b>「允许透明」</b>；<br />
-            4. 按上方 <b>「冷静 76 / 对枪 98 / 爆表 126」</b> 可现场验证开启了 <code>💓同步</code> 的挂件一起变色，测完切回 <b>「实时手环」</b> 即可。
+      <aside id="inspector-panel">
+        <div id="insp-head">
+          <div class="insp-ident">
+            <span id="insp-icon">📷</span>
+            <span class="insp-title" id="insp-title">参数检查器</span>
+          </div>
+          <div class="insp-head-actions">
+            <button type="button" class="insp-act-btn" id="btn-copy-widget-obs" title="复制该挂件的纯净 OBS 浏览器链接">📋 OBS 链接</button>
+            <a class="insp-act-btn" id="insp-ext-link" href="/cam" target="_blank" rel="noopener">独立页 ↗</a>
           </div>
         </div>
+        <div id="inspector-body"></div>
       </aside>
     </div>
   </div>
@@ -417,12 +567,12 @@
   var EDGE_BLEED = 120;
   var MIN_VISIBLE = 24;
   var WIDGET_META = {
-    pulse: { label: '💓 心率 & Clove', baseW: 432, baseH: 124, syncable: false },
-    'input-kbd': { label: '⌨ 独立键盘 HUD', baseW: 220, baseH: 136, syncable: true },
-    'input-mouse': { label: '🖱 独立鼠标 HUD', baseW: 108, baseH: 138, syncable: true },
-    'cam-main': { label: '📷 主摄像头边框', baseW: 640, baseH: 360, syncable: true },
-    'cam-hand': { label: '🎥 副摄露手边框', baseW: 380, baseH: 285, syncable: true },
-    gear: { label: '⚙ DPI / 外设轮播卡', baseW: 360, baseH: 44, syncable: true }
+    'cam-main':    { icon: '📷', label: '主摄像头边框', syncable: true,  url: '/cam',               obsUrl: '/cam?obs=1',            baseW: 640, baseH: 360 },
+    'cam-hand':    { icon: '🎥', label: '副摄露手边框', syncable: true,  url: '/cam?slot=hand',     obsUrl: '/cam?slot=hand&obs=1',  baseW: 380, baseH: 285 },
+    'input-kbd':   { icon: '⌨',  label: '独立键盘 HUD', syncable: true,  url: '/input?part=kbd',    obsUrl: '/input?part=kbd&obs=1', baseW: 220, baseH: 136 },
+    'input-mouse': { icon: '🖱',  label: '独立鼠标 HUD', syncable: true,  url: '/input?part=mouse',  obsUrl: '/input?part=mouse&obs=1', baseW: 108, baseH: 138 },
+    pulse:         { icon: '💓', label: '心率 & Clove', syncable: false, url: '/',                  obsUrl: '/?obs=1',               baseW: 432, baseH: 124 },
+    gear:          { icon: '⚙',  label: 'DPI / 外设轮播卡', syncable: true, url: '/gear',           obsUrl: '/gear?obs=1',           baseW: 360, baseH: 44 }
   };
 
   var KU = 42, KH = 36, KG = 4, W_MOD = 60;
@@ -454,9 +604,22 @@
     ]
   };
 
-  function clamp(v, min, max) {
-    return Math.max(min, Math.min(max, v));
-  }
+  var CAM_PRESETS = {
+    'yt-red':    { label: '油管红',   c1: '#ff0033', c2: '#ff4d6d', corner: 'chamfer', thick: 6,   cornerSize: 18, glow: 70, showLive: true, showBar: true,  showBrackets: true, tag: 'GAMING LIVE' },
+    'yt-gold':   { label: '尊享金',   c1: '#fbbf24', c2: '#fde68a', corner: 'chamfer', thick: 5,   cornerSize: 16, glow: 55, showLive: true, showBar: true,  showBrackets: true, tag: 'CREATOR CAM' },
+    'val-clove': { label: '暮蝶紫蓝', c1: '#e879f9', c2: '#38bdf8', corner: 'chamfer', thick: 6,   cornerSize: 20, glow: 78, showLive: true, showBar: true,  showBrackets: true, tag: 'CLOVE // LIVE' },
+    'minimal':   { label: '极简细框', c1: '#ff0033', c2: '#f8fafc', corner: 'round',   thick: 3,   cornerSize: 12, glow: 35, showLive: true, showBar: false, showBrackets: true, tag: '' }
+  };
+
+  var INPUT_THEMES = {
+    'cyber-outline': { label: '白框极简', accent: '#38bdf8', pressBg: '#ffffff', pressColor: '#07101d' },
+    'neon-purple':   { label: '暮蝶霓虹', accent: '#c084fc', pressBg: '#a855f7', pressColor: '#ffffff' },
+    'yt-red':        { label: '热血红',   accent: '#ff2e55', pressBg: '#ff0033', pressColor: '#ffffff' },
+    'val-cyan':      { label: '冰蓝特工', accent: '#22d3ee', pressBg: '#06b6d4', pressColor: '#04121d' },
+    'glass-dark':    { label: '暗黑磨砂', accent: '#e2e8f0', pressBg: '#f8fafc', pressColor: '#0f172a' }
+  };
+
+  function clamp(v, min, max) { return Math.max(min, Math.min(max, v)); }
   function escHtml(s) {
     return String(s || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
   }
@@ -473,17 +636,12 @@
   }
   function pickContrast(hex) {
     var r = hexRgb(hex);
-    var lum = (0.299 * r[0] + 0.587 * r[1] + 0.114 * r[2]) / 255;
-    return lum > 0.56 ? '#061220' : '#ffffff';
+    return ((0.299 * r[0] + 0.587 * r[1] + 0.114 * r[2]) / 255) > 0.56 ? '#061220' : '#ffffff';
   }
 
   var CLIENT_ID = 'stage-' + Math.random().toString(36).slice(2, 10);
-  var cfg = Object.assign({
-    canvasW: 1920,
-    canvasH: 1080,
-    editMode: false,
-    showSafeZones: false,
-    autoLaunchNative: false,
+  var cfg = window.__STAGE_CONFIG__ || {
+    canvasW: 1920, canvasH: 1080, editMode: false, showSafeZones: false, autoLaunchNative: false,
     widgets: {
       pulse: { enabled: true, x: 40, y: 820, scale: 1, scaleX: 1, scaleY: 1, zIndex: 20, locked: false },
       'input-kbd': { enabled: true, x: 560, y: 830, scale: 1, scaleX: 1, scaleY: 1, zIndex: 30, locked: false },
@@ -492,7 +650,7 @@
       'cam-hand': { enabled: true, x: 1480, y: 670, scale: 1, scaleX: 1, scaleY: 1, zIndex: 15, locked: false },
       gear: { enabled: true, x: 1520, y: 40, scale: 1, scaleX: 1, scaleY: 1, zIndex: 25, locked: false }
     }
-  }, window.__STAGE_CONFIG__ || {});
+  };
 
   function normalizeStageWidgets(c) {
     c.widgets = c.widgets || {};
@@ -515,19 +673,21 @@
   normalizeStageWidgets(cfg);
 
   var camSlots = window.__CAM_SLOTS__ || {
-    main: { preset: 'yt-red', w: 640, h: 360, corner: 'chamfer', thick: 6, cornerSize: 18, glow: 70, c1: '#ff0033', c2: '#ff4d6d', showLive: true, showBar: true, showBrackets: true, bpmSync: false, tag: 'GAMING LIVE', badgePos: 'tl' },
-    hand: { preset: 'val-clove', w: 380, h: 285, corner: 'chamfer', thick: 4.5, cornerSize: 14, glow: 60, c1: '#38bdf8', c2: '#e879f9', showLive: true, showBar: false, showBrackets: true, bpmSync: false, tag: 'HANDCAM', badgePos: 'tl' }
+    main: { preset: 'yt-red', w: 640, h: 360, corner: 'chamfer', thick: 6, cornerSize: 18, glow: 70, c1: '#ff0033', c2: '#ff4d6d', showLive: true, showBar: true, showBrackets: true, bpmSync: false, inputPulse: false, tag: 'GAMING LIVE', badgePos: 'tl' },
+    hand: { preset: 'val-clove', w: 380, h: 285, corner: 'chamfer', thick: 4.5, cornerSize: 14, glow: 60, c1: '#38bdf8', c2: '#e879f9', showLive: true, showBar: false, showBrackets: true, bpmSync: false, inputPulse: true, tag: 'HANDCAM', badgePos: 'tl' }
   };
   var gearCfg = window.__GEAR_CONFIG__ || {
     displayMode: 'ticker', activeGameId: 'valorant',
     games: [{ id: 'valorant', name: 'VALORANT', dpi: 800, sens: 0.3, yaw: 0.07 }],
     peripherals: { mouse: '毒蝰 Mini 有线', keyboard: '醉鹿 G60', mousepad: '国产剑匠零 20r' },
+    stats: { wins: 0, losses: 0 },
     pages: ['sens', 'gear'], intervalSec: 5, accent: '#38bdf8', bpmSync: true, opacity: 92, solidBg: false, width: 360, scale: 100
   };
   var inputCfg = window.__INPUT_CONFIG__ || {
     layout: 'wasd-minimal', theme: 'cyber-outline', accent: '#38bdf8', pressColor: '#07101d', pressBg: '#ffffff',
     scale: 90, keyboardScale: 100, mouseScale: 100, slant: 10, borderWidth: 1.5, glow: 70, overallOpacity: 100,
-    idleOpacity: 25, idleFill: 8, mouseBodyOpacity: 50, showMouse: true, showMove: false, showApm: false, bpmSync: false
+    idleOpacity: 25, idleDelayMs: 3000, idleFill: 8, mouseBodyOpacity: 50, fadeMs: 75,
+    showMouse: true, showMove: false, showApm: false, bpmSync: false
   };
   var pulseStyle = window.__PULSE_STYLE__ || {
     theme: 'neon', scale: 100, fontSize: 68, bgAlpha: -1, zoneColor: true, customColor: '#ff3b6b',
@@ -551,7 +711,6 @@
       WIDGET_META.gear.baseW = Math.round((gearCfg.width || 360) * gs);
       WIDGET_META.gear.baseH = Math.round((gearCfg.displayMode === 'card' ? 172 : 44) * gs);
     }
-    // Pulse base metrics match PulseHeartModule::MeasurePreferredSize
     var u = clamp(Number(pulseStyle.fontSize) || 68, 36, 110);
     var ps = clamp((Number(pulseStyle.scale) || 100) / 100, 0.5, 2.0);
     var pw = 20;
@@ -564,7 +723,6 @@
     WIDGET_META.pulse.baseW = Math.round(pw * ps);
     WIDGET_META.pulse.baseH = Math.round(ph * ps);
 
-    // Input kbd & mouse metrics match InputHudModel::Measure(KeyboardOnly / MouseOnly)
     var rows = INPUT_LAYOUTS[inputCfg.layout] || INPUT_LAYOUTS['wasd-minimal'];
     var kbdW = Math.max.apply(null, rows.map(function (row) {
       return row.reduce(function (acc, c, idx) { return acc + (c.spacerW || c.w || KU) + (idx > 0 ? KG : 0); }, 0);
@@ -615,12 +773,12 @@
   }
 
   var nativeStatus = window.__NATIVE_OVERLAY_STATUS__ || { binaryPresent: false, running: false, pid: 0 };
-  var selectedId = 'cam-main';
+  var selectedId = (cfg.widgets['cam-hand'] && cfg.widgets['cam-hand'].enabled) ? 'cam-hand' : 'cam-main';
   var wsConn = null;
-  var saveTimer = null;
-  var camSaveTimers = {};
+  var saveTimers = { stage: null, camMain: null, camHand: null, input: null, gear: null, pulse: null };
   var dragState = null;
   var resizeState = null;
+  var simBurstTimer = null;
 
   var frameEl = document.getElementById('stage-frame');
   var canvasEl = document.getElementById('stage-canvas-1920');
@@ -628,6 +786,8 @@
   var snapVEl = document.getElementById('snap-v');
   var snapHEl = document.getElementById('snap-h');
   var listEl = document.getElementById('widget-list');
+  var inspBodyEl = document.getElementById('inspector-body');
+  var inspPanelEl = document.getElementById('inspector-panel');
   var toastEl = document.getElementById('toast');
 
   function updateCanvasScale() {
@@ -683,16 +843,17 @@
     var btnEdit = document.getElementById('btn-toggle-edit');
     dot.classList.toggle('on', !!nativeStatus.running);
     if (!nativeStatus.binaryPresent) {
-      txt.textContent = '原生程序未编译 (需构建 suite-overlay.exe)';
+      txt.textContent = '原生未编译';
     } else if (nativeStatus.running) {
-      txt.textContent = '原生透明层运行中 · PID ' + nativeStatus.pid + ' (' + (cfg.editMode ? '拖拽调整中' : '穿透锁定中') + ')';
+      txt.textContent = 'PID ' + nativeStatus.pid + ' · ' + (cfg.editMode ? '拖拽调整' : '穿透锁定');
     } else {
-      txt.textContent = nativeStatus.lastError ? ('未运行: ' + nativeStatus.lastError) : '原生透明层未启动 (就绪)';
+      txt.textContent = nativeStatus.lastError ? ('停止: ' + nativeStatus.lastError) : '透明层就绪';
     }
     btnEdit.classList.toggle('active', !!cfg.editMode);
-    btnEdit.textContent = cfg.editMode ? '✋ 桌面直接拖拽: 开' : '✋ 桌面直接拖拽: 关';
+    btnEdit.textContent = cfg.editMode ? '✋ 桌面拖拽: 开' : '✋ 桌面拖拽: 关';
   }
 
+  /* ---- Live Preview Builders (Zero-Rebuild Optimized) ---- */
   function updatePulsePreviewInPlace(inner) {
     var meta = WIDGET_META.pulse;
     var u = clamp(Number(pulseStyle.fontSize) || 68, 36, 110);
@@ -753,18 +914,12 @@
       out.push('</div>');
       inner.innerHTML = '<div style="position:relative;width:' + W + 'px;height:' + H + 'px;transform:scale(' + s + ');transform-origin:0 0;">' + out.join('') + '</div>';
       ps = {
-        sig: sig,
-        lastImg: 'clove_low.png',
-        bgEl: inner.querySelector('.p-bg'),
-        auraEl: inner.querySelector('.p-aura'),
-        imgEl: inner.querySelector('.p-clove'),
-        bpmEl: inner.querySelector('.p-bpm'),
-        unitEl: inner.querySelector('.p-unit'),
-        unitDiaEl: inner.querySelector('.p-unit-dia'),
-        metaEl: inner.querySelector('.p-meta'),
-        heartEl: inner.querySelector('.p-heart'),
-        bars: inner.querySelectorAll('.p-bar'),
-        ecgBaseEl: inner.querySelector('.p-ecg-base'),
+        sig: sig, lastImg: 'clove_low.png',
+        bgEl: inner.querySelector('.p-bg'), auraEl: inner.querySelector('.p-aura'),
+        imgEl: inner.querySelector('.p-clove'), bpmEl: inner.querySelector('.p-bpm'),
+        unitEl: inner.querySelector('.p-unit'), unitDiaEl: inner.querySelector('.p-unit-dia'),
+        metaEl: inner.querySelector('.p-meta'), heartEl: inner.querySelector('.p-heart'),
+        bars: inner.querySelectorAll('.p-bar'), ecgBaseEl: inner.querySelector('.p-ecg-base'),
         ecgPathEl: inner.querySelector('.p-ecg-path')
       };
       inner._pulseState = ps;
@@ -778,15 +933,9 @@
     var barAlpha = hr.active ? '1' : '0.35';
 
     if (ps.bgEl) ps.bgEl.style.borderColor = accent;
-    if (ps.auraEl) {
-      ps.auraEl.setAttribute('stroke', accent);
-      ps.auraEl.setAttribute('stroke-opacity', auraOp);
-    }
+    if (ps.auraEl) { ps.auraEl.setAttribute('stroke', accent); ps.auraEl.setAttribute('stroke-opacity', auraOp); }
     if (ps.imgEl) {
-      if (ps.lastImg !== imgFile) {
-        ps.lastImg = imgFile;
-        ps.imgEl.src = '/assets/' + imgFile;
-      }
+      if (ps.lastImg !== imgFile) { ps.lastImg = imgFile; ps.imgEl.src = '/assets/' + imgFile; }
       ps.imgEl.style.filter = 'drop-shadow(0 0 10px ' + accent + ')';
     }
     if (ps.bpmEl) {
@@ -824,8 +973,9 @@
     var hr = resolveHrTier();
     var c1 = (c.bpmSync && hr.active) ? hr.camC1 : (c.c1 || '#ff0033');
     var c2 = (c.bpmSync && hr.active) ? hr.camC2 : (c.c2 || '#ff4d6d');
+    var glowPx = Math.round((clamp(Number(c.glow) || 0, 0, 100) / 100) * 18);
     var gid = 'camGrad-' + slotName;
-    var out = ['<svg width="' + W + '" height="' + H + '" viewBox="0 0 ' + W + ' ' + H + '">'];
+    var out = ['<svg width="' + W + '" height="' + H + '" viewBox="0 0 ' + W + ' ' + H + '" style="overflow:visible;' + (glowPx > 0 ? ('filter:drop-shadow(0 0 ' + glowPx + 'px ' + c1 + ');') : '') + '">'];
     out.push('<defs><linearGradient id="' + gid + '" x1="0%" y1="0%" x2="100%" y2="100%"><stop offset="0%" stop-color="' + c1 + '"/><stop offset="52%" stop-color="' + c2 + '"/><stop offset="100%" stop-color="' + c1 + '"/></linearGradient></defs>');
 
     if (c.corner === 'round') {
@@ -851,6 +1001,14 @@
         'M' + (bOff + arm) + ',' + (bOff + bh) + ' L' + bOff + ',' + (bOff + bh) + ' L' + bOff + ',' + (bOff + bh - arm)
       ].join(' ');
       out.push('<path d="' + bd + '" fill="none" stroke="#f8fafc" stroke-opacity="0.94" stroke-width="' + btVal.toFixed(1) + '" stroke-linecap="square"/>');
+    }
+
+    if (c.showBar) {
+      var barW = Math.round(clamp(fw * 0.28, 46, 150));
+      var barH = Math.round(clamp(Math.max(4, T * 0.56), 4, 8));
+      var bx = Math.round(pad + (fw - barW) * 0.5);
+      var by = Math.round(pad + fh - barH * 0.5);
+      out.push('<rect x="' + bx + '" y="' + by + '" width="' + barW + '" height="' + barH + '" rx="' + (barH / 2) + '" fill="' + c1 + '" stroke="#0b0d14" stroke-width="1.4"/>');
     }
 
     if (c.showLive !== false) {
@@ -937,8 +1095,12 @@
     var pressBg = hrActive ? mixHex(hr.accent, '#ffffff', 0.16) : (inputCfg.pressBg || '#ffffff');
     var pressFg = hrActive ? pickContrast(pressBg) : (inputCfg.pressColor || '#07101d');
     var idleStroke = hrActive ? mixHex(hr.accent, '#ffffff', 0.28) : mixHex(accent, '#ffffff', 0.18);
-    var idleFill = Math.max(0.08, (Number(inputCfg.idleFill) || 8) / 100);
-    var op = clamp((Number(inputCfg.overallOpacity) || 100) / 100, 0.2, 1);
+    var idleFill = Math.max(0.04, (Number(inputCfg.idleFill) ?? 8) / 100);
+    var op = clamp((Number(inputCfg.overallOpacity) || 100) / 100, 0.15, 1);
+    var idleOp = Math.max(0.18, (Number(inputCfg.idleOpacity) ?? 25) / 100);
+    var glowPx = Math.round((clamp(Number(inputCfg.glow) || 0, 0, 100) / 100) * 14);
+    var mouseBodyOp = clamp((Number(inputCfg.mouseBodyOpacity) ?? 50) / 100, 0.08, 0.5);
+    var glowStyle = glowPx > 0 ? ('filter:drop-shadow(0 0 ' + glowPx + 'px ' + accent + ');') : '';
 
     if (part === 'kbd') {
       var kbdW = Math.max.apply(null, rows.map(function (row) {
@@ -951,7 +1113,7 @@
       var w = Math.round(vw * ts), h = Math.round(vh * ts);
       var kCx = pad + (kbdW * 0.5 + skewBleed) * ks;
       var midY = pad + (kbdH * 0.5) * ks;
-      var parts = ['<svg width="' + w + '" height="' + h + '" viewBox="0 0 ' + vw + ' ' + vh + '" style="opacity:' + op + ';--lit-bg:' + pressBg + ';--lit-fg:' + pressFg + '">'];
+      var parts = ['<svg width="' + w + '" height="' + h + '" viewBox="0 0 ' + vw + ' ' + vh + '" style="opacity:' + op + ';--lit-bg:' + pressBg + ';--lit-fg:' + pressFg + ';' + glowStyle + '">'];
       parts.push('<g transform="translate(' + kCx + ',' + midY + ') scale(' + ks + ') translate(' + (-kbdW / 2) + ',' + (-kbdH / 2) + ')">');
       for (var r = 0; r < rows.length; r++) {
         var x = 0, y = r * (KH + KG);
@@ -961,16 +1123,19 @@
           var kw = cell.w || KU;
           var litCls = activeCodes.has(cell.code) ? ' key-lit' : '';
           var d = 'M' + (x + halfSkew) + ',' + y + ' L' + (x + kw + halfSkew) + ',' + y + ' L' + (x + kw - halfSkew) + ',' + (y + KH) + ' L' + (x - halfSkew) + ',' + (y + KH) + ' Z';
-          parts.push('<path class="wb-input-shape' + litCls + '" data-code="' + escHtml(cell.code) + '" d="' + d + '" fill="rgba(5,9,20,' + (idleFill + 0.45) + ')" stroke="' + idleStroke + '" stroke-width="' + (inputCfg.borderWidth || 1.5) + '"/>');
+          parts.push('<path class="wb-input-shape' + litCls + '" data-code="' + escHtml(cell.code) + '" d="' + d + '" fill="rgba(5,9,20,' + (idleFill + 0.42).toFixed(2) + ')" stroke="' + idleStroke + '" stroke-opacity="' + idleOp.toFixed(2) + '" stroke-width="' + (inputCfg.borderWidth || 1.5) + '"/>');
           if (cell.isSpace) {
-            parts.push('<rect class="wb-input-fg' + litCls + '" data-fg-code="' + escHtml(cell.code) + '" x="' + (x + kw / 2 - 18) + '" y="' + (y + KH / 2 - 1) + '" width="36" height="2.2" rx="1" fill="#f8fafc"/>');
+            parts.push('<rect class="wb-input-fg' + litCls + '" data-fg-code="' + escHtml(cell.code) + '" x="' + (x + kw / 2 - 18) + '" y="' + (y + KH / 2 - 1) + '" width="36" height="2.2" rx="1" fill="#f8fafc" fill-opacity="' + Math.max(0.38, idleOp).toFixed(2) + '"/>');
           } else {
-            parts.push('<text class="wb-input-fg' + litCls + '" data-fg-code="' + escHtml(cell.code) + '" x="' + (x + kw / 2) + '" y="' + (y + KH / 2 + 4.5) + '" text-anchor="middle" fill="#f8fafc" font-size="' + (cell.fs || 13.5) + '" font-weight="800">' + escHtml(cell.label) + '</text>');
+            parts.push('<text class="wb-input-fg' + litCls + '" data-fg-code="' + escHtml(cell.code) + '" x="' + (x + kw / 2) + '" y="' + (y + KH / 2 + 4.5) + '" text-anchor="middle" fill="#f8fafc" fill-opacity="' + Math.max(0.38, idleOp).toFixed(2) + '" font-size="' + (cell.fs || 13.5) + '" font-weight="800">' + escHtml(cell.label) + '</text>');
           }
           x += kw + KG;
         }
       }
       parts.push('</g></svg>');
+      if (inputCfg.showApm) {
+        parts.push('<div style="margin-top:4px;text-align:center;font-size:11px;font-family:var(--font-mono);font-weight:800;color:' + accent + ';">KPS 0 · APM 0</div>');
+      }
       return parts.join('');
     }
 
@@ -981,18 +1146,18 @@
     var mVh = Math.ceil(padM * 2 + mouseH * ms);
     var mw = Math.round(mVw * ts), mh = Math.round(mVh * ts);
     var mSc = (mouseH / 162) * ms;
-    var mParts = ['<svg width="' + mw + '" height="' + mh + '" viewBox="0 0 ' + mVw + ' ' + mVh + '" style="opacity:' + op + ';--lit-bg:' + pressBg + ';--lit-fg:' + pressFg + '">'];
+    var mParts = ['<svg width="' + mw + '" height="' + mh + '" viewBox="0 0 ' + mVw + ' ' + mVh + '" style="opacity:' + op + ';--lit-bg:' + pressBg + ';--lit-fg:' + pressFg + ';' + glowStyle + '">'];
     mParts.push('<g transform="translate(' + (mVw / 2) + ',' + (mVh / 2) + ') scale(' + mSc.toFixed(4) + ') translate(-56,-80)">');
     var drawPoly = function (pts, code, opMul) {
       var litCls = activeCodes.has(code) ? ' key-lit' : '';
-      mParts.push('<polygon class="wb-input-shape' + litCls + '" data-code="' + escHtml(code) + '" points="' + pts + '" fill="rgba(5,9,20,0.45)" stroke="' + idleStroke + '" stroke-width="' + (inputCfg.borderWidth || 1.5) + '" opacity="' + (opMul || 1) + '"/>');
+      mParts.push('<polygon class="wb-input-shape' + litCls + '" data-code="' + escHtml(code) + '" points="' + pts + '" fill="rgba(5,9,20,0.45)" stroke="' + idleStroke + '" stroke-width="' + (inputCfg.borderWidth || 1.5) + '" opacity="' + (opMul || idleOp) + '"/>');
     };
     drawPoly('11,58 16,58 16,80 10,80 9,61', 'MOUSE5');
     drawPoly('10,84 16,84 16,105 11,105 9,87', 'MOUSE4');
     drawPoly('19,58 24,14 38,6 52,6 52,22 49,35 52,48 52,58', 'MOUSE1');
     drawPoly('62,6 76,6 90,14 95,58 62,58 62,48 65,35 62,22', 'MOUSE2');
-    mParts.push('<rect class="wb-input-shape' + (activeCodes.has('MOUSE3') ? ' key-lit' : '') + '" data-code="MOUSE3" x="52.5" y="19" width="9" height="29" rx="4.5" fill="rgba(5,9,20,0.6)" stroke="' + idleStroke + '" stroke-width="1.5"/>');
-    drawPoly('19,62 95,62 97,94 91,142 77,154 37,154 23,142 17,94', 'MOUSE_BODY', 0.55);
+    mParts.push('<rect class="wb-input-shape' + (activeCodes.has('MOUSE3') ? ' key-lit' : '') + '" data-code="MOUSE3" x="52.5" y="19" width="9" height="29" rx="4.5" fill="rgba(5,9,20,0.6)" stroke="' + idleStroke + '" stroke-width="' + (inputCfg.borderWidth || 1.5) + '" opacity="' + Math.max(0.35, idleOp).toFixed(2) + '"/>');
+    drawPoly('19,62 95,62 97,94 91,142 77,154 37,154 23,142 17,94', 'MOUSE_BODY', mouseBodyOp.toFixed(2));
     mParts.push('</g></svg>');
     return mParts.join('');
   }
@@ -1004,10 +1169,22 @@
     var gList = gearCfg.games || [];
     var game = gList.find(function (g) { return g.id === gearCfg.activeGameId; }) || gList[0] || { name: 'VALORANT', dpi: 800, sens: 0.3, yaw: 0.07 };
     var p = gearCfg.peripherals || {};
+    var sc = (Number(gearCfg.scale) || 100) / 100;
+    var w = Math.round((gearCfg.width || 360) * sc);
+
+    if (gearCfg.displayMode === 'card') {
+      var edpiCard = Math.round((game.dpi || 800) * (game.sens || 0.3));
+      return '<div style="width:' + (gearCfg.width || 360) + 'px;height:164px;border-radius:14px;padding:12px 16px;background:rgba(8,13,24,' + (gearCfg.solidBg ? 0.98 : 0.85) + ');border:1.5px solid ' + accent + ';opacity:' + op + ';transform:scale(' + sc + ');transform-origin:0 0;display:flex;flex-direction:column;justify-content:space-between;">' +
+        '<div style="display:flex;justify-content:space-between;align-items:center;"><span style="font-size:10px;font-weight:900;color:' + accent + ';">AIM &amp; SENSITIVITY</span><span style="font-size:14px;font-weight:900;color:#fff;">' + escHtml(game.name) + '</span></div>' +
+        '<div style="font-size:20px;font-weight:900;color:' + accent + ';">' + (game.dpi || 800) + ' × ' + Number(game.sens || 0.3).toFixed(2) + ' <span style="font-size:12px;color:#cbd5e1;">(eDPI ' + edpiCard + ')</span></div>' +
+        '<div style="font-size:11.5px;color:#cbd5e1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">🖱 ' + escHtml(p.mouse || '') + ' · ⌨ ' + escHtml(p.keyboard || '') + '</div>' +
+      '</div>';
+    }
+
     var lines = [];
     if ((gearCfg.pages || []).indexOf('sens') >= 0) {
       var edpi = Math.round((game.dpi || 800) * (game.sens || 0.3));
-      lines.push({ tag: 'DPI', val: (game.dpi || 800) + ' × ' + (game.sens || 0.3).toFixed(2), sub: 'eDPI ' + edpi });
+      lines.push({ tag: 'DPI', val: (game.dpi || 800) + ' × ' + Number(game.sens || 0.3).toFixed(2), sub: 'eDPI ' + edpi });
     }
     if ((gearCfg.pages || []).indexOf('gear') >= 0) {
       if (p.mouse) lines.push({ tag: '鼠标', val: p.mouse, sub: '' });
@@ -1016,7 +1193,6 @@
     }
     if (lines.length === 0) lines.push({ tag: 'DPI', val: '800 × 0.30', sub: 'eDPI 240' });
     var line = lines[gearStep % lines.length];
-    var w = Math.round((gearCfg.width || 360) * ((Number(gearCfg.scale) || 100) / 100));
     return '<div style="width:' + w + 'px;height:44px;display:flex;align-items:center;gap:9px;padding:0 12px;opacity:' + op + ';background:' + (gearCfg.solidBg ? 'rgba(10,15,28,0.95)' : 'transparent') + ';border-radius:10px;">' +
       (gearCfg.displayMode === 'bare'
         ? '<span style="width:9px;height:9px;background:' + accent + ';transform:rotate(45deg);box-shadow:0 0 10px ' + accent + ';"></span>'
@@ -1032,9 +1208,10 @@
     var hr = resolveHrTier();
     var hrActive = !!inputCfg.bpmSync && hr.active;
     return [
-      part, inputCfg.layout, inputCfg.slant, inputCfg.scale, inputCfg.keyboardScale, inputCfg.mouseScale,
-      inputCfg.borderWidth, inputCfg.overallOpacity, inputCfg.idleFill, inputCfg.accent,
-      inputCfg.pressBg, inputCfg.pressColor, hrActive ? hr.accent : 'idle'
+      part, inputCfg.layout, inputCfg.theme, inputCfg.slant, inputCfg.scale, inputCfg.keyboardScale, inputCfg.mouseScale,
+      inputCfg.borderWidth, inputCfg.glow, inputCfg.overallOpacity, inputCfg.idleOpacity, inputCfg.idleFill,
+      inputCfg.mouseBodyOpacity, inputCfg.showApm ? 1 : 0,
+      inputCfg.accent, inputCfg.pressBg, inputCfg.pressColor, hrActive ? hr.accent : 'idle'
     ].join('|');
   }
 
@@ -1129,9 +1306,14 @@
 
     el.addEventListener('pointerdown', function (e) {
       e.preventDefault();
+      var prevSelected = selectedId;
       selectedId = id;
       var slot = cfg.widgets[id];
-      if (!slot || slot.locked) { renderStageBoxes(); renderSidebar(); return; }
+      if (!slot || slot.locked) {
+        renderStageBoxes(); renderLayersDock();
+        if (prevSelected !== selectedId) renderInspector();
+        return;
+      }
       var rect = frameEl.getBoundingClientRect();
       var ratioX = (cfg.canvasW || 1920) / Math.max(1, rect.width);
       var ratioY = (cfg.canvasH || 1080) / Math.max(1, rect.height);
@@ -1141,37 +1323,21 @@
         var meta = WIDGET_META[id];
         var curSz = widgetSize(id, slot);
         resizeState = {
-          id: id,
-          isCam: isCamWidget(id),
+          id: id, isCam: isCamWidget(id),
           slotName: isCamWidget(id) ? camSlotForId(id) : '',
-          dir: rh.dataset.dir,
-          startX: e.clientX,
-          startY: e.clientY,
-          origX: slot.x,
-          origY: slot.y,
-          origW: curSz.w,
-          origH: curSz.h,
-          baseW: Math.max(32, meta.baseW),
-          baseH: Math.max(24, meta.baseH),
-          ratioX: ratioX,
-          ratioY: ratioY
+          dir: rh.dataset.dir, startX: e.clientX, startY: e.clientY,
+          origX: slot.x, origY: slot.y, origW: curSz.w, origH: curSz.h,
+          baseW: Math.max(32, meta.baseW), baseH: Math.max(24, meta.baseH),
+          ratioX: ratioX, ratioY: ratioY
         };
-        if (resizeState.isCam) {
-          slot.scale = 1; slot.scaleX = 1; slot.scaleY = 1;
-        }
-        renderStageBoxes(); renderSidebar();
+        if (resizeState.isCam) { slot.scale = 1; slot.scaleX = 1; slot.scaleY = 1; }
+        renderStageBoxes(); renderLayersDock();
+        if (prevSelected !== selectedId) renderInspector();
         return;
       }
-      dragState = {
-        id: id,
-        startX: e.clientX,
-        startY: e.clientY,
-        origX: slot.x,
-        origY: slot.y,
-        ratioX: ratioX,
-        ratioY: ratioY
-      };
-      renderStageBoxes(); renderSidebar();
+      dragState = { id: id, startX: e.clientX, startY: e.clientY, origX: slot.x, origY: slot.y, ratioX: ratioX, ratioY: ratioY };
+      renderStageBoxes(); renderLayersDock();
+      if (prevSelected !== selectedId) renderInspector();
     });
     canvasEl.appendChild(el);
     boxEls[id] = el;
@@ -1185,17 +1351,6 @@
     document.getElementById('cfg-auto-launch').checked = !!cfg.autoLaunchNative;
 
     Object.keys(WIDGET_META).forEach(function (id) {
-      var slot = cfg.widgets[id];
-      var el = ensureBox(id);
-      var sz = widgetSize(id, slot);
-      el.classList.toggle('disabled', !slot.enabled);
-      el.classList.toggle('selected', selectedId === id);
-      el.classList.toggle('locked', !!slot.locked);
-      el.style.left = slot.x + 'px';
-      el.style.top = slot.y + 'px';
-      el.style.width = sz.w + 'px';
-      el.style.height = sz.h + 'px';
-      el.style.zIndex = String(10 + (slot.zIndex || 10));
       renderWidgetPreview(id);
     });
   }
@@ -1208,74 +1363,61 @@
     return false;
   }
 
-  function updateSidebarItemUi(id) {
+  /* ---- Left Layers Dock ---- */
+  function updateLayerRowCoords(id) {
     var item = listEl.querySelector('.widget-item[data-wid="' + id + '"]');
     if (!item) return;
     var slot = cfg.widgets[id];
     var sz = widgetSize(id, slot);
     var coords = item.querySelector('.wi-coords');
     var pct = Math.round(((Number(slot.scaleX ?? slot.scale ?? 1) + Number(slot.scaleY ?? slot.scale ?? 1)) / 2) * 100);
-    if (coords && coords.children[0]) {
-      coords.children[0].textContent = '(' + slot.x + ', ' + slot.y + ') · ' + sz.w + '×' + sz.h;
-    }
-    if (coords && coords.children[1]) {
-      coords.children[1].textContent = '缩放 ' + pct + '%';
-    }
-    var inpW = item.querySelector(isCamWidget(id) ? 'input[data-act="cam-w"]' : 'input[data-act="wid-w"]');
-    var inpH = item.querySelector(isCamWidget(id) ? 'input[data-act="cam-h"]' : 'input[data-act="wid-h"]');
-    if (inpW && document.activeElement !== inpW) inpW.value = String(sz.w);
-    if (inpH && document.activeElement !== inpH) inpH.value = String(sz.h);
-    var scRange = item.querySelector('input[data-act="scale"]');
-    if (scRange && document.activeElement !== scRange) scRange.value = String(pct);
+    if (coords && coords.children[0]) coords.children[0].textContent = '(' + slot.x + ', ' + slot.y + ') · ' + sz.w + '×' + sz.h;
+    if (coords && coords.children[1]) coords.children[1].textContent = pct + '%';
   }
 
-  function renderSidebar() {
+  function renderLayersDock() {
     listEl.innerHTML = Object.keys(WIDGET_META).map(function (id) {
       var slot = cfg.widgets[id];
       var meta = WIDGET_META[id];
       var sz = widgetSize(id, slot);
       var pct = Math.round(((Number(slot.scaleX ?? slot.scale ?? 1) + Number(slot.scaleY ?? slot.scale ?? 1)) / 2) * 100);
-      var isCam = isCamWidget(id);
       var synced = syncStatusForId(id);
       var syncBtn = meta.syncable
-        ? '<button type="button" class="mini-btn sync' + (synced ? ' on' : '') + '" data-act="bpm-sync" title="切换该组件是否跟随心率变色">' + (synced ? '💓同步中' : '💓同步') + '</button>'
+        ? '<button type="button" class="mini-btn sync' + (synced ? ' on' : '') + '" data-act="bpm-sync" title="心率联动变色">💓</button>'
         : '';
-
-      var sizeControls = isCam
-        ? '<div class="wi-cam-size">' +
-            '<span>宽高:</span>' +
-            '<input type="number" class="wi-num" data-act="cam-w" min="120" max="1920" value="' + meta.baseW + '" />' +
-            '<span>×</span>' +
-            '<input type="number" class="wi-num" data-act="cam-h" min="90" max="1080" value="' + meta.baseH + '" />' +
-          '</div>' +
-          '<div class="wi-ratios">' +
-            '<button type="button" class="mini-btn" data-act="cam-ratio" data-w="640" data-h="360">16:9</button>' +
-            '<button type="button" class="mini-btn" data-act="cam-ratio" data-w="480" data-h="360">4:3</button>' +
-            '<button type="button" class="mini-btn" data-act="cam-ratio" data-w="360" data-h="360">1:1</button>' +
-            '<button type="button" class="mini-btn" data-act="cam-ratio" data-w="270" data-h="480">9:16</button>' +
-          '</div>'
-        : '<div class="wi-cam-size">' +
-            '<span>拉伸:</span>' +
-            '<input type="number" class="wi-num" data-act="wid-w" min="32" max="1920" value="' + sz.w + '" />' +
-            '<span>×</span>' +
-            '<input type="number" class="wi-num" data-act="wid-h" min="20" max="1080" value="' + sz.h + '" />' +
-            '<button type="button" class="mini-btn" data-act="reset-ratio" title="恢复 1:1 比例">还原比例</button>' +
-          '</div>';
-
-      return '<div class="widget-item' + (selectedId === id ? ' active' : '') + '" data-wid="' + id + '">' +
+      return '<div class="widget-item' + (selectedId === id ? ' active' : '') + (slot.enabled ? '' : ' is-hidden') + '" data-wid="' + id + '">' +
         '<div class="wi-top">' +
-          '<span class="wi-name">' + meta.label + '</span>' +
+          '<span class="wi-name">' + meta.icon + ' ' + meta.label + '</span>' +
           '<div class="wi-btns">' +
             syncBtn +
-            '<button type="button" class="mini-btn' + (slot.enabled ? ' on' : '') + '" data-act="toggle">' + (slot.enabled ? '显示' : '隐藏') + '</button>' +
-            '<button type="button" class="mini-btn' + (slot.locked ? ' on' : '') + '" data-act="lock">' + (slot.locked ? '🔒' : '🔓') + '</button>' +
+            '<button type="button" class="mini-btn' + (slot.enabled ? ' on' : '') + '" data-act="toggle" title="显示/隐藏">' + (slot.enabled ? '显' : '隐') + '</button>' +
+            '<button type="button" class="mini-btn' + (slot.locked ? ' on' : '') + '" data-act="lock" title="锁定位置">' + (slot.locked ? '🔒' : '🔓') + '</button>' +
           '</div>' +
         '</div>' +
-        '<div class="wi-coords"><span>(' + slot.x + ', ' + slot.y + ') · ' + sz.w + '×' + sz.h + '</span><span>缩放 ' + pct + '%</span></div>' +
-        sizeControls +
-        '<input type="range" min="25" max="300" step="5" value="' + pct + '" data-act="scale" />' +
+        '<div class="wi-coords"><span>(' + slot.x + ', ' + slot.y + ') · ' + sz.w + '×' + sz.h + '</span><span>' + pct + '%</span></div>' +
       '</div>';
     }).join('');
+  }
+
+  /* ---- Sync Helpers (WS real-time + Debounced POST) ---- */
+  function postDebounced(key, url, payload, immediate) {
+    var send = function () {
+      fetch(url, {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload), keepalive: true
+      }).catch(function () {});
+    };
+    clearTimeout(saveTimers[key]);
+    if (immediate) send();
+    else saveTimers[key] = setTimeout(send, 90);
+  }
+
+  function pushConfig(immediate) {
+    var payload = Object.assign({}, cfg, { editorId: CLIENT_ID });
+    if (wsConn && wsConn.readyState === 1) {
+      try { wsConn.send(JSON.stringify({ type: 'stage_config', config: payload })); } catch (e) {}
+    }
+    postDebounced('stage', '/api/stage-config', payload, immediate);
   }
 
   function pushCamConfig(slotName, patch, immediate) {
@@ -1284,30 +1426,278 @@
     if (wsConn && wsConn.readyState === 1) {
       try { wsConn.send(JSON.stringify({ type: 'cam_config', slot: slotName, config: payload })); } catch (e) {}
     }
-    var post = function () {
-      fetch('/api/cam-config?slot=' + encodeURIComponent(slotName), {
-        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload), keepalive: true
-      }).catch(function () {});
-    };
-    clearTimeout(camSaveTimers[slotName]);
-    if (immediate) post();
-    else camSaveTimers[slotName] = setTimeout(post, 80);
+    postDebounced(slotName === 'hand' ? 'camHand' : 'camMain', '/api/cam-config?slot=' + encodeURIComponent(slotName), payload, immediate);
   }
 
-  function pushConfig(immediate) {
-    var payload = Object.assign({}, cfg, { editorId: CLIENT_ID });
+  function pushInputConfig(patch, immediate) {
+    var payload = Object.assign({ editorId: CLIENT_ID }, patch);
+    Object.assign(inputCfg, payload);
     if (wsConn && wsConn.readyState === 1) {
-      try { wsConn.send(JSON.stringify({ type: 'stage_config', config: payload })); } catch (e) {}
+      try { wsConn.send(JSON.stringify({ type: 'input_config', config: payload })); } catch (e) {}
     }
-    var post = function () {
-      fetch('/api/stage-config', {
-        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload), keepalive: true
-      }).catch(function () {});
-    };
-    if (immediate) { clearTimeout(saveTimer); post(); }
-    else { clearTimeout(saveTimer); saveTimer = setTimeout(post, 80); }
+    postDebounced('input', '/api/input-config', payload, immediate);
   }
 
+  function pushGearConfig(patch, immediate) {
+    var payload = Object.assign({ editorId: CLIENT_ID }, patch);
+    Object.assign(gearCfg, payload);
+    if (wsConn && wsConn.readyState === 1) {
+      try { wsConn.send(JSON.stringify({ type: 'gear_config', config: payload })); } catch (e) {}
+    }
+    postDebounced('gear', '/api/gear-config', payload, immediate);
+  }
+
+  function pushPulseStyle(patch, immediate) {
+    var payload = Object.assign({}, pulseStyle, patch);
+    pulseStyle = payload;
+    if (wsConn && wsConn.readyState === 1) {
+      try { wsConn.send(JSON.stringify({ type: 'style', style: payload })); } catch (e) {}
+    }
+    postDebounced('pulse', '/api/style', payload, immediate);
+  }
+
+  /* ---- Right Parameter Inspector ---- */
+  function sliderHtml(id, label, min, max, step, val, unit) {
+    return '<div class="slider-row">' +
+      '<div class="slider-top"><span>' + label + '</span><span class="slider-val" id="lbl-' + id + '">' + val + (unit || '') + '</span></div>' +
+      '<input type="range" id="ctrl-' + id + '" data-ctrl="' + id + '" min="' + min + '" max="' + max + '" step="' + step + '" value="' + val + '" />' +
+    '</div>';
+  }
+
+  function updateInspectorTransformFields(id) {
+    if (selectedId !== id) return;
+    var slot = cfg.widgets[id];
+    if (!slot) return;
+    var sz = widgetSize(id, slot);
+    var pct = Math.round(((Number(slot.scaleX ?? slot.scale ?? 1) + Number(slot.scaleY ?? slot.scale ?? 1)) / 2) * 100);
+    var setVal = function (sel, v) {
+      var el = inspBodyEl.querySelector(sel);
+      if (el && document.activeElement !== el) el.value = String(v);
+    };
+    setVal('input[data-act="wid-x"]', slot.x);
+    setVal('input[data-act="wid-y"]', slot.y);
+    setVal(isCamWidget(id) ? 'input[data-act="cam-w"]' : 'input[data-act="wid-w"]', sz.w);
+    setVal(isCamWidget(id) ? 'input[data-act="cam-h"]' : 'input[data-act="wid-h"]', sz.h);
+    setVal('input[data-act="scale"]', pct);
+    var lbl = document.getElementById('lbl-wid-scale');
+    if (lbl) lbl.textContent = pct + '%';
+  }
+
+  function buildTransformCardHtml(id) {
+    var slot = cfg.widgets[id];
+    var meta = WIDGET_META[id];
+    var sz = widgetSize(id, slot);
+    var pct = Math.round(((Number(slot.scaleX ?? slot.scale ?? 1) + Number(slot.scaleY ?? slot.scale ?? 1)) / 2) * 100);
+    var isCam = isCamWidget(id);
+
+    return '<div class="insp-card">' +
+      '<div class="insp-card-title"><span>位置与尺寸 Transform</span><span class="insp-sub-val">' + meta.baseW + '×' + meta.baseH + ' 基准</span></div>' +
+      '<div class="xywh-grid">' +
+        '<label class="num-field"><span>X</span><input type="number" class="num-input" data-act="wid-x" min="-120" max="1920" value="' + slot.x + '" /></label>' +
+        '<label class="num-field"><span>Y</span><input type="number" class="num-input" data-act="wid-y" min="-120" max="1080" value="' + slot.y + '" /></label>' +
+        (isCam
+          ? '<label class="num-field"><span>宽 W</span><input type="number" class="num-input" data-act="cam-w" min="120" max="1920" value="' + sz.w + '" /></label>' +
+            '<label class="num-field"><span>高 H</span><input type="number" class="num-input" data-act="cam-h" min="90" max="1080" value="' + sz.h + '" /></label>'
+          : '<label class="num-field"><span>宽 W</span><input type="number" class="num-input" data-act="wid-w" min="32" max="1920" value="' + sz.w + '" /></label>' +
+            '<label class="num-field"><span>高 H</span><input type="number" class="num-input" data-act="wid-h" min="20" max="1080" value="' + sz.h + '" /></label>') +
+      '</div>' +
+      '<div class="align-row">' +
+        '<button type="button" class="seg-btn" data-align="left" title="贴紧最左 X=0">⇤左</button>' +
+        '<button type="button" class="seg-btn" data-align="cx" title="水平居中">⇔中</button>' +
+        '<button type="button" class="seg-btn" data-align="right" title="贴紧最右">⇥右</button>' +
+        '<button type="button" class="seg-btn" data-align="top" title="贴紧顶部 Y=0">⤒顶</button>' +
+        '<button type="button" class="seg-btn" data-align="bottom" title="贴紧底部">⤓底</button>' +
+      '</div>' +
+      (isCam
+        ? '<div class="seg-grid-4">' +
+            '<button type="button" class="seg-btn" data-act="cam-ratio" data-w="640" data-h="360">16:9</button>' +
+            '<button type="button" class="seg-btn" data-act="cam-ratio" data-w="480" data-h="360">4:3</button>' +
+            '<button type="button" class="seg-btn" data-act="cam-ratio" data-w="360" data-h="360">1:1</button>' +
+            '<button type="button" class="seg-btn" data-act="cam-ratio" data-w="270" data-h="480">9:16</button>' +
+          '</div>'
+        : '<div class="slider-row">' +
+            '<div class="slider-top"><span>整体缩放</span><span class="slider-val" id="lbl-wid-scale">' + pct + '%</span></div>' +
+            '<div style="display:flex;align-items:center;gap:6px;">' +
+              '<input type="range" data-act="scale" min="25" max="300" step="5" value="' + pct + '" />' +
+              '<button type="button" class="seg-btn" data-act="reset-ratio" style="flex-shrink:0;">还原 1:1</button>' +
+            '</div>' +
+          '</div>') +
+    '</div>';
+  }
+
+  function buildCamInspectorHtml(id) {
+    var slotName = camSlotForId(id);
+    var c = camSlots[slotName] || {};
+    var presetBtns = Object.keys(CAM_PRESETS).map(function (k) {
+      return '<button type="button" class="seg-btn' + (c.preset === k ? ' active' : '') + '" data-cam-preset="' + k + '">' + CAM_PRESETS[k].label + '</button>';
+    }).join('');
+    var cornerBtns = [['chamfer', '切角'], ['round', '圆角'], ['sharp', '直角']].map(function (pair) {
+      return '<button type="button" class="seg-btn' + (c.corner === pair[0] ? ' active' : '') + '" data-cam-corner="' + pair[0] + '">' + pair[1] + '</button>';
+    }).join('');
+    var bposBtns = [['tl', '左上'], ['tr', '右上'], ['bl', '左下'], ['br', '右下']].map(function (pair) {
+      return '<button type="button" class="seg-btn' + ((c.badgePos || 'tl') === pair[0] ? ' active' : '') + '" data-cam-bpos="' + pair[0] + '">' + pair[1] + '</button>';
+    }).join('');
+
+    return '<div class="insp-card">' +
+      '<div class="insp-card-title"><span>边框风格与厚度</span><span class="insp-sub-val">' + (slotName === 'hand' ? 'HANDCAM' : 'MAIN CAM') + '</span></div>' +
+      '<div class="seg-grid-2">' + presetBtns + '</div>' +
+      '<div class="seg-grid-3">' + cornerBtns + '</div>' +
+      sliderHtml('cam-thick', '边框厚度 (thick)', 2, 36, 0.5, c.thick ?? 6, ' px') +
+      sliderHtml('cam-csize', '切角/圆角尺寸', 4, 60, 1, c.cornerSize ?? 18, ' px') +
+      sliderHtml('cam-glow', '霓虹发光强度', 0, 100, 5, c.glow ?? 70, '%') +
+      '<div class="color-grid">' +
+        '<label class="color-chip"><span>主渐变</span><input type="color" data-cam-color="c1" value="' + (c.c1 || '#ff0033') + '" /></label>' +
+        '<label class="color-chip"><span>辅渐变</span><input type="color" data-cam-color="c2" value="' + (c.c2 || '#ff4d6d') + '" /></label>' +
+      '</div>' +
+    '</div>' +
+    '<div class="insp-card">' +
+      '<div class="insp-card-title"><span>角标、包角与联动</span></div>' +
+      '<label class="toggle-row"><span>显示 LIVE 呼吸红点</span><input type="checkbox" data-cam-chk="showLive"' + (c.showLive !== false ? ' checked' : '') + ' /></label>' +
+      '<div class="seg-grid-4">' + bposBtns + '</div>' +
+      '<label class="toggle-row"><span>四角校准包角 (Brackets)</span><input type="checkbox" data-cam-chk="showBrackets"' + (c.showBrackets !== false ? ' checked' : '') + ' /></label>' +
+      '<label class="toggle-row"><span>底部进度红线装饰 (Bar)</span><input type="checkbox" data-cam-chk="showBar"' + (c.showBar ? ' checked' : '') + ' /></label>' +
+      '<label class="toggle-row"><span>💓 心率高能联动变色</span><input type="checkbox" data-cam-chk="bpmSync"' + (c.bpmSync ? ' checked' : '') + ' /></label>' +
+      '<label class="toggle-row"><span>🖱 鼠标点击脉冲爆发</span><input type="checkbox" data-cam-chk="inputPulse"' + (c.inputPulse ? ' checked' : '') + ' /></label>' +
+      '<div class="field-row"><span class="field-lbl">角标字</span><input type="text" class="txt-input" id="ctrl-cam-tag" maxlength="24" value="' + escHtml(c.tag || '') + '" placeholder="留空则隐藏" /></div>' +
+    '</div>';
+  }
+
+  function buildInputInspectorHtml() {
+    var layouts = [
+      ['wasd-minimal', '极简 FPS'], ['ultra-slim', '极窄双行'], ['ow-combat', '竞技全技能'],
+      ['moba-skill', 'MOBA/动作'], ['compact-keys', '纯键盘']
+    ].map(function (p) {
+      return '<button type="button" class="seg-btn' + (inputCfg.layout === p[0] ? ' active' : '') + '" data-inp-layout="' + p[0] + '">' + p[1] + '</button>';
+    }).join('');
+    var themes = Object.keys(INPUT_THEMES).map(function (k) {
+      return '<button type="button" class="seg-btn mag' + (inputCfg.theme === k ? ' active' : '') + '" data-inp-theme="' + k + '">' + INPUT_THEMES[k].label + '</button>';
+    }).join('');
+
+    return '<div class="insp-card">' +
+      '<div class="insp-card-title"><span>键鼠实况联调 &amp; 预设</span></div>' +
+      '<div class="seg-grid-3">' +
+        '<button type="button" class="seg-btn" id="btn-sim-burst">⚡ 模拟连按</button>' +
+        '<button type="button" class="seg-btn" id="btn-inp-stealth">👁 防挡透底</button>' +
+        '<button type="button" class="seg-btn" id="btn-inp-clear">🔄 清除卡键</button>' +
+      '</div>' +
+      '<div class="seg-grid-3">' + layouts + '</div>' +
+      '<div class="seg-grid-3">' + themes + '</div>' +
+      '<div class="color-grid">' +
+        '<label class="color-chip"><span>强调色</span><input type="color" data-inp-color="accent" value="' + (inputCfg.accent || '#38bdf8') + '" /></label>' +
+        '<label class="color-chip"><span>按下底</span><input type="color" data-inp-color="pressBg" value="' + (inputCfg.pressBg || '#ffffff') + '" /></label>' +
+        '<label class="color-chip"><span>按下字</span><input type="color" data-inp-color="pressColor" value="' + (inputCfg.pressColor || '#07101d') + '" /></label>' +
+      '</div>' +
+    '</div>' +
+    '<div class="insp-card">' +
+      '<div class="insp-card-title"><span>描边、斜切与单独比例</span></div>' +
+      sliderHtml('inp-border', '描边粗细', 1, 6, 0.5, inputCfg.borderWidth ?? 1.5, ' px') +
+      sliderHtml('inp-slant', '斜切倾角', 0, 18, 1, inputCfg.slant ?? 10, '°') +
+      sliderHtml('inp-scale', '总控矢量缩放', 50, 200, 5, inputCfg.scale ?? 90, '%') +
+      sliderHtml('inp-kbd-scale', '键盘单独大小', 50, 200, 5, inputCfg.keyboardScale ?? 100, '%') +
+      sliderHtml('inp-mouse-scale', '鼠标单独大小', 50, 200, 5, inputCfg.mouseScale ?? 100, '%') +
+    '</div>' +
+    '<div class="insp-card">' +
+      '<div class="insp-card-title"><span>霓虹发光、透明度与渐隐</span></div>' +
+      sliderHtml('inp-glow', '霓虹发光强度', 0, 100, 5, inputCfg.glow ?? 70, '%') +
+      sliderHtml('inp-master-op', '整体透明度', 15, 100, 5, inputCfg.overallOpacity ?? 100, '%') +
+      sliderHtml('inp-idle-op', '久置最低透明度', 0, 100, 2, inputCfg.idleOpacity ?? 25, '%') +
+      sliderHtml('inp-idle-delay', '缓降时长 (ms)', 0, 15000, 250, inputCfg.idleDelayMs ?? 3000, ' ms') +
+      sliderHtml('inp-idle-fill', '键内底色透明度', 0, 85, 2, inputCfg.idleFill ?? 8, '%') +
+      sliderHtml('inp-mouse-body-op', '鼠标壳激发上限', 0, 50, 2, inputCfg.mouseBodyOpacity ?? 50, '%') +
+      sliderHtml('inp-fade', '松手淡出残影', 0, 350, 10, inputCfg.fadeMs ?? 75, ' ms') +
+      '<label class="toggle-row"><span>💓 颜色与光效跟随心率同步</span><input type="checkbox" data-inp-chk="bpmSync"' + (inputCfg.bpmSync ? ' checked' : '') + ' /></label>' +
+      '<label class="toggle-row"><span>显示实时 KPS / APM 计数</span><input type="checkbox" data-inp-chk="showApm"' + (inputCfg.showApm ? ' checked' : '') + ' /></label>' +
+      '<label class="toggle-row"><span>显示鼠标晃动感应点</span><input type="checkbox" data-inp-chk="showMove"' + (inputCfg.showMove ? ' checked' : '') + ' /></label>' +
+    '</div>';
+  }
+
+  function buildPulseInspectorHtml() {
+    var themes = [['neon', '极简霓虹'], ['ecg', 'ECG 心电'], ['cyber', '赛博 HUD'], ['glass', '磨砂卡片'], ['ring', '运动圆环'], ['pixel', '像素复古']].map(function (p) {
+      return '<button type="button" class="seg-btn' + (pulseStyle.theme === p[0] ? ' active' : '') + '" data-pulse-theme="' + p[0] + '">' + p[1] + '</button>';
+    }).join('');
+    var bgEff = Number(pulseStyle.bgAlpha);
+    return '<div class="insp-card">' +
+      '<div class="insp-card-title"><span>心率组件主题与字体</span></div>' +
+      '<div class="seg-grid-3">' + themes + '</div>' +
+      sliderHtml('pulse-font', '数字基准字号', 36, 110, 2, pulseStyle.fontSize ?? 68, ' px') +
+      sliderHtml('pulse-scale', '矢量缩放', 50, 200, 5, pulseStyle.scale ?? 100, '%') +
+      sliderHtml('pulse-bg', '背板透明度 (-1=随主题)', -1, 95, 1, Number.isFinite(bgEff) ? bgEff : -1, '%') +
+    '</div>' +
+    '<div class="insp-card">' +
+      '<div class="insp-card-title"><span>阈值分段、配色与元素开关</span></div>' +
+      sliderHtml('pulse-mid', '对枪升温阈值 (Mid)', 70, 135, 1, pulseStyle.midBpm ?? 92, ' BPM') +
+      sliderHtml('pulse-high', '高能爆表阈值 (High)', 80, 180, 1, pulseStyle.highBpm ?? 105, ' BPM') +
+      '<div class="color-grid">' +
+        '<label class="color-chip"><span>固定色</span><input type="color" id="ctrl-pulse-color" value="' + (pulseStyle.customColor || '#ff3b6b') + '" /></label>' +
+      '</div>' +
+      '<label class="toggle-row"><span>按心率三区自动变色</span><input type="checkbox" data-pulse-chk="zoneColor"' + (pulseStyle.zoneColor !== false ? ' checked' : '') + ' /></label>' +
+      '<label class="toggle-row"><span>显示 Clove Q版小人</span><input type="checkbox" data-pulse-chk="showHeart"' + (pulseStyle.showHeart !== false ? ' checked' : '') + ' /></label>' +
+      '<label class="toggle-row"><span>显示实时 ECG 心电波</span><input type="checkbox" data-pulse-chk="showEcg"' + (pulseStyle.showEcg !== false ? ' checked' : '') + ' /></label>' +
+      '<label class="toggle-row"><span>显示 BPM 单位标记</span><input type="checkbox" data-pulse-chk="showUnit"' + (pulseStyle.showUnit !== false ? ' checked' : '') + ' /></label>' +
+      '<label class="toggle-row"><span>显示三段能量档位条</span><input type="checkbox" data-pulse-chk="showMeta"' + (pulseStyle.showMeta !== false ? ' checked' : '') + ' /></label>' +
+    '</div>';
+  }
+
+  function buildGearInspectorHtml() {
+    var modes = [['ticker', '悬浮单行条'], ['bare', '极致无边'], ['card', '完整参数卡']].map(function (m) {
+      return '<button type="button" class="seg-btn' + (gearCfg.displayMode === m[0] ? ' active' : '') + '" data-gear-mode="' + m[0] + '">' + m[1] + '</button>';
+    }).join('');
+    var games = gearCfg.games || [];
+    var game = games.find(function (g) { return g.id === gearCfg.activeGameId; }) || games[0] || { id: 'valorant', name: 'VALORANT', dpi: 800, sens: 0.3, yaw: 0.07 };
+    var edpi = Math.round((game.dpi || 800) * (game.sens || 0.3));
+    var cm360 = (2.54 * 360) / (Math.max(1, game.dpi || 800) * Math.max(0.01, game.sens || 0.3) * (game.yaw || 0.07));
+    var gameOpts = games.map(function (g) {
+      return '<option value="' + escHtml(g.id) + '"' + (g.id === game.id ? ' selected' : '') + '>' + escHtml(g.name) + '</option>';
+    }).join('');
+    var p = gearCfg.peripherals || {};
+    var pages = gearCfg.pages || ['sens', 'gear'];
+
+    return '<div class="insp-card">' +
+      '<div class="insp-card-title"><span>外设轮播形态与外观</span></div>' +
+      '<div class="seg-grid-3">' + modes + '</div>' +
+      sliderHtml('gear-interval', '轮播切换间隔', 2, 60, 1, gearCfg.intervalSec ?? 5, ' s') +
+      sliderHtml('gear-width', '轮播条宽度', 220, 560, 10, gearCfg.width ?? 360, ' px') +
+      sliderHtml('gear-scale', '矢量缩放', 50, 200, 5, gearCfg.scale ?? 100, '%') +
+      sliderHtml('gear-op', '透明度', 20, 100, 2, gearCfg.opacity ?? 92, '%') +
+      '<div class="color-grid">' +
+        '<label class="color-chip"><span>高亮色</span><input type="color" id="ctrl-gear-accent" value="' + (gearCfg.accent || '#38bdf8') + '" /></label>' +
+      '</div>' +
+      '<label class="toggle-row"><span>💓 高亮色跟随心率同步</span><input type="checkbox" data-gear-chk="bpmSync"' + (gearCfg.bpmSync ? ' checked' : '') + ' /></label>' +
+      '<label class="toggle-row"><span>启用实底背板 (旧捕获兼容)</span><input type="checkbox" data-gear-chk="solidBg"' + (gearCfg.solidBg ? ' checked' : '') + ' /></label>' +
+    '</div>' +
+    '<div class="insp-card">' +
+      '<div class="insp-card-title"><span>DPI / 灵敏度与外设信息</span><span class="insp-sub-val" id="lbl-gear-edpi">eDPI ' + edpi + ' · ' + cm360.toFixed(1) + 'cm</span></div>' +
+      '<div class="field-row"><span class="field-lbl">游戏</span><select class="sel-input" id="ctrl-gear-game">' + gameOpts + '</select></div>' +
+      '<div class="xywh-grid">' +
+        '<label class="num-field"><span>DPI</span><input type="number" class="num-input" id="ctrl-gear-dpi" min="100" max="32000" step="50" value="' + (game.dpi || 800) + '" /></label>' +
+        '<label class="num-field"><span>灵敏度</span><input type="number" class="num-input" id="ctrl-gear-sens" min="0.01" max="200" step="0.01" value="' + (game.sens || 0.3) + '" /></label>' +
+      '</div>' +
+      '<div class="field-row"><span class="field-lbl">鼠标</span><input type="text" class="txt-input" data-gear-p="mouse" value="' + escHtml(p.mouse || '') + '" /></div>' +
+      '<div class="field-row"><span class="field-lbl">键盘</span><input type="text" class="txt-input" data-gear-p="keyboard" value="' + escHtml(p.keyboard || '') + '" /></div>' +
+      '<div class="field-row"><span class="field-lbl">鼠标垫</span><input type="text" class="txt-input" data-gear-p="mousepad" value="' + escHtml(p.mousepad || '') + '" /></div>' +
+      '<div class="seg-grid-3">' +
+        '<button type="button" class="seg-btn' + (pages.indexOf('sens') >= 0 ? ' active' : '') + '" data-gear-page="sens">DPI 灵敏</button>' +
+        '<button type="button" class="seg-btn' + (pages.indexOf('gear') >= 0 ? ' active' : '') + '" data-gear-page="gear">外设清单</button>' +
+        '<button type="button" class="seg-btn' + (pages.indexOf('stats') >= 0 ? ' active' : '') + '" data-gear-page="stats">今日战绩</button>' +
+      '</div>' +
+    '</div>';
+  }
+
+  function renderInspector() {
+    var meta = WIDGET_META[selectedId] || WIDGET_META['cam-hand'];
+    document.getElementById('insp-icon').textContent = meta.icon;
+    document.getElementById('insp-title').textContent = meta.label;
+    document.getElementById('insp-ext-link').href = meta.url;
+
+    var parts = [buildTransformCardHtml(selectedId)];
+    if (isCamWidget(selectedId)) parts.push(buildCamInspectorHtml(selectedId));
+    else if (selectedId === 'input-kbd' || selectedId === 'input-mouse') parts.push(buildInputInspectorHtml());
+    else if (selectedId === 'pulse') parts.push(buildPulseInspectorHtml());
+    else if (selectedId === 'gear') parts.push(buildGearInspectorHtml());
+    inspBodyEl.innerHTML = parts.join('');
+  }
+
+  /* ---- Snap Helpers & Pointer Move Drag / Resize ---- */
   function snapCoord(pos, size, canvasLen, guides) {
     var best = pos, bestDist = 12, snappedTo = null;
     var trySnap = function (cand, linePos) {
@@ -1408,7 +1798,8 @@
       if (vSnap !== null) snapVEl.style.left = vSnap + 'px';
       snapHEl.style.display = hSnap !== null ? 'block' : 'none';
       if (hSnap !== null) snapHEl.style.top = hSnap + 'px';
-      updateSidebarItemUi(st.id);
+      updateLayerRowCoords(st.id);
+      updateInspectorTransformFields(st.id);
       pushConfig(false);
       return;
     }
@@ -1427,7 +1818,8 @@
     snapHEl.style.display = sy.line !== null ? 'block' : 'none';
     if (sy.line !== null) snapHEl.style.top = sy.line + 'px';
     updateBoxGeometry(dragState.id);
-    updateSidebarItemUi(dragState.id);
+    updateLayerRowCoords(dragState.id);
+    updateInspectorTransformFields(dragState.id);
     pushConfig(false);
   }
 
@@ -1466,110 +1858,413 @@
     pushConfig(true);
   });
 
+  /* ---- Left Layers Events ---- */
   listEl.addEventListener('click', function (e) {
     var item = e.target.closest('.widget-item');
     if (!item) return;
     var id = item.dataset.wid;
+    var prevSelected = selectedId;
     selectedId = id;
     var actBtn = e.target.closest('[data-act]');
     if (actBtn) {
+      e.stopPropagation();
       var act = actBtn.dataset.act;
-      if (act === 'toggle') cfg.widgets[id].enabled = !cfg.widgets[id].enabled;
-      else if (act === 'lock') cfg.widgets[id].locked = !cfg.widgets[id].locked;
-      else if (act === 'bpm-sync') {
+      if (act === 'toggle') {
+        cfg.widgets[id].enabled = !cfg.widgets[id].enabled;
+        pushConfig(true);
+      } else if (act === 'lock') {
+        cfg.widgets[id].locked = !cfg.widgets[id].locked;
+        pushConfig(true);
+      } else if (act === 'bpm-sync') {
         var nextSync = !syncStatusForId(id);
-        if (isCamWidget(id)) {
-          pushCamConfig(camSlotForId(id), { bpmSync: nextSync }, true);
-        } else if (id === 'input-kbd' || id === 'input-mouse') {
-          inputCfg.bpmSync = nextSync;
-          fetch('/api/input-config', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ bpmSync: nextSync, editorId: CLIENT_ID }) }).catch(function () {});
-        } else if (id === 'gear') {
-          gearCfg.bpmSync = nextSync;
-          fetch('/api/gear-config', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ bpmSync: nextSync, editorId: CLIENT_ID }) }).catch(function () {});
-        }
-        renderAllWidgetPreviews(); renderSidebar();
+        if (isCamWidget(id)) pushCamConfig(camSlotForId(id), { bpmSync: nextSync }, true);
+        else if (id === 'input-kbd' || id === 'input-mouse') pushInputConfig({ bpmSync: nextSync }, true);
+        else if (id === 'gear') pushGearConfig({ bpmSync: nextSync }, true);
+        renderAllWidgetPreviews();
+        renderLayersDock();
+        renderInspector();
         showToast(WIDGET_META[id].label + (nextSync ? ' 已开启心率同步' : ' 已关闭心率同步'));
         return;
-      } else if (act === 'reset-ratio') {
-        var sAvg = Math.round(((cfg.widgets[id].scaleX + cfg.widgets[id].scaleY) / 2) * 100) / 100;
-        cfg.widgets[id].scale = sAvg;
-        cfg.widgets[id].scaleX = sAvg;
-        cfg.widgets[id].scaleY = sAvg;
-        pushConfig(true); renderStageBoxes(); renderSidebar();
-        return;
-      } else if (act === 'cam-ratio' && isCamWidget(id)) {
-        var pw = parseInt(actBtn.dataset.w, 10) || 640;
-        var ph = parseInt(actBtn.dataset.h, 10) || 360;
-        WIDGET_META[id].baseW = pw;
-        WIDGET_META[id].baseH = ph;
-        cfg.widgets[id].scale = 1; cfg.widgets[id].scaleX = 1; cfg.widgets[id].scaleY = 1;
-        pushCamConfig(camSlotForId(id), { w: pw, h: ph, lockRatio: false }, true);
-        pushConfig(true); renderStageBoxes(); renderSidebar();
-        return;
-      } else if (e.target.tagName === 'INPUT') {
-        renderStageBoxes(); return;
       }
-      pushConfig(true);
-    } else if (e.target.tagName === 'INPUT') {
-      renderStageBoxes(); return;
     }
-    renderStageBoxes(); renderSidebar();
+    renderStageBoxes();
+    renderLayersDock();
+    if (prevSelected !== selectedId || actBtn) renderInspector();
   });
 
-  listEl.addEventListener('input', function (e) {
-    var act = e.target.dataset.act;
-    var item = e.target.closest('.widget-item');
-    if (!item) return;
-    var id = item.dataset.wid;
-    if (act === 'scale') {
-      var val = clamp((parseInt(e.target.value, 10) || 100) / 100, 0.25, 3.0);
-      cfg.widgets[id].scale = val;
-      cfg.widgets[id].scaleX = val;
-      cfg.widgets[id].scaleY = val;
-      renderStageBoxes(); updateSidebarItemUi(id); pushConfig(false);
-    } else if ((act === 'cam-w' || act === 'cam-h') && isCamWidget(id)) {
-      var nw = act === 'cam-w' ? clamp(parseInt(e.target.value, 10) || WIDGET_META[id].baseW, 120, cfg.canvasW || 1920) : WIDGET_META[id].baseW;
-      var nh = act === 'cam-h' ? clamp(parseInt(e.target.value, 10) || WIDGET_META[id].baseH, 90, cfg.canvasH || 1080) : WIDGET_META[id].baseH;
-      WIDGET_META[id].baseW = nw;
-      WIDGET_META[id].baseH = nh;
-      cfg.widgets[id].scale = 1; cfg.widgets[id].scaleX = 1; cfg.widgets[id].scaleY = 1;
-      renderStageBoxes(); updateSidebarItemUi(id);
+  /* ---- Right Inspector Events (Unified Event Delegation) ---- */
+  inspBodyEl.addEventListener('click', function (e) {
+    var id = selectedId;
+    var slot = cfg.widgets[id];
+    var btn = e.target.closest('button');
+    if (!btn) return;
+
+    if (btn.dataset.act === 'cam-ratio' && isCamWidget(id)) {
+      var pw = parseInt(btn.dataset.w, 10) || 640;
+      var ph = parseInt(btn.dataset.h, 10) || 360;
+      WIDGET_META[id].baseW = pw;
+      WIDGET_META[id].baseH = ph;
+      slot.scale = 1; slot.scaleX = 1; slot.scaleY = 1;
+      pushCamConfig(camSlotForId(id), { w: pw, h: ph, lockRatio: false }, true);
+      pushConfig(true);
+      renderStageBoxes(); renderLayersDock(); renderInspector();
+      return;
+    }
+
+    if (btn.dataset.act === 'reset-ratio' && slot) {
+      var sAvg = Math.round(((slot.scaleX + slot.scaleY) / 2) * 100) / 100;
+      slot.scale = sAvg; slot.scaleX = sAvg; slot.scaleY = sAvg;
+      pushConfig(true);
+      renderStageBoxes(); renderLayersDock(); renderInspector();
+      return;
+    }
+
+    if (btn.dataset.align && slot) {
+      var cw = cfg.canvasW || 1920, ch = cfg.canvasH || 1080;
+      var sz = widgetSize(id, slot);
+      var al = btn.dataset.align;
+      if (al === 'left') slot.x = 0;
+      else if (al === 'cx') slot.x = Math.round((cw - sz.w) * 0.5);
+      else if (al === 'right') slot.x = cw - sz.w;
+      else if (al === 'top') slot.y = 0;
+      else if (al === 'bottom') slot.y = ch - sz.h;
+      pushConfig(true);
+      updateBoxGeometry(id); updateLayerRowCoords(id); updateInspectorTransformFields(id);
+      return;
+    }
+
+    if (btn.dataset.camPreset && isCamWidget(id)) {
+      var pk = btn.dataset.camPreset;
+      var pObj = CAM_PRESETS[pk];
+      if (!pObj) return;
+      var patch = Object.assign({ preset: pk }, pObj);
+      delete patch.label;
+      pushCamConfig(camSlotForId(id), patch, true);
+      renderWidgetPreview(id); renderInspector();
+      return;
+    }
+
+    if (btn.dataset.camCorner && isCamWidget(id)) {
+      pushCamConfig(camSlotForId(id), { corner: btn.dataset.camCorner }, true);
+      renderWidgetPreview(id); renderInspector();
+      return;
+    }
+
+    if (btn.dataset.camBpos && isCamWidget(id)) {
+      pushCamConfig(camSlotForId(id), { badgePos: btn.dataset.camBpos }, true);
+      renderWidgetPreview(id); renderInspector();
+      return;
+    }
+
+    if (btn.id === 'btn-sim-burst') {
+      clearTimeout(simBurstTimer);
+      ['W', 'LSHIFT', 'SPACE', 'MOUSE1'].forEach(function (c) { activeCodes.add(c); });
+      syncInputKeyLighting('kbd'); syncInputKeyLighting('mouse');
+      showToast('已点亮模拟按键 (W / SHIFT / SPACE / LMB)');
+      simBurstTimer = setTimeout(function () {
+        ['W', 'LSHIFT', 'SPACE', 'MOUSE1'].forEach(function (c) { activeCodes.delete(c); });
+        syncInputKeyLighting('kbd'); syncInputKeyLighting('mouse');
+      }, 950);
+      return;
+    }
+
+    if (btn.id === 'btn-inp-stealth') {
+      pushInputConfig({
+        theme: 'cyber-outline', accent: '#38bdf8', pressBg: '#ffffff', pressColor: '#07101d',
+        scale: 90, borderWidth: 1.5, glow: 65, overallOpacity: 100, idleOpacity: 18, idleDelayMs: 3500, idleFill: 4
+      }, true);
+      computeWidgetBaseSizes();
+      renderStageBoxes(); renderLayersDock(); renderInspector();
+      showToast('已应用防挡透底方案');
+      return;
+    }
+
+    if (btn.id === 'btn-inp-clear') {
+      activeCodes.clear();
+      syncInputKeyLighting('kbd'); syncInputKeyLighting('mouse');
+      if (wsConn && wsConn.readyState === 1) {
+        try { wsConn.send(JSON.stringify({ type: 'clear_all' })); } catch (err) {}
+      }
+      showToast('已清除按键残影');
+      return;
+    }
+
+    if (btn.dataset.inpLayout) {
+      pushInputConfig({ layout: btn.dataset.inpLayout }, true);
+      computeWidgetBaseSizes();
+      renderStageBoxes(); renderLayersDock(); renderInspector();
+      return;
+    }
+
+    if (btn.dataset.inpTheme) {
+      var th = btn.dataset.inpTheme;
+      var tObj = INPUT_THEMES[th];
+      var tPatch = { theme: th };
+      if (tObj) {
+        tPatch.accent = tObj.accent;
+        tPatch.pressBg = tObj.pressBg;
+        tPatch.pressColor = tObj.pressColor;
+      }
+      pushInputConfig(tPatch, true);
+      renderWidgetPreview('input-kbd', true); renderWidgetPreview('input-mouse', true); renderInspector();
+      return;
+    }
+
+    if (btn.dataset.pulseTheme) {
+      pushPulseStyle({ theme: btn.dataset.pulseTheme }, true);
+      computeWidgetBaseSizes();
+      renderStageBoxes(); renderLayersDock(); renderInspector();
+      return;
+    }
+
+    if (btn.dataset.gearMode) {
+      pushGearConfig({ displayMode: btn.dataset.gearMode }, true);
+      computeWidgetBaseSizes();
+      renderStageBoxes(); renderLayersDock(); renderInspector();
+      return;
+    }
+
+    if (btn.dataset.gearPage) {
+      var pg = btn.dataset.gearPage;
+      var nextPages = Array.isArray(gearCfg.pages) ? gearCfg.pages.slice() : ['sens', 'gear'];
+      var idx = nextPages.indexOf(pg);
+      if (idx >= 0) {
+        if (nextPages.length <= 1) { showToast('至少保留 1 个轮播内容页'); return; }
+        nextPages.splice(idx, 1);
+      } else {
+        nextPages.push(pg);
+      }
+      pushGearConfig({ pages: nextPages }, true);
+      renderWidgetPreview('gear'); renderInspector();
+      return;
+    }
+  });
+
+  inspBodyEl.addEventListener('input', function (e) {
+    var t = e.target;
+    var id = selectedId;
+    var slot = cfg.widgets[id];
+    var act = t.dataset.act;
+    var ctrl = t.dataset.ctrl;
+
+    if (act === 'wid-x' || act === 'wid-y') {
+      var num = parseInt(t.value, 10);
+      if (!Number.isFinite(num)) return;
+      if (act === 'wid-x') slot.x = clamp(num, -EDGE_BLEED, (cfg.canvasW || 1920) - MIN_VISIBLE);
+      else slot.y = clamp(num, -EDGE_BLEED, (cfg.canvasH || 1080) - MIN_VISIBLE);
+      updateBoxGeometry(id); updateLayerRowCoords(id); pushConfig(false);
+      return;
+    }
+    if ((act === 'cam-w' || act === 'cam-h') && isCamWidget(id)) {
+      var nw = act === 'cam-w' ? clamp(parseInt(t.value, 10) || WIDGET_META[id].baseW, 120, cfg.canvasW || 1920) : WIDGET_META[id].baseW;
+      var nh = act === 'cam-h' ? clamp(parseInt(t.value, 10) || WIDGET_META[id].baseH, 90, cfg.canvasH || 1080) : WIDGET_META[id].baseH;
+      WIDGET_META[id].baseW = nw; WIDGET_META[id].baseH = nh;
+      slot.scale = 1; slot.scaleX = 1; slot.scaleY = 1;
+      renderWidgetPreview(id); updateLayerRowCoords(id);
       pushCamConfig(camSlotForId(id), { w: nw, h: nh, lockRatio: false }, false);
       pushConfig(false);
-    } else if (act === 'wid-w' || act === 'wid-h') {
-      var bw = Math.max(32, WIDGET_META[id].baseW);
-      var bh = Math.max(24, WIDGET_META[id].baseH);
-      if (act === 'wid-w') {
-        var tw = clamp(parseInt(e.target.value, 10) || bw, Math.round(bw * 0.25), Math.round(bw * 3));
-        cfg.widgets[id].scaleX = Math.round((tw / bw) * 100) / 100;
-      } else {
-        var th = clamp(parseInt(e.target.value, 10) || bh, Math.round(bh * 0.25), Math.round(bh * 3));
-        cfg.widgets[id].scaleY = Math.round((th / bh) * 100) / 100;
-      }
-      cfg.widgets[id].scale = Math.round(((cfg.widgets[id].scaleX + cfg.widgets[id].scaleY) / 2) * 100) / 100;
-      renderStageBoxes(); updateSidebarItemUi(id); pushConfig(false);
+      return;
     }
-  });
-  listEl.addEventListener('change', function (e) {
-    var act = e.target.dataset.act;
-    var item = e.target.closest('.widget-item');
-    if (act === 'scale' || act === 'wid-w' || act === 'wid-h') pushConfig(true);
-    else if ((act === 'cam-w' || act === 'cam-h') && item) {
-      var id = item.dataset.wid;
-      pushCamConfig(camSlotForId(id), { w: WIDGET_META[id].baseW, h: WIDGET_META[id].baseH, lockRatio: false }, true);
-      pushConfig(true);
+    if (act === 'wid-w' || act === 'wid-h') {
+      var bw = Math.max(32, WIDGET_META[id].baseW), bh = Math.max(24, WIDGET_META[id].baseH);
+      if (act === 'wid-w') {
+        var tw = clamp(parseInt(t.value, 10) || bw, Math.round(bw * 0.25), Math.round(bw * 3));
+        slot.scaleX = Math.round((tw / bw) * 100) / 100;
+      } else {
+        var th = clamp(parseInt(t.value, 10) || bh, Math.round(bh * 0.25), Math.round(bh * 3));
+        slot.scaleY = Math.round((th / bh) * 100) / 100;
+      }
+      slot.scale = Math.round(((slot.scaleX + slot.scaleY) / 2) * 100) / 100;
+      updateBoxGeometry(id); updateLayerRowCoords(id); updateInspectorTransformFields(id); pushConfig(false);
+      return;
+    }
+    if (act === 'scale') {
+      var sc = clamp((parseInt(t.value, 10) || 100) / 100, 0.25, 3.0);
+      slot.scale = sc; slot.scaleX = sc; slot.scaleY = sc;
+      updateBoxGeometry(id); updateLayerRowCoords(id); updateInspectorTransformFields(id); pushConfig(false);
+      return;
+    }
+
+    var setLbl = function (s) {
+      var el = document.getElementById('lbl-' + ctrl);
+      if (el) el.textContent = s;
+    };
+
+    if (ctrl === 'cam-thick' && isCamWidget(id)) {
+      var v = parseFloat(t.value); setLbl(v + ' px');
+      pushCamConfig(camSlotForId(id), { thick: v }, false);
+      renderWidgetPreview(id);
+    } else if (ctrl === 'cam-csize' && isCamWidget(id)) {
+      var cs = parseInt(t.value, 10); setLbl(cs + ' px');
+      pushCamConfig(camSlotForId(id), { cornerSize: cs }, false);
+      renderWidgetPreview(id);
+    } else if (ctrl === 'cam-glow' && isCamWidget(id)) {
+      var gl = parseInt(t.value, 10); setLbl(gl + '%');
+      pushCamConfig(camSlotForId(id), { glow: gl }, false);
+      renderWidgetPreview(id);
+    } else if (t.dataset.camColor && isCamWidget(id)) {
+      var cp = {}; cp[t.dataset.camColor] = t.value;
+      pushCamConfig(camSlotForId(id), cp, false);
+      renderWidgetPreview(id);
+    } else if (t.id === 'ctrl-cam-tag' && isCamWidget(id)) {
+      pushCamConfig(camSlotForId(id), { tag: t.value }, false);
+      renderWidgetPreview(id);
+    } else if (t.dataset.inpColor) {
+      var ip = {}; ip[t.dataset.inpColor] = t.value;
+      pushInputConfig(ip, false);
+      renderWidgetPreview('input-kbd', true); renderWidgetPreview('input-mouse', true);
+    } else if (ctrl && ctrl.indexOf('inp-') === 0) {
+      var numVal = parseFloat(t.value);
+      var iPatch = {};
+      var geom = false;
+      if (ctrl === 'inp-border') { iPatch.borderWidth = numVal; setLbl(numVal + ' px'); }
+      else if (ctrl === 'inp-slant') { iPatch.slant = numVal; setLbl(numVal + '°'); geom = true; }
+      else if (ctrl === 'inp-scale') { iPatch.scale = numVal; setLbl(numVal + '%'); geom = true; }
+      else if (ctrl === 'inp-kbd-scale') { iPatch.keyboardScale = numVal; setLbl(numVal + '%'); geom = true; }
+      else if (ctrl === 'inp-mouse-scale') { iPatch.mouseScale = numVal; setLbl(numVal + '%'); geom = true; }
+      else if (ctrl === 'inp-glow') { iPatch.glow = numVal; setLbl(numVal + '%'); }
+      else if (ctrl === 'inp-master-op') { iPatch.overallOpacity = numVal; setLbl(numVal + '%'); }
+      else if (ctrl === 'inp-idle-op') { iPatch.idleOpacity = numVal; setLbl(numVal + '%'); }
+      else if (ctrl === 'inp-idle-delay') { iPatch.idleDelayMs = numVal; setLbl(numVal + ' ms'); }
+      else if (ctrl === 'inp-idle-fill') { iPatch.idleFill = numVal; setLbl(numVal + '%'); }
+      else if (ctrl === 'inp-mouse-body-op') { iPatch.mouseBodyOpacity = numVal; setLbl(numVal + '%'); }
+      else if (ctrl === 'inp-fade') { iPatch.fadeMs = numVal; setLbl(numVal + ' ms'); }
+      pushInputConfig(iPatch, false);
+      if (geom) {
+        computeWidgetBaseSizes();
+        renderStageBoxes(); updateLayerRowCoords('input-kbd'); updateLayerRowCoords('input-mouse');
+        updateInspectorTransformFields(selectedId);
+      } else {
+        renderWidgetPreview('input-kbd', true); renderWidgetPreview('input-mouse', true);
+      }
+    } else if (ctrl && ctrl.indexOf('pulse-') === 0) {
+      var pv = parseInt(t.value, 10);
+      var pp = {};
+      if (ctrl === 'pulse-font') { pp.fontSize = pv; setLbl(pv + ' px'); }
+      else if (ctrl === 'pulse-scale') { pp.scale = pv; setLbl(pv + '%'); }
+      else if (ctrl === 'pulse-bg') { pp.bgAlpha = pv; setLbl(pv < 0 ? '-1%' : (pv + '%')); }
+      else if (ctrl === 'pulse-mid') { pp.midBpm = pv; pp.highBpm = Math.max(pv + 5, Number(pulseStyle.highBpm) || 105); setLbl(pv + ' BPM'); }
+      else if (ctrl === 'pulse-high') { pp.highBpm = Math.max((Number(pulseStyle.midBpm) || 92) + 5, pv); setLbl(pp.highBpm + ' BPM'); }
+      pushPulseStyle(pp, false);
+      computeWidgetBaseSizes();
+      renderStageBoxes(); renderHrToolbarUi(); updateLayerRowCoords('pulse'); updateInspectorTransformFields('pulse');
+    } else if (t.id === 'ctrl-pulse-color') {
+      pushPulseStyle({ customColor: t.value }, false);
+      renderAllWidgetPreviews(); renderHrToolbarUi();
+    } else if (ctrl && ctrl.indexOf('gear-') === 0) {
+      var gv = parseInt(t.value, 10);
+      var gp = {};
+      if (ctrl === 'gear-interval') { gp.intervalSec = gv; setLbl(gv + ' s'); }
+      else if (ctrl === 'gear-width') { gp.width = gv; setLbl(gv + ' px'); }
+      else if (ctrl === 'gear-scale') { gp.scale = gv; setLbl(gv + '%'); }
+      else if (ctrl === 'gear-op') { gp.opacity = gv; setLbl(gv + '%'); }
+      pushGearConfig(gp, false);
+      computeWidgetBaseSizes();
+      renderStageBoxes(); updateLayerRowCoords('gear'); updateInspectorTransformFields('gear');
+    } else if (t.id === 'ctrl-gear-accent') {
+      pushGearConfig({ accent: t.value }, false);
+      renderWidgetPreview('gear');
+    } else if (t.id === 'ctrl-gear-dpi' || t.id === 'ctrl-gear-sens') {
+      var games = (gearCfg.games || []).map(function (g) { return Object.assign({}, g); });
+      var gObj = games.find(function (g) { return g.id === gearCfg.activeGameId; }) || games[0];
+      if (!gObj) return;
+      if (t.id === 'ctrl-gear-dpi') gObj.dpi = clamp(parseInt(t.value, 10) || 800, 100, 32000);
+      else gObj.sens = clamp(parseFloat(t.value) || 0.3, 0.01, 200);
+      var edpiVal = Math.round(gObj.dpi * gObj.sens);
+      var cmVal = (2.54 * 360) / (Math.max(1, gObj.dpi) * Math.max(0.01, gObj.sens) * (gObj.yaw || 0.07));
+      var eLbl = document.getElementById('lbl-gear-edpi');
+      if (eLbl) eLbl.textContent = 'eDPI ' + edpiVal + ' · ' + cmVal.toFixed(1) + 'cm';
+      pushGearConfig({ games: games }, false);
+      renderWidgetPreview('gear');
+    } else if (t.dataset.gearP) {
+      var nextP = Object.assign({}, gearCfg.peripherals || {});
+      nextP[t.dataset.gearP] = t.value;
+      pushGearConfig({ peripherals: nextP }, false);
+      renderWidgetPreview('gear');
     }
   });
 
+  inspBodyEl.addEventListener('change', function (e) {
+    var t = e.target;
+    var id = selectedId;
+    var act = t.dataset.act;
+    var ctrl = t.dataset.ctrl;
+
+    if (act === 'wid-x' || act === 'wid-y' || act === 'scale' || act === 'wid-w' || act === 'wid-h') {
+      pushConfig(true);
+      return;
+    }
+    if ((act === 'cam-w' || act === 'cam-h') && isCamWidget(id)) {
+      pushCamConfig(camSlotForId(id), { w: WIDGET_META[id].baseW, h: WIDGET_META[id].baseH, lockRatio: false }, true);
+      pushConfig(true);
+      return;
+    }
+    if (t.dataset.camChk && isCamWidget(id)) {
+      var cp = {}; cp[t.dataset.camChk] = !!t.checked;
+      pushCamConfig(camSlotForId(id), cp, true);
+      renderWidgetPreview(id); renderLayersDock();
+      return;
+    }
+    if ((ctrl && ctrl.indexOf('cam-') === 0) || t.dataset.camColor || t.id === 'ctrl-cam-tag') {
+      if (isCamWidget(id)) pushCamConfig(camSlotForId(id), {}, true);
+      return;
+    }
+    if (t.dataset.inpChk) {
+      var ip = {}; ip[t.dataset.inpChk] = !!t.checked;
+      pushInputConfig(ip, true);
+      computeWidgetBaseSizes();
+      renderStageBoxes(); renderLayersDock();
+      return;
+    }
+    if ((ctrl && ctrl.indexOf('inp-') === 0) || t.dataset.inpColor) {
+      pushInputConfig({}, true);
+      return;
+    }
+    if (t.dataset.pulseChk) {
+      var pp = {}; pp[t.dataset.pulseChk] = !!t.checked;
+      pushPulseStyle(pp, true);
+      computeWidgetBaseSizes();
+      renderStageBoxes(); renderAllWidgetPreviews(); renderHrToolbarUi(); renderLayersDock();
+      return;
+    }
+    if ((ctrl && ctrl.indexOf('pulse-') === 0) || t.id === 'ctrl-pulse-color') {
+      pushPulseStyle({}, true);
+      return;
+    }
+    if (t.dataset.gearChk) {
+      var gp = {}; gp[t.dataset.gearChk] = !!t.checked;
+      pushGearConfig(gp, true);
+      renderWidgetPreview('gear'); renderLayersDock();
+      return;
+    }
+    if (t.id === 'ctrl-gear-game') {
+      pushGearConfig({ activeGameId: t.value }, true);
+      renderWidgetPreview('gear'); renderInspector();
+      return;
+    }
+    if ((ctrl && ctrl.indexOf('gear-') === 0) || t.id === 'ctrl-gear-accent' || t.id === 'ctrl-gear-dpi' || t.id === 'ctrl-gear-sens' || t.dataset.gearP) {
+      pushGearConfig({}, true);
+    }
+  });
+
+  document.getElementById('btn-copy-widget-obs').addEventListener('click', function () {
+    var meta = WIDGET_META[selectedId] || WIDGET_META['cam-hand'];
+    var url = location.origin + meta.obsUrl;
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(url).then(function () { showToast('已复制 OBS 链接: ' + url); }).catch(function () { showToast(url); });
+    } else {
+      showToast(url);
+    }
+  });
+
+  /* ---- Topbar, Toolbar & Dock Controls ---- */
   document.getElementById('preview-toolbar').addEventListener('click', function (e) {
     var bgBtn = e.target.closest('[data-bg]');
     if (bgBtn) {
       var mode = bgBtn.getAttribute('data-bg');
       frameEl.classList.remove('bg-game', 'bg-checker', 'bg-light');
       frameEl.classList.add('bg-' + mode);
-      document.querySelectorAll('#preview-toolbar [data-bg]').forEach(function (b) {
-        b.classList.toggle('active', b === bgBtn);
-      });
+      document.querySelectorAll('#preview-toolbar [data-bg]').forEach(function (b) { b.classList.toggle('active', b === bgBtn); });
       return;
     }
     var hrBtn = e.target.closest('[data-hr]');
@@ -1602,14 +2297,13 @@
       'cam-hand': { enabled: true, x: 1480, y: 670, scale: 1, scaleX: 1, scaleY: 1, zIndex: 15, locked: false },
       gear: { enabled: true, x: 1520, y: 40, scale: 1, scaleX: 1, scaleY: 1, zIndex: 25, locked: false }
     };
-    renderStageBoxes(); renderSidebar(); pushConfig(true);
+    renderStageBoxes(); renderLayersDock(); renderInspector(); pushConfig(true);
     showToast('已恢复推荐位置布局');
   });
 
   document.getElementById('btn-start-native').addEventListener('click', function () {
     fetch('/api/native-overlay/start', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ module: 'composite', width: cfg.canvasW, height: cfg.canvasH, edit: cfg.editMode })
     }).then(function (r) { return r.json(); }).then(function (st) {
       nativeStatus = st; renderNativeStatus();
@@ -1647,50 +2341,51 @@
       ws.onmessage = function (ev) {
         try {
           var d = JSON.parse(ev.data);
+          var inspFocused = inspPanelEl.contains(document.activeElement);
           if (d.type === 'stage_config' && d.config) {
-            if (d.config.editorId === CLIENT_ID && (dragState || resizeState)) return;
+            if (d.config.editorId === CLIENT_ID && (dragState || resizeState || inspFocused)) return;
             cfg = Object.assign(cfg, d.config);
             normalizeStageWidgets(cfg);
-            renderStageBoxes();
-            if (!listEl.contains(document.activeElement)) renderSidebar();
+            renderStageBoxes(); renderLayersDock();
+            if (!inspFocused) renderInspector();
             renderNativeStatus();
           } else if (d.type === 'native_overlay_status' && d.status) {
             nativeStatus = d.status; renderNativeStatus();
           } else if (d.type === 'cam_config' && d.config) {
             var sl = d.slot === 'hand' ? 'hand' : 'main';
-            if (resizeState && resizeState.slotName === sl && d.config.editorId === CLIENT_ID) return;
+            if (d.config.editorId === CLIENT_ID && (resizeState || inspFocused)) return;
             camSlots[sl] = Object.assign(camSlots[sl] || {}, d.config);
             computeWidgetBaseSizes();
-            renderStageBoxes();
-            if (!listEl.contains(document.activeElement)) renderSidebar();
+            renderStageBoxes(); renderLayersDock();
+            if (!inspFocused && isCamWidget(selectedId) && camSlotForId(selectedId) === sl) renderInspector();
           } else if (d.type === 'gear_config' && d.config) {
+            if (d.config.editorId === CLIENT_ID && inspFocused) return;
             gearCfg = Object.assign(gearCfg || {}, d.config);
             computeWidgetBaseSizes();
-            renderStageBoxes();
-            if (!listEl.contains(document.activeElement)) renderSidebar();
+            renderStageBoxes(); renderLayersDock();
+            if (!inspFocused && selectedId === 'gear') renderInspector();
           } else if (d.type === 'input_config' && d.config) {
+            if (d.config.editorId === CLIENT_ID && inspFocused) return;
             inputCfg = Object.assign(inputCfg || {}, d.config);
             computeWidgetBaseSizes();
-            renderStageBoxes();
-            if (!listEl.contains(document.activeElement)) renderSidebar();
+            renderStageBoxes(); renderLayersDock();
+            if (!inspFocused && (selectedId === 'input-kbd' || selectedId === 'input-mouse')) renderInspector();
           } else if (d.type === 'input_status' && d.status && Array.isArray(d.status.activeCodes)) {
             activeCodes = new Set(d.status.activeCodes);
-            syncInputKeyLighting('kbd');
-            syncInputKeyLighting('mouse');
+            syncInputKeyLighting('kbd'); syncInputKeyLighting('mouse');
           } else if (d.type === 'input_event' && d.code) {
             var isDown = d.down === true || d.state === 'down';
             if (isDown) activeCodes.add(d.code);
             else activeCodes.delete(d.code);
-            syncInputKeyLighting('kbd', d.code);
-            syncInputKeyLighting('mouse', d.code);
+            syncInputKeyLighting('kbd', d.code); syncInputKeyLighting('mouse', d.code);
           } else if (d.type === 'input_clear' || d.type === 'clear_all') {
             activeCodes.clear();
-            syncInputKeyLighting('kbd');
-            syncInputKeyLighting('mouse');
+            syncInputKeyLighting('kbd'); syncInputKeyLighting('mouse');
           } else if (d.type === 'style' && d.style) {
             pulseStyle = Object.assign(pulseStyle || {}, d.style);
             computeWidgetBaseSizes();
-            renderStageBoxes(); renderHrToolbarUi();
+            renderStageBoxes(); renderLayersDock(); renderHrToolbarUi();
+            if (!inspFocused && selectedId === 'pulse') renderInspector();
           } else if (typeof d.bpm === 'number' || typeof d.heart_rate === 'number') {
             liveSnap = d;
             renderHrToolbarUi(); renderAllWidgetPreviews();
@@ -1702,8 +2397,10 @@
     } catch (e) {}
   }
 
+  Object.keys(WIDGET_META).forEach(ensureBox);
   renderStageBoxes();
-  renderSidebar();
+  renderLayersDock();
+  renderInspector();
   renderHrToolbarUi();
   renderNativeStatus();
   startWs();
