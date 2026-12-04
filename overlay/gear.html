@@ -11,6 +11,7 @@
     --font-ui: "Bahnschrift", "DIN Next LT Pro", "Segoe UI", "PingFang SC", "Microsoft YaHei", system-ui, sans-serif;
     --font-mono: "JetBrains Mono", "Cascadia Mono", Consolas, monospace;
     --accent: #38bdf8;
+    --accent-2: #c084fc;
     --card-bg: rgba(8, 13, 24, 0.82);
     --card-border: rgba(56, 189, 248, 0.45);
     --card-op: 0.92;
@@ -153,7 +154,7 @@
   }
 
   #gear-card-wrap {
-    width: 320px;
+    width: 360px;
     opacity: var(--card-op);
     transform-origin: top left;
     transition: opacity 0.2s ease;
@@ -174,31 +175,24 @@
     box-shadow: none;
   }
 
-  #gear-card.ticker-mode {
-    height: 40px;
-    border-radius: 999px;
-    padding: 0 14px;
-    display: flex;
-    align-items: center;
-    background: rgba(8, 13, 24, 0.72);
-    border: 1.2px solid rgba(56, 189, 248, 0.48);
-    border-color: var(--card-border);
-    box-shadow: 0 4px 16px rgba(0, 0, 0, 0.35);
-  }
-
-  body.solid-mode #gear-card.ticker-mode {
-    background: #0a0f1c;
-    box-shadow: none;
-  }
-
+  #gear-card.ticker-mode,
   #gear-card.bare-mode {
-    height: 40px;
-    padding: 0 10px;
+    height: 52px;
+    padding: 0 8px 0 4px;
+    border-radius: 0;
     display: flex;
     align-items: center;
     background: transparent !important;
-    border-color: transparent !important;
+    border: none !important;
     box-shadow: none !important;
+    overflow: visible;
+  }
+
+  body.solid-mode #gear-card.ticker-mode,
+  body.solid-mode #gear-card.bare-mode {
+    background: #0a0f1c !important;
+    border-radius: 12px;
+    padding: 0 12px;
   }
 
   #gear-card.ticker-mode .gc-top-bar,
@@ -211,53 +205,159 @@
   #gear-card.ticker-mode .gc-body,
   #gear-card.bare-mode .gc-body {
     min-height: 0;
-    width: 100%;
-    display: flex;
-    align-items: center;
-    gap: 10px;
+    width: auto;
+    max-width: 100%;
+    display: inline-flex;
+    flex-direction: column;
+    align-items: flex-start;
+    justify-content: center;
+    gap: 5px;
+    overflow: hidden;
   }
 
-  .tk-dot {
-    width: 7px;
-    height: 7px;
-    border-radius: 999px;
+  .tk-row {
+    display: inline-flex;
+    align-items: center;
+    gap: 9px;
+    max-width: 100%;
+    padding: 2px 4px 0 2px;
+    transition: opacity 0.22s ease, transform 0.22s cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  .gc-body.fading .tk-row {
+    opacity: 0;
+    transform: translateY(7px);
+  }
+
+  .tk-blade {
+    width: 4.5px;
+    height: 24px;
+    border-radius: 2px;
+    transform: skewX(-14deg);
+    background: linear-gradient(180deg, var(--accent), var(--accent-2));
+    box-shadow: 0 0 12px var(--accent), 0 0 2px #030712;
+    position: relative;
+    flex-shrink: 0;
+  }
+
+  .tk-blade::after {
+    content: "";
+    position: absolute;
+    left: 1.5px;
+    right: 1.5px;
+    top: 3px;
+    bottom: 3px;
+    border-radius: 1px;
+    background: rgba(255, 255, 255, 0.85);
+  }
+
+  .tk-diamond {
+    display: none;
+    width: 8px;
+    height: 8px;
+    transform: rotate(45deg);
     background: var(--accent);
-    box-shadow: 0 0 8px var(--accent);
+    box-shadow: 0 0 10px var(--accent), 0 0 0 1px rgba(3, 7, 18, 0.85);
     flex-shrink: 0;
   }
 
   .tk-tag {
-    font-size: 12px;
+    font-size: 14.5px;
     font-weight: 900;
+    letter-spacing: 0.05em;
     color: var(--accent);
-    min-width: 44px;
-    text-align: center;
-    letter-spacing: 0.04em;
     flex-shrink: 0;
+    text-shadow:
+      -1px -1px 0 rgba(3, 7, 18, 0.92),
+      1px -1px 0 rgba(3, 7, 18, 0.92),
+      -1px 1px 0 rgba(3, 7, 18, 0.92),
+      1px 1px 0 rgba(3, 7, 18, 0.92),
+      0 2px 4px rgba(2, 5, 12, 0.72),
+      0 0 10px var(--accent);
   }
 
-  .tk-sep {
-    width: 1px;
-    height: 16px;
-    background: rgba(255, 255, 255, 0.22);
+  .tk-slash {
+    font-size: 13px;
+    font-weight: 900;
+    font-style: italic;
+    letter-spacing: -0.08em;
+    color: var(--accent-2);
     flex-shrink: 0;
+    text-shadow:
+      -1px 0 0 rgba(3, 7, 18, 0.9),
+      1px 0 0 rgba(3, 7, 18, 0.9),
+      0 0 8px var(--accent);
   }
 
   .tk-val {
-    font-size: 13px;
+    font-size: 19.5px;
     font-weight: 800;
-    color: #f8fafc;
+    color: #ffffff;
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
-    flex: 1;
     min-width: 0;
-    text-shadow: 0 1px 3px rgba(0, 0, 0, 0.85);
+    letter-spacing: 0.01em;
+    text-shadow:
+      -1.3px -1.3px 0 rgba(3, 7, 18, 0.94),
+      1.3px -1.3px 0 rgba(3, 7, 18, 0.94),
+      -1.3px 1.3px 0 rgba(3, 7, 18, 0.94),
+      1.3px 1.3px 0 rgba(3, 7, 18, 0.94),
+      0 2px 5px rgba(2, 5, 12, 0.85);
   }
 
-  #gear-card.bare-mode .tk-tag,
-  #gear-card.bare-mode .tk-val {
-    text-shadow: -1px 0 2px #000, 1px 0 2px #000, 0 -1px 2px #000, 0 1px 2px #000;
+  .tk-sub {
+    font-size: 13px;
+    font-weight: 800;
+    color: #e2eeff;
+    white-space: nowrap;
+    flex-shrink: 0;
+    text-shadow:
+      -1px -1px 0 rgba(3, 7, 18, 0.92),
+      1px -1px 0 rgba(3, 7, 18, 0.92),
+      -1px 1px 0 rgba(3, 7, 18, 0.92),
+      1px 1px 0 rgba(3, 7, 18, 0.92),
+      0 1px 3px rgba(2, 5, 12, 0.8);
+  }
+
+  .tk-laser-track {
+    width: 100%;
+    height: 2.5px;
+    border-radius: 999px;
+    background: rgba(255, 255, 255, 0.20);
+    box-shadow: 0 0 0 1px rgba(3, 7, 18, 0.48);
+    overflow: visible;
+    position: relative;
+  }
+
+  .tk-laser-fill {
+    height: 100%;
+    width: 0%;
+    border-radius: 999px;
+    background: linear-gradient(90deg, var(--accent), var(--accent-2), #ffffff);
+    box-shadow: 0 0 10px var(--accent), 0 0 4px var(--accent-2);
+    position: relative;
+  }
+
+  .tk-laser-fill::after {
+    content: "";
+    position: absolute;
+    right: -2px;
+    top: -1.5px;
+    width: 5px;
+    height: 5px;
+    border-radius: 999px;
+    background: #ffffff;
+    box-shadow: 0 0 8px var(--accent-2);
+  }
+
+  #gear-card.bare-mode .tk-blade,
+  #gear-card.bare-mode .tk-laser-track {
+    display: none;
+  }
+
+  #gear-card.bare-mode .tk-diamond {
+    display: block;
   }
 
   .gc-top-bar {
@@ -601,13 +701,13 @@
         <div class="sec">
           <div class="sec-title">显示样式 &amp; 外观</div>
           <div class="chip-row" id="mode-grid">
-            <button type="button" class="chip active" data-mode="ticker">极简一句话</button>
-            <button type="button" class="chip" data-mode="bare">纯文字无底框</button>
-            <button type="button" class="chip" data-mode="card">完整大卡片</button>
+            <button type="button" class="chip active" data-mode="ticker">透明霓虹极简</button>
+            <button type="button" class="chip" data-mode="bare">纯字无装饰</button>
+            <button type="button" class="chip" data-mode="card">完整信息卡</button>
           </div>
           <div class="ctrl-row">
-            <div class="ctrl-label"><span>条幅/卡片宽度</span><span class="ctrl-val" id="lbl-width">320 px</span></div>
-            <input type="range" id="cfg-width" min="220" max="560" step="10" value="320" />
+            <div class="ctrl-label"><span>条幅/卡片宽度</span><span class="ctrl-val" id="lbl-width">360 px</span></div>
+            <input type="range" id="cfg-width" min="220" max="560" step="10" value="360" />
           </div>
           <div class="ctrl-row">
             <div class="ctrl-label"><span>整体不透明度</span><span class="ctrl-val" id="lbl-opacity">92%</span></div>
@@ -656,7 +756,7 @@
     bpmSync: true,
     opacity: 92,
     solidBg: false,
-    width: 320,
+    width: 360,
     scale: 100
   }, window.__GEAR_CONFIG__ || {});
 
@@ -721,6 +821,14 @@
     return cfg.accent || '#38bdf8';
   }
 
+  function resolveAccentPair(acc) {
+    var low = String(acc || '').toLowerCase();
+    if (low === '#38bdf8') return '#c084fc';
+    if (low === '#e879f9') return '#ff4d6d';
+    if (low === '#ff3b6b') return '#ff8a00';
+    return '#e2eeff';
+  }
+
   function buildTickerLines() {
     var pages = Array.isArray(cfg.pages) && cfg.pages.length ? cfg.pages : ['sens'];
     var lines = [];
@@ -728,33 +836,35 @@
       var g = activeGame();
       var sensStr = Number(g.sens).toFixed(2);
       var edpi = Math.round(g.dpi * g.sens);
-      lines.push({ tag: 'DPI', text: g.dpi + ' × ' + sensStr + ' · eDPI ' + edpi });
-      if (g.crosshair) lines.push({ tag: '准星', text: g.crosshair });
+      lines.push({ tag: 'DPI', text: g.dpi + ' × ' + sensStr, sub: 'eDPI ' + edpi });
+      if (g.crosshair) lines.push({ tag: '准星', text: g.crosshair, sub: '' });
     }
     if (pages.indexOf('gear') !== -1) {
       var p = cfg.peripherals || {};
-      if (p.mouse && p.mouse.trim()) lines.push({ tag: '鼠标', text: p.mouse.trim() });
-      if (p.keyboard && p.keyboard.trim()) lines.push({ tag: '键盘', text: p.keyboard.trim() });
-      if (p.mousepad && p.mousepad.trim()) lines.push({ tag: '鼠标垫', text: p.mousepad.trim() });
-      if (p.headset && p.headset.trim()) lines.push({ tag: '耳机', text: p.headset.trim() });
-      if (p.monitor && p.monitor.trim()) lines.push({ tag: '显示器', text: p.monitor.trim() });
+      if (p.mouse && p.mouse.trim()) lines.push({ tag: '鼠标', text: p.mouse.trim(), sub: '' });
+      if (p.keyboard && p.keyboard.trim()) lines.push({ tag: '键盘', text: p.keyboard.trim(), sub: '' });
+      if (p.mousepad && p.mousepad.trim()) lines.push({ tag: '鼠标垫', text: p.mousepad.trim(), sub: '' });
+      if (p.headset && p.headset.trim()) lines.push({ tag: '耳机', text: p.headset.trim(), sub: '' });
+      if (p.monitor && p.monitor.trim()) lines.push({ tag: '显示器', text: p.monitor.trim(), sub: '' });
     }
     if (pages.indexOf('stats') !== -1) {
       var st = cfg.stats || {};
-      lines.push({ tag: '战绩', text: (st.wins || 0) + 'W - ' + (st.losses || 0) + 'L' });
-      if (peakBpm > 0) lines.push({ tag: '心率峰值', text: peakBpm + ' BPM' });
+      lines.push({ tag: '战绩', text: (st.wins || 0) + 'W - ' + (st.losses || 0) + 'L', sub: '' });
+      if (peakBpm > 0) lines.push({ tag: '峰值', text: peakBpm + ' BPM', sub: '' });
     }
-    if (!lines.length) lines.push({ tag: 'DPI', text: '800 × 0.30 · eDPI 240' });
+    if (!lines.length) lines.push({ tag: 'DPI', text: '800 × 0.30', sub: 'eDPI 240' });
     return lines;
   }
 
   function renderCard() {
     var acc = resolveAccent();
+    var acc2 = resolveAccentPair(acc);
     document.documentElement.style.setProperty('--accent', acc);
+    document.documentElement.style.setProperty('--accent-2', acc2);
     document.documentElement.style.setProperty('--card-border', acc);
     document.documentElement.style.setProperty('--card-op', String(Math.max(0.2, Math.min(1, (cfg.opacity || 92) / 100))));
     document.body.classList.toggle('solid-mode', !!cfg.solidBg);
-    wrapEl.style.width = (cfg.width || 320) + 'px';
+    wrapEl.style.width = (cfg.width || 360) + 'px';
 
     var cardEl = document.getElementById('gear-card');
     var mode = cfg.displayMode || 'ticker';
@@ -767,10 +877,24 @@
       var curLine = lines[pageIdx];
       dotsEl.innerHTML = '';
       bodyEl.innerHTML =
-        '<span class="tk-dot"></span>' +
-        '<span class="tk-tag">' + escHtml(curLine.tag) + '</span>' +
-        '<span class="tk-sep"></span>' +
-        '<span class="tk-val">' + escHtml(curLine.text) + '</span>';
+        '<div class="tk-row">' +
+          '<span class="tk-blade"></span>' +
+          '<span class="tk-diamond"></span>' +
+          '<span class="tk-tag">' + escHtml(curLine.tag) + '</span>' +
+          '<span class="tk-slash">' + (mode === 'bare' ? '/' : '//') + '</span>' +
+          '<span class="tk-val">' + escHtml(curLine.text) + '</span>' +
+          (curLine.sub ? '<span class="tk-sub">' + escHtml(curLine.sub) + '</span>' : '') +
+        '</div>' +
+        '<div class="tk-laser-track"><div class="tk-laser-fill" id="tk-laser-fill"></div></div>';
+      var fillEl = document.getElementById('tk-laser-fill');
+      if (fillEl && mode === 'ticker') {
+        var durSec = Math.max(2, Number(cfg.intervalSec) || 5);
+        fillEl.style.transition = 'none';
+        fillEl.style.width = '4%';
+        void fillEl.offsetWidth;
+        fillEl.style.transition = 'width ' + durSec + 's linear';
+        fillEl.style.width = '100%';
+      }
       return;
     }
 
@@ -967,7 +1091,7 @@
   });
   document.getElementById('cfg-interval').addEventListener('change', function () { pushConfig(true); });
   document.getElementById('cfg-width').addEventListener('input', function () {
-    cfg.width = parseInt(this.value, 10) || 320;
+    cfg.width = parseInt(this.value, 10) || 360;
     document.getElementById('lbl-width').textContent = cfg.width + ' px';
     renderCard(); pushConfig(false);
   });

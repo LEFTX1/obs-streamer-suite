@@ -110,9 +110,11 @@ int main() {
     auto lines = gear.BuildTickerLines();
     assert(lines.size() == 4);
     assert(lines[0].tag == "DPI" && lines[0].text.find("800") != std::string::npos);
+    assert(lines[0].sub == "eDPI 240");
     assert(lines[1].tag == "鼠标" && lines[1].text == "毒蝰 Mini 有线");
     assert(lines[2].tag == "键盘" && lines[2].text == "醉鹿 G60");
     assert(lines[3].tag == "鼠标垫" && lines[3].text == "国产剑匠零 20r");
+    assert(gear.CycleProgress() >= 0.0f && gear.CycleProgress() <= 1.0f);
     assert(gear.CurrentPageId() == "sens");
     gear.Tick(1.0);
     gear.Tick(10.0);

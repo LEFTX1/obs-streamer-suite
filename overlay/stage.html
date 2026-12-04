@@ -254,7 +254,7 @@
     input: { label: '⌨ 原生键鼠 HUD', baseW: 380, baseH: 175 },
     'cam-main': { label: '📷 主摄像头边框', baseW: 640, baseH: 360 },
     'cam-hand': { label: '🖱 副摄露手边框', baseW: 380, baseH: 285 },
-    gear: { label: '⚙ DPI / 外设轮播卡', baseW: 320, baseH: 175 }
+    gear: { label: '⚙ DPI / 外设轮播卡', baseW: 360, baseH: 52 }
   };
 
   var CLIENT_ID = 'stage-' + Math.random().toString(36).slice(2, 10);
@@ -284,9 +284,9 @@
   }
   if (window.__GEAR_CONFIG__) {
     if (window.__GEAR_CONFIG__.width) WIDGET_META.gear.baseW = window.__GEAR_CONFIG__.width;
-    WIDGET_META.gear.baseH = window.__GEAR_CONFIG__.displayMode === 'card' ? 175 : 44;
+    WIDGET_META.gear.baseH = window.__GEAR_CONFIG__.displayMode === 'card' ? 175 : 52;
   } else {
-    WIDGET_META.gear.baseH = 44;
+    WIDGET_META.gear.baseH = 52;
   }
 
   var nativeStatus = window.__NATIVE_OVERLAY_STATUS__ || { binaryPresent: false, running: false, pid: 0 };
@@ -548,7 +548,7 @@
             renderStageBoxes(); renderSidebar();
           } else if (d.type === 'gear_config' && d.config) {
             if (d.config.width) WIDGET_META.gear.baseW = d.config.width;
-            WIDGET_META.gear.baseH = d.config.displayMode === 'card' ? 175 : 44;
+            WIDGET_META.gear.baseH = d.config.displayMode === 'card' ? 175 : 52;
             renderStageBoxes(); renderSidebar();
           }
         } catch (e) {}

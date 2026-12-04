@@ -40,10 +40,11 @@ struct GearStatsInfo {
 struct GearTickerLine {
   std::string tag;
   std::string text;
+  std::string sub;
 };
 
 struct GearConfig {
-  std::string displayMode = "ticker";  // "ticker" (sleek 44px pill), "bare" (no box), "card" (full card)
+  std::string displayMode = "ticker";  // "ticker" (transparent neon), "bare" (no accent chrome), "card" (full card)
   std::string activeGameId = "valorant";
   std::vector<GameSensProfile> games;
   PeripheralsInfo peripherals;
@@ -55,7 +56,7 @@ struct GearConfig {
   bool bpmSync = true;
   int opacity = 92;
   bool solidBg = false;
-  int width = 320;
+  int width = 360;
   int scale = 100;
 };
 
@@ -158,6 +159,7 @@ class GearModel {
   }
 
   bool Tick(double nowSec) {
+    lastNowSec_ = nowSec;
     bool isCard = (cfg_.displayMode == "card");
     if (isCard && cfg_.pages.size() <= 1) {
       curPageIdx_ = 0;
@@ -187,7 +189,7 @@ class GearModel {
     }
     if (transitionT_ < 1.0f) {
       double dt = nowSec - transitionStartSec_;
-      float raw = std::clamp(static_cast<float>(dt / 0.36), 0.0f, 1.0f);
+      float raw = std::clamp(static_cast<float>(dt / 0.42), 0.0f, 1.0f);
       float inv = 1.0f - raw;
       transitionT_ = 1.0f - inv * inv * inv;
       return raw < 1.0f;
@@ -202,36 +204,44 @@ class GearModel {
     };
     if (hasPage("sens")) {
       const auto& g = ActiveGame();
-      char buf[96];
+      char valBuf[64];
+      char subBuf[64];
       double edpi = ComputeEdpi(g.dpi, g.sens);
-      std::snprintf(buf, sizeof(buf), "%d × %.2f · eDPI %.0f", g.dpi, g.sens, edpi);
-      lines.push_back({"DPI", buf});
+      std::snprintf(valBuf, sizeof(valBuf), "%d × %.2f", g.dpi, g.sens);
+      std::snprintf(subBuf, sizeof(subBuf), "eDPI %.0f", edpi);
+      lines.push_back({"DPI", valBuf, subBuf});
       if (!g.crosshair.empty()) {
-        lines.push_back({"准星", g.crosshair});
+        lines.push_back({"准星", g.crosshair, ""});
       }
     }
     if (hasPage("gear")) {
       const auto& p = cfg_.peripherals;
-      if (!p.mouse.empty()) lines.push_back({"鼠标", p.mouse});
-      if (!p.keyboard.empty()) lines.push_back({"键盘", p.keyboard});
-      if (!p.mousepad.empty()) lines.push_back({"鼠标垫", p.mousepad});
-      if (!p.headset.empty()) lines.push_back({"耳机", p.headset});
-      if (!p.monitor.empty()) lines.push_back({"显示器", p.monitor});
-      if (!p.extra.empty()) lines.push_back({"备注", p.extra});
+      if (!p.mouse.empty()) lines.push_back({"鼠标", p.mouse, ""});
+      if (!p.keyboard.empty()) lines.push_back({"键盘", p.keyboard, ""});
+      if (!p.mousepad.empty()) lines.push_back({"鼠标垫", p.mousepad, ""});
+      if (!p.headset.empty()) lines.push_back({"耳机", p.headset, ""});
+      if (!p.monitor.empty()) lines.push_back({"显示器", p.monitor, ""});
+      if (!p.extra.empty()) lines.push_back({"备注", p.extra, ""});
     }
     if (hasPage("stats")) {
       char buf[64];
       std::snprintf(buf, sizeof(buf), "%dW - %dL", cfg_.stats.wins, cfg_.stats.losses);
-      lines.push_back({"战绩", buf});
+      lines.push_back({"战绩", buf, ""});
       if (peakBpm_ > 0) {
         std::snprintf(buf, sizeof(buf), "%d BPM", peakBpm_);
-        lines.push_back({"心率峰值", buf});
+        lines.push_back({"峰值", buf, ""});
       }
     }
     if (lines.empty()) {
-      lines.push_back({"DPI", "800 × 0.30 · eDPI 240"});
+      lines.push_back({"DPI", "800 × 0.30", "eDPI 240"});
     }
     return lines;
+  }
+
+  float CycleProgress() const {
+    if (lastSwitchSec_ <= 0.0) return 0.62f;
+    double interval = static_cast<double>(std::max(2, cfg_.intervalSec));
+    return std::clamp(static_cast<float>((lastNowSec_ - lastSwitchSec_) / interval), 0.0f, 1.0f);
   }
 
   GearTickerLine CurrentTickerLine(int liveBpm = 0, bool liveStale = true) const {
@@ -268,6 +278,7 @@ class GearModel {
 
  private:
   GearConfig cfg_;
+  double lastNowSec_ = 0.0;
   double lastSwitchSec_ = 0.0;
   double transitionStartSec_ = 0.0;
   size_t curPageIdx_ = 0;
