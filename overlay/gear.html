@@ -177,7 +177,7 @@
 
   #gear-card.ticker-mode,
   #gear-card.bare-mode {
-    height: 52px;
+    height: 44px;
     padding: 0 8px 0 4px;
     border-radius: 0;
     display: flex;
@@ -320,39 +320,7 @@
       0 1px 3px rgba(2, 5, 12, 0.8);
   }
 
-  .tk-laser-track {
-    width: 100%;
-    height: 2.5px;
-    border-radius: 999px;
-    background: rgba(255, 255, 255, 0.20);
-    box-shadow: 0 0 0 1px rgba(3, 7, 18, 0.48);
-    overflow: visible;
-    position: relative;
-  }
-
-  .tk-laser-fill {
-    height: 100%;
-    width: 0%;
-    border-radius: 999px;
-    background: linear-gradient(90deg, var(--accent), var(--accent-2), #ffffff);
-    box-shadow: 0 0 10px var(--accent), 0 0 4px var(--accent-2);
-    position: relative;
-  }
-
-  .tk-laser-fill::after {
-    content: "";
-    position: absolute;
-    right: -2px;
-    top: -1.5px;
-    width: 5px;
-    height: 5px;
-    border-radius: 999px;
-    background: #ffffff;
-    box-shadow: 0 0 8px var(--accent-2);
-  }
-
-  #gear-card.bare-mode .tk-blade,
-  #gear-card.bare-mode .tk-laser-track {
+  #gear-card.bare-mode .tk-blade {
     display: none;
   }
 
@@ -884,17 +852,7 @@
           '<span class="tk-slash">' + (mode === 'bare' ? '/' : '//') + '</span>' +
           '<span class="tk-val">' + escHtml(curLine.text) + '</span>' +
           (curLine.sub ? '<span class="tk-sub">' + escHtml(curLine.sub) + '</span>' : '') +
-        '</div>' +
-        '<div class="tk-laser-track"><div class="tk-laser-fill" id="tk-laser-fill"></div></div>';
-      var fillEl = document.getElementById('tk-laser-fill');
-      if (fillEl && mode === 'ticker') {
-        var durSec = Math.max(2, Number(cfg.intervalSec) || 5);
-        fillEl.style.transition = 'none';
-        fillEl.style.width = '4%';
-        void fillEl.offsetWidth;
-        fillEl.style.transition = 'width ' + durSec + 's linear';
-        fillEl.style.width = '100%';
-      }
+        '</div>';
       return;
     }
 

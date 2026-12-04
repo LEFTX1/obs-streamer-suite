@@ -36,7 +36,7 @@ class GearCarouselModule : public IOverlayModule {
   D2D1_SIZE_F MeasurePreferredSize() const override {
     float s = static_cast<float>(model_.Config().scale) / 100.0f;
     float w = static_cast<float>(model_.Config().width);
-    float baseH = (model_.Config().displayMode == "card") ? 172.0f : 52.0f;
+    float baseH = (model_.Config().displayMode == "card") ? 172.0f : 44.0f;
     return D2D1::SizeF(std::round(w * s), std::round(baseH * s));
   }
 
@@ -265,7 +265,7 @@ class GearCarouselModule : public IOverlayModule {
 
     // 100% transparent background unless solid-mode legacy window capture is explicitly enabled
     if (cfg.solidBg) {
-      D2D1_ROUNDED_RECT backing = D2D1::RoundedRect(D2D1::RectF(2.0f, 3.0f, cardW - 2.0f, 49.0f), 12.0f, 12.0f);
+      D2D1_ROUNDED_RECT backing = D2D1::RoundedRect(D2D1::RectF(2.0f, 3.0f, cardW - 2.0f, 41.0f), 12.0f, 12.0f);
       brush->SetColor(D2D1::ColorF(10.0f / 255.0f, 15.0f / 255.0f, 28.0f / 255.0f, 0.96f * op));
       ctx.d2d->FillRoundedRectangle(backing, brush);
     }
@@ -350,7 +350,7 @@ class GearCarouselModule : public IOverlayModule {
     }
 
     // 2. Clipped silky slide-up text band
-    ctx.d2d->PushAxisAlignedClip(D2D1::RectF(0.0f, 0.0f, cardW, 41.5f), D2D1_ANTIALIAS_MODE_PER_PRIMITIVE);
+    ctx.d2d->PushAxisAlignedClip(D2D1::RectF(0.0f, 0.0f, cardW, 44.0f), D2D1_ANTIALIAS_MODE_PER_PRIMITIVE);
 
     float tagW = 28.0f;
     if (ctx.dwrite && tickerTagFmt_) {
@@ -461,63 +461,6 @@ class GearCarouselModule : public IOverlayModule {
     }
 
     ctx.d2d->PopAxisAlignedClip();
-
-    // 3. Dynamic-width glowing neon laser underline (ticker mode only)
-    if (!isBare) {
-      float barY = 43.0f;
-      float barStart = 10.0f;
-      float barEnd = std::clamp(contentRight + 10.0f, 136.0f, cardW - 10.0f);
-      float prog = std::clamp(model_.CycleProgress(), 0.04f, 1.0f);
-      float tipX = barStart + (barEnd - barStart) * prog;
-
-      brush->SetColor(D2D1::ColorF(3.0f / 255.0f, 7.0f / 255.0f, 18.0f / 255.0f, 0.46f * op));
-      ctx.d2d->DrawLine(D2D1::Point2F(barStart, barY), D2D1::Point2F(barEnd, barY),
-                        brush, 3.2f, roundCapStroke_.Get());
-      brush->SetColor(D2D1::ColorF(1.0f, 1.0f, 1.0f, 0.20f * op));
-      ctx.d2d->DrawLine(D2D1::Point2F(barStart, barY), D2D1::Point2F(barEnd, barY),
-                        brush, 1.2f, roundCapStroke_.Get());
-
-      // Outer laser glow
-      brush->SetColor(ToD2D(accent, 0.34f * op));
-      ctx.d2d->DrawLine(D2D1::Point2F(barStart, barY), D2D1::Point2F(tipX, barY),
-                        brush, 5.8f, roundCapStroke_.Get());
-
-      // Linear gradient laser core
-      D2D1_GRADIENT_STOP lStops[3] = {
-          {0.0f, ToD2D(accent, op)},
-          {0.72f, ToD2D(accent2, op)},
-          {1.0f, D2D1::ColorF(1.0f, 1.0f, 1.0f, op)},
-      };
-      Microsoft::WRL::ComPtr<ID2D1GradientStopCollection> lsc;
-      Microsoft::WRL::ComPtr<ID2D1LinearGradientBrush> laserGrad;
-      if (SUCCEEDED(ctx.d2d->CreateGradientStopCollection(lStops, 3, &lsc)) &&
-          SUCCEEDED(ctx.d2d->CreateLinearGradientBrush(
-              D2D1::LinearGradientBrushProperties(D2D1::Point2F(barStart, barY), D2D1::Point2F(tipX, barY)),
-              lsc.Get(), &laserGrad))) {
-        ctx.d2d->DrawLine(D2D1::Point2F(barStart, barY), D2D1::Point2F(tipX, barY),
-                          laserGrad.Get(), 2.0f, roundCapStroke_.Get());
-      } else {
-        brush->SetColor(ToD2D(accent, op));
-        ctx.d2d->DrawLine(D2D1::Point2F(barStart, barY), D2D1::Point2F(tipX, barY),
-                          brush, 2.0f, roundCapStroke_.Get());
-      }
-
-      // Comet spark at laser tip
-      D2D1_GRADIENT_STOP sparkStops[2] = {
-          {0.0f, ToD2D(accent2, 0.72f * op)},
-          {1.0f, ToD2D(accent2, 0.0f)},
-      };
-      Microsoft::WRL::ComPtr<ID2D1GradientStopCollection> ssc;
-      Microsoft::WRL::ComPtr<ID2D1RadialGradientBrush> sparkRad;
-      if (SUCCEEDED(ctx.d2d->CreateGradientStopCollection(sparkStops, 2, &ssc)) &&
-          SUCCEEDED(ctx.d2d->CreateRadialGradientBrush(
-              D2D1::RadialGradientBrushProperties(D2D1::Point2F(tipX, barY), D2D1::Point2F(0, 0), 8.5f, 5.5f),
-              ssc.Get(), &sparkRad))) {
-        ctx.d2d->FillEllipse(D2D1::Ellipse(D2D1::Point2F(tipX, barY), 8.5f, 5.5f), sparkRad.Get());
-      }
-      brush->SetColor(D2D1::ColorF(1.0f, 1.0f, 1.0f, op));
-      ctx.d2d->FillEllipse(D2D1::Ellipse(D2D1::Point2F(tipX, barY), 2.0f, 2.0f), brush);
-    }
   }
   void DrawBadge(ID2D1DeviceContext* d2d, ID2D1SolidColorBrush* brush, const wchar_t* text, const Rgba& accent, float op) {
     if (!badgeFmt_) return;
