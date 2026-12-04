@@ -37,13 +37,19 @@ struct GearStatsInfo {
   bool showPeakKps = true;
 };
 
+struct GearTickerLine {
+  std::string tag;
+  std::string text;
+};
+
 struct GearConfig {
+  std::string displayMode = "ticker";  // "ticker" (sleek 44px pill), "bare" (no box), "card" (full card)
   std::string activeGameId = "valorant";
   std::vector<GameSensProfile> games;
   PeripheralsInfo peripherals;
   GearStatsInfo stats;
   std::vector<std::string> pages = {"sens", "gear"};
-  int intervalSec = 8;
+  int intervalSec = 5;
   std::string theme = "cyber-outline";
   std::string accent = "#38bdf8";
   bool bpmSync = true;
@@ -87,6 +93,10 @@ class GearModel {
     }
     if (!src->IsObject()) return;
 
+    if (src->Has("displayMode")) {
+      std::string dm = src->GetString("displayMode", cfg_.displayMode);
+      if (dm == "ticker" || dm == "bare" || dm == "card") cfg_.displayMode = dm;
+    }
     if (src->Has("activeGameId")) {
       std::string gid = src->GetString("activeGameId", cfg_.activeGameId);
       if (!gid.empty()) cfg_.activeGameId = gid;
@@ -132,13 +142,13 @@ class GearModel {
       }
       if (!nextPages.empty()) cfg_.pages = std::move(nextPages);
     }
-    cfg_.intervalSec = std::clamp(src->GetInt("intervalSec", cfg_.intervalSec), 3, 60);
+    cfg_.intervalSec = std::clamp(src->GetInt("intervalSec", cfg_.intervalSec), 2, 60);
     if (src->Has("theme")) cfg_.theme = src->GetString("theme", cfg_.theme);
     if (src->Has("accent")) cfg_.accent = src->GetString("accent", cfg_.accent);
     cfg_.bpmSync = src->GetBool("bpmSync", cfg_.bpmSync);
     cfg_.opacity = std::clamp(src->GetInt("opacity", cfg_.opacity), 20, 100);
     cfg_.solidBg = src->GetBool("solidBg", cfg_.solidBg);
-    cfg_.width = std::clamp(src->GetInt("width", cfg_.width), 240, 560);
+    cfg_.width = std::clamp(src->GetInt("width", cfg_.width), 220, 560);
     cfg_.scale = std::clamp(src->GetInt("scale", cfg_.scale), 50, 200);
   }
 
@@ -148,7 +158,8 @@ class GearModel {
   }
 
   bool Tick(double nowSec) {
-    if (cfg_.pages.size() <= 1) {
+    bool isCard = (cfg_.displayMode == "card");
+    if (isCard && cfg_.pages.size() <= 1) {
       curPageIdx_ = 0;
       prevPageIdx_ = 0;
       transitionT_ = 1.0f;
@@ -161,11 +172,14 @@ class GearModel {
       transitionT_ = 1.0f;
       return false;
     }
-    double interval = static_cast<double>(std::max(3, cfg_.intervalSec));
+    double interval = static_cast<double>(std::max(2, cfg_.intervalSec));
     double elapsed = nowSec - lastSwitchSec_;
     if (elapsed >= interval) {
-      prevPageIdx_ = curPageIdx_ % cfg_.pages.size();
-      curPageIdx_ = (prevPageIdx_ + 1) % cfg_.pages.size();
+      if (!cfg_.pages.empty()) {
+        prevPageIdx_ = curPageIdx_ % cfg_.pages.size();
+        curPageIdx_ = (prevPageIdx_ + 1) % cfg_.pages.size();
+      }
+      ++tickerStep_;
       lastSwitchSec_ = nowSec;
       transitionStartSec_ = nowSec;
       transitionT_ = 0.0f;
@@ -173,13 +187,59 @@ class GearModel {
     }
     if (transitionT_ < 1.0f) {
       double dt = nowSec - transitionStartSec_;
-      float raw = std::clamp(static_cast<float>(dt / 0.42), 0.0f, 1.0f);
+      float raw = std::clamp(static_cast<float>(dt / 0.36), 0.0f, 1.0f);
       float inv = 1.0f - raw;
       transitionT_ = 1.0f - inv * inv * inv;
       return raw < 1.0f;
     }
     return false;
   }
+
+  std::vector<GearTickerLine> BuildTickerLines(int /*liveBpm*/ = 0, bool /*liveStale*/ = true) const {
+    std::vector<GearTickerLine> lines;
+    auto hasPage = [&](std::string_view p) {
+      return std::find(cfg_.pages.begin(), cfg_.pages.end(), p) != cfg_.pages.end();
+    };
+    if (hasPage("sens")) {
+      const auto& g = ActiveGame();
+      char buf[96];
+      double edpi = ComputeEdpi(g.dpi, g.sens);
+      std::snprintf(buf, sizeof(buf), "%d × %.2f · eDPI %.0f", g.dpi, g.sens, edpi);
+      lines.push_back({"DPI", buf});
+      if (!g.crosshair.empty()) {
+        lines.push_back({"准星", g.crosshair});
+      }
+    }
+    if (hasPage("gear")) {
+      const auto& p = cfg_.peripherals;
+      if (!p.mouse.empty()) lines.push_back({"鼠标", p.mouse});
+      if (!p.keyboard.empty()) lines.push_back({"键盘", p.keyboard});
+      if (!p.mousepad.empty()) lines.push_back({"鼠标垫", p.mousepad});
+      if (!p.headset.empty()) lines.push_back({"耳机", p.headset});
+      if (!p.monitor.empty()) lines.push_back({"显示器", p.monitor});
+      if (!p.extra.empty()) lines.push_back({"备注", p.extra});
+    }
+    if (hasPage("stats")) {
+      char buf[64];
+      std::snprintf(buf, sizeof(buf), "%dW - %dL", cfg_.stats.wins, cfg_.stats.losses);
+      lines.push_back({"战绩", buf});
+      if (peakBpm_ > 0) {
+        std::snprintf(buf, sizeof(buf), "%d BPM", peakBpm_);
+        lines.push_back({"心率峰值", buf});
+      }
+    }
+    if (lines.empty()) {
+      lines.push_back({"DPI", "800 × 0.30 · eDPI 240"});
+    }
+    return lines;
+  }
+
+  GearTickerLine CurrentTickerLine(int liveBpm = 0, bool liveStale = true) const {
+    auto lines = BuildTickerLines(liveBpm, liveStale);
+    return lines[tickerStep_ % lines.size()];
+  }
+
+  size_t TickerStep() const { return tickerStep_; }
 
   const GameSensProfile& ActiveGame() const {
     for (const auto& g : cfg_.games) {
@@ -212,6 +272,7 @@ class GearModel {
   double transitionStartSec_ = 0.0;
   size_t curPageIdx_ = 0;
   size_t prevPageIdx_ = 0;
+  size_t tickerStep_ = 0;
   float transitionT_ = 1.0f;
   int peakBpm_ = 0;
   int peakKps_ = 0;

@@ -509,10 +509,12 @@ test("sanitizeGearConfig, sanitizeCamSlot, and sanitizeStageConfig enforce bound
   assert.equal(cam.inputPulse, true);
 
   const gear = sanitizeGearConfig(
-    { intervalSec: 2, opacity: 5, width: 999, games: [{ id: "g1", name: "Test", dpi: 999999, sens: 0 }] },
+    { displayMode: "bare", intervalSec: 1, opacity: 5, width: 999, games: [{ id: "g1", name: "Test", dpi: 999999, sens: 0 }] },
     DEFAULT_GEAR_CONFIG
   );
-  assert.equal(gear.intervalSec, 3);
+  assert.equal(DEFAULT_GEAR_CONFIG.displayMode, "ticker");
+  assert.equal(gear.displayMode, "bare");
+  assert.equal(gear.intervalSec, 2);
   assert.equal(gear.opacity, 20);
   assert.equal(gear.width, 560);
   assert.equal(gear.games[0].dpi, 32000);
@@ -565,27 +567,4 @@ test("server exits gracefully (code 0) on EADDRINUSE without crash loop", async 
     await new Promise((resolve) => occupied.close(() => resolve()));
     fs.rmSync(tmpDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   }
-});
-
-test("sanitizeGearConfig, sanitizeCamSlot, and sanitizeStageConfig enforce bounds", () => {
-  assert.equal(sanitizeCamSlot("../bad"), "main");
-  assert.equal(sanitizeCamSlot("HAND"), "hand");
-
-  const cam = sanitizeCamConfig({ badgePos: "tr", inputPulse: true, thick: 4.5 }, undefined);
-  assert.equal(cam.badgePos, "tr");
-  assert.equal(cam.inputPulse, true);
-
-  const gear = sanitizeGearConfig(
-    { intervalSec: 2, opacity: 5, width: 999, games: [{ id: "g1", name: "Test", dpi: 999999, sens: 0 }] },
-    DEFAULT_GEAR_CONFIG
-  );
-  assert.equal(gear.intervalSec, 3);
-  assert.equal(gear.opacity, 20);
-  assert.equal(gear.width, 560);
-  assert.equal(gear.games[0].dpi, 32000);
-  assert.equal(gear.games[0].sens, 0.01);
-
-  const stage = sanitizeStageConfig({ widgets: { input: { x: 9999, scale: 9 } } }, DEFAULT_STAGE_CONFIG);
-  assert.equal(stage.widgets.input.x, 1920);
-  assert.equal(stage.widgets.input.scale, 2.5);
 });

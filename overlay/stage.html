@@ -282,8 +282,11 @@
     WIDGET_META['cam-hand'].baseW = camSlots.hand.w || 380;
     WIDGET_META['cam-hand'].baseH = camSlots.hand.h || 285;
   }
-  if (window.__GEAR_CONFIG__ && window.__GEAR_CONFIG__.width) {
-    WIDGET_META.gear.baseW = window.__GEAR_CONFIG__.width;
+  if (window.__GEAR_CONFIG__) {
+    if (window.__GEAR_CONFIG__.width) WIDGET_META.gear.baseW = window.__GEAR_CONFIG__.width;
+    WIDGET_META.gear.baseH = window.__GEAR_CONFIG__.displayMode === 'card' ? 175 : 44;
+  } else {
+    WIDGET_META.gear.baseH = 44;
   }
 
   var nativeStatus = window.__NATIVE_OVERLAY_STATUS__ || { binaryPresent: false, running: false, pid: 0 };
@@ -543,8 +546,9 @@
             WIDGET_META[k].baseW = d.config.w || WIDGET_META[k].baseW;
             WIDGET_META[k].baseH = d.config.h || WIDGET_META[k].baseH;
             renderStageBoxes(); renderSidebar();
-          } else if (d.type === 'gear_config' && d.config && d.config.width) {
-            WIDGET_META.gear.baseW = d.config.width;
+          } else if (d.type === 'gear_config' && d.config) {
+            if (d.config.width) WIDGET_META.gear.baseW = d.config.width;
+            WIDGET_META.gear.baseH = d.config.displayMode === 'card' ? 175 : 44;
             renderStageBoxes(); renderSidebar();
           }
         } catch (e) {}

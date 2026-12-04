@@ -104,6 +104,7 @@ export function sanitizeCamConfig(raw, current = DEFAULT_CAM_CONFIG_MAIN) {
 }
 
 export const DEFAULT_GEAR_CONFIG = {
+  displayMode: "ticker",
   activeGameId: "valorant",
   games: [
     {
@@ -150,7 +151,7 @@ export const DEFAULT_GEAR_CONFIG = {
     showPeakKps: true,
   },
   pages: ["sens", "gear"],
-  intervalSec: 8,
+  intervalSec: 5,
   theme: "cyber-outline",
   accent: "#38bdf8",
   bpmSync: true,
@@ -167,6 +168,7 @@ export function sanitizeGearConfig(raw, current = DEFAULT_GEAR_CONFIG) {
   if (!raw || typeof raw !== "object") return null;
   const src = raw.type === "gear_config" && raw.config ? raw.config : raw;
   const validPages = new Set(["sens", "gear", "stats"]);
+  const validDisplayModes = new Set(["ticker", "bare", "card"]);
   const validThemes = new Set(["cyber-outline", "neon-purple", "yt-red", "val-cyan", "glass-dark"]);
 
   let games = (current.games || DEFAULT_GEAR_CONFIG.games).map((g) => ({ ...g }));
@@ -228,18 +230,19 @@ export function sanitizeGearConfig(raw, current = DEFAULT_GEAR_CONFIG) {
   }
 
   return {
+    displayMode: validDisplayModes.has(src.displayMode) ? src.displayMode : (current.displayMode || "ticker"),
     activeGameId,
     games,
     peripherals,
     stats,
     pages,
-    intervalSec: Math.round(clampNum(src.intervalSec, 3, 60, current.intervalSec ?? 8)),
+    intervalSec: Math.round(clampNum(src.intervalSec, 2, 60, current.intervalSec ?? 5)),
     theme: validThemes.has(src.theme) ? src.theme : (current.theme || "cyber-outline"),
     accent: typeof src.accent === "string" && HEX6_RE.test(src.accent) ? src.accent : (current.accent || "#38bdf8"),
     bpmSync: typeof src.bpmSync === "boolean" ? src.bpmSync : !!current.bpmSync,
     opacity: Math.round(clampNum(src.opacity, 20, 100, current.opacity ?? 92)),
     solidBg: typeof src.solidBg === "boolean" ? src.solidBg : !!current.solidBg,
-    width: Math.round(clampNum(src.width, 240, 560, current.width ?? 320)),
+    width: Math.round(clampNum(src.width, 220, 560, current.width ?? 320)),
     scale: Math.round(clampNum(src.scale, 50, 200, current.scale ?? 100)),
     editorId: cleanStr(src.editorId, 32, ""),
     userEdited: true,

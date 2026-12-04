@@ -36,14 +36,14 @@ class GearCarouselModule : public IOverlayModule {
   D2D1_SIZE_F MeasurePreferredSize() const override {
     float s = static_cast<float>(model_.Config().scale) / 100.0f;
     float w = static_cast<float>(model_.Config().width);
-    return D2D1::SizeF(std::round(w * s), std::round(172.0f * s));
+    float baseH = (model_.Config().displayMode == "card") ? 172.0f : 44.0f;
+    return D2D1::SizeF(std::round(w * s), std::round(baseH * s));
   }
 
   void Render(const RenderContext& ctx) override {
     const GearConfig& cfg = model_.Config();
     float s = static_cast<float>(cfg.scale) / 100.0f;
     float cardW = static_cast<float>(cfg.width);
-    float cardH = 164.0f;
 
     model_.ObservePeaks(ctx.pulse.bpm, ctx.pulse.stale, 0);
     HrVisuals hr = ResolveHrTier(
@@ -60,6 +60,14 @@ class GearCarouselModule : public IOverlayModule {
     D2D1_MATRIX_3X2_F saved{};
     ctx.d2d->GetTransform(&saved);
     ctx.d2d->SetTransform(D2D1::Matrix3x2F::Scale(s, s) * saved);
+
+    if (cfg.displayMode != "card") {
+      RenderTickerStrip(ctx, brush.Get(), cfg, cardW, accent, op);
+      ctx.d2d->SetTransform(saved);
+      return;
+    }
+
+    float cardH = 164.0f;
 
     // Card background
     D2D1_ROUNDED_RECT cardRect = D2D1::RoundedRect(D2D1::RectF(4.0f, 4.0f, cardW - 4.0f, cardH), 14.0f, 14.0f);
@@ -185,9 +193,77 @@ class GearCarouselModule : public IOverlayModule {
     subFmt_.Reset();
     rowKeyFmt_.Reset();
     rowValFmt_.Reset();
+    tickerTagFmt_.Reset();
+    tickerValFmt_.Reset();
   }
 
  private:
+  void RenderTickerStrip(
+      const RenderContext& ctx,
+      ID2D1SolidColorBrush* brush,
+      const GearConfig& cfg,
+      float cardW,
+      const Rgba& accent,
+      float op) {
+    bool isBare = (cfg.displayMode == "bare");
+    if (!isBare) {
+      D2D1_ROUNDED_RECT pill = D2D1::RoundedRect(D2D1::RectF(2.0f, 2.0f, cardW - 2.0f, 42.0f), 20.0f, 20.0f);
+      brush->SetColor(D2D1::ColorF(8.0f / 255.0f, 13.0f / 255.0f, 24.0f / 255.0f, (cfg.solidBg ? 0.96f : 0.72f) * op));
+      ctx.d2d->FillRoundedRectangle(pill, brush);
+      brush->SetColor(ToD2D(accent, 0.48f * op));
+      ctx.d2d->DrawRoundedRectangle(pill, brush, 1.2f);
+    }
+
+    float t = model_.TransitionProgress();
+    float slideY = (1.0f - t) * 10.0f;
+    float contentAlpha = op * t;
+
+    // Accent glowing indicator dot
+    brush->SetColor(ToD2D(accent, 0.25f * contentAlpha));
+    ctx.d2d->FillEllipse(D2D1::Ellipse(D2D1::Point2F(18.0f, 22.0f), 6.5f, 6.5f), brush);
+    brush->SetColor(ToD2D(accent, contentAlpha));
+    ctx.d2d->FillEllipse(D2D1::Ellipse(D2D1::Point2F(18.0f, 22.0f), 3.4f, 3.4f), brush);
+
+    GearTickerLine line = model_.CurrentTickerLine(ctx.pulse.bpm, ctx.pulse.stale);
+    std::wstring wTag = Utf8ToWide(line.tag);
+    std::wstring wVal = Utf8ToWide(line.text);
+
+    if (tickerTagFmt_) {
+      D2D1_RECT_F tagRc = D2D1::RectF(28.0f, 2.0f + slideY, 84.0f, 42.0f + slideY);
+      if (isBare) {
+        brush->SetColor(D2D1::ColorF(0.02f, 0.04f, 0.08f, 0.85f * contentAlpha));
+        ctx.d2d->DrawText(wTag.c_str(), static_cast<UINT32>(wTag.size()), tickerTagFmt_.Get(),
+                          D2D1::RectF(tagRc.left + 1.0f, tagRc.top + 1.5f, tagRc.right + 1.0f, tagRc.bottom + 1.5f), brush);
+      }
+      brush->SetColor(ToD2D(accent, contentAlpha));
+      ctx.d2d->DrawText(wTag.c_str(), static_cast<UINT32>(wTag.size()), tickerTagFmt_.Get(), tagRc, brush);
+    }
+
+    // Vertical separator
+    brush->SetColor(D2D1::ColorF(1.0f, 1.0f, 1.0f, 0.22f * contentAlpha));
+    ctx.d2d->DrawLine(D2D1::Point2F(86.0f, 13.0f + slideY), D2D1::Point2F(86.0f, 31.0f + slideY), brush, 1.2f);
+
+    if (tickerValFmt_) {
+      D2D1_RECT_F valRc = D2D1::RectF(96.0f, 2.0f + slideY, cardW - 14.0f, 42.0f + slideY);
+      if (isBare) {
+        brush->SetColor(D2D1::ColorF(0.02f, 0.04f, 0.08f, 0.90f * contentAlpha));
+        const float ox[4] = {-1.2f, 1.2f, 0.0f, 0.0f};
+        const float oy[4] = {0.0f, 0.0f, -1.2f, 1.2f};
+        for (int i = 0; i < 4; ++i) {
+          ctx.d2d->DrawText(wVal.c_str(), static_cast<UINT32>(wVal.size()), tickerValFmt_.Get(),
+                            D2D1::RectF(valRc.left + ox[i], valRc.top + oy[i], valRc.right + ox[i], valRc.bottom + oy[i]),
+                            brush);
+        }
+      } else {
+        brush->SetColor(D2D1::ColorF(0.02f, 0.04f, 0.08f, 0.72f * contentAlpha));
+        ctx.d2d->DrawText(wVal.c_str(), static_cast<UINT32>(wVal.size()), tickerValFmt_.Get(),
+                          D2D1::RectF(valRc.left + 1.0f, valRc.top + 1.5f, valRc.right + 1.0f, valRc.bottom + 1.5f),
+                          brush);
+      }
+      brush->SetColor(D2D1::ColorF(0.98f, 0.99f, 1.0f, contentAlpha));
+      ctx.d2d->DrawText(wVal.c_str(), static_cast<UINT32>(wVal.size()), tickerValFmt_.Get(), valRc, brush);
+    }
+  }
   void DrawBadge(ID2D1DeviceContext* d2d, ID2D1SolidColorBrush* brush, const wchar_t* text, const Rgba& accent, float op) {
     if (!badgeFmt_) return;
     brush->SetColor(ToD2D(accent, op));
@@ -230,6 +306,18 @@ class GearCarouselModule : public IOverlayModule {
       rowValFmt_->SetParagraphAlignment(DWRITE_PARAGRAPH_ALIGNMENT_CENTER);
       rowValFmt_->SetTextAlignment(DWRITE_TEXT_ALIGNMENT_TRAILING);
     }
+    dw->CreateTextFormat(L"Microsoft YaHei UI", nullptr, DWRITE_FONT_WEIGHT_BLACK, DWRITE_FONT_STYLE_NORMAL,
+                         DWRITE_FONT_STRETCH_NORMAL, 12.0f, L"zh-CN", &tickerTagFmt_);
+    if (tickerTagFmt_) {
+      tickerTagFmt_->SetTextAlignment(DWRITE_TEXT_ALIGNMENT_CENTER);
+      tickerTagFmt_->SetParagraphAlignment(DWRITE_PARAGRAPH_ALIGNMENT_CENTER);
+    }
+    dw->CreateTextFormat(L"Microsoft YaHei UI", nullptr, DWRITE_FONT_WEIGHT_BOLD, DWRITE_FONT_STYLE_NORMAL,
+                         DWRITE_FONT_STRETCH_NORMAL, 13.0f, L"zh-CN", &tickerValFmt_);
+    if (tickerValFmt_) {
+      tickerValFmt_->SetParagraphAlignment(DWRITE_PARAGRAPH_ALIGNMENT_CENTER);
+      tickerValFmt_->SetWordWrapping(DWRITE_WORD_WRAPPING_NO_WRAP);
+    }
   }
 
   GearModel model_;
@@ -242,6 +330,8 @@ class GearCarouselModule : public IOverlayModule {
   Microsoft::WRL::ComPtr<IDWriteTextFormat> subFmt_;
   Microsoft::WRL::ComPtr<IDWriteTextFormat> rowKeyFmt_;
   Microsoft::WRL::ComPtr<IDWriteTextFormat> rowValFmt_;
+  Microsoft::WRL::ComPtr<IDWriteTextFormat> tickerTagFmt_;
+  Microsoft::WRL::ComPtr<IDWriteTextFormat> tickerValFmt_;
 };
 
 }  // namespace suite::native
