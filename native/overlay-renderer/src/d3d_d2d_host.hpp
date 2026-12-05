@@ -37,6 +37,7 @@ struct AlphaDumpStats {
 class D3dD2dHost {
  public:
   static constexpr UINT kEditHotkeyId = 1;
+  static constexpr UINT kMinimizeHotkeyId = 2;
 
   D3dD2dHost() = default;
   ~D3dD2dHost() { Shutdown(); }
@@ -66,6 +67,10 @@ class D3dD2dHost {
     if (hwnd_ && hotkeyRegistered_) {
       UnregisterHotKey(hwnd_, kEditHotkeyId);
       hotkeyRegistered_ = false;
+    }
+    if (hwnd_ && minimizeHotkeyRegistered_) {
+      UnregisterHotKey(hwnd_, kMinimizeHotkeyId);
+      minimizeHotkeyRegistered_ = false;
     }
     if (d2dContext_) d2dContext_->SetTarget(nullptr);
     d2dTargetBitmap_.Reset();
@@ -272,9 +277,33 @@ class D3dD2dHost {
   bool VerifyWindowCaptureReady(std::string& outJson) const {
     bool hasHwnd = (hwnd_ != nullptr);
     bool visible = hasHwnd && (IsWindowVisible(hwnd_) != 0);
+    LONG_PTR style = hasHwnd ? GetWindowLongPtrW(hwnd_, GWL_STYLE) : 0;
     LONG_PTR exStyle = hasHwnd ? GetWindowLongPtrW(hwnd_, GWL_EXSTYLE) : 0;
     bool isToolWindow = (exStyle & WS_EX_TOOLWINDOW) != 0;
     bool isAppWindow = (exStyle & WS_EX_APPWINDOW) != 0;
+    bool minimizeBox = (style & WS_MINIMIZEBOX) != 0;
+    bool sysMenu = (style & WS_SYSMENU) != 0;
+
+    RECT wr{}, cr{};
+    bool borderlessExact = false;
+    if (hasHwnd && GetWindowRect(hwnd_, &wr) && GetClientRect(hwnd_, &cr)) {
+      LONG winW = wr.right - wr.left;
+      LONG winH = wr.bottom - wr.top;
+      LONG cliW = cr.right - cr.left;
+      LONG cliH = cr.bottom - cr.top;
+      borderlessExact = (winW == static_cast<LONG>(width_) && winH == static_cast<LONG>(height_) &&
+                         cliW == static_cast<LONG>(width_) && cliH == static_cast<LONG>(height_));
+    }
+
+    bool canMinimize = false;
+    if (hasHwnd && minimizeBox) {
+      ShowWindow(hwnd_, SW_MINIMIZE);
+      bool minimized = (IsIconic(hwnd_) != 0);
+      ShowWindow(hwnd_, SW_RESTORE);
+      bool restored = (IsIconic(hwnd_) == 0) && (IsWindowVisible(hwnd_) != 0);
+      canMinimize = minimized && restored;
+    }
+
     bool outputWindowMatches = false;
     bool formatBgra = false;
     DXGI_SWAP_CHAIN_DESC desc{};
@@ -282,16 +311,23 @@ class D3dD2dHost {
       outputWindowMatches = hasHwnd && (desc.OutputWindow == hwnd_);
       formatBgra = (desc.BufferDesc.Format == DXGI_FORMAT_B8G8R8A8_UNORM);
     }
-    bool ok = hasHwnd && visible && !isToolWindow && isAppWindow && outputWindowMatches && formatBgra;
-    char buf[384];
+    bool ok = hasHwnd && visible && !isToolWindow && isAppWindow &&
+              minimizeBox && sysMenu && canMinimize && borderlessExact &&
+              outputWindowMatches && formatBgra;
+    char buf[512];
     std::snprintf(
         buf, sizeof(buf),
         "{\"ok\":%s,\"visible\":%s,\"toolWindow\":%s,\"appWindow\":%s,"
+        "\"minimizeBox\":%s,\"sysMenu\":%s,\"canMinimize\":%s,\"borderlessExact\":%s,"
         "\"outputWindowMatches\":%s,\"formatBgra\":%s,\"width\":%u,\"height\":%u}",
         ok ? "true" : "false",
         visible ? "true" : "false",
         isToolWindow ? "true" : "false",
         isAppWindow ? "true" : "false",
+        minimizeBox ? "true" : "false",
+        sysMenu ? "true" : "false",
+        canMinimize ? "true" : "false",
+        borderlessExact ? "true" : "false",
         outputWindowMatches ? "true" : "false",
         formatBgra ? "true" : "false",
         width_, height_);
@@ -320,6 +356,24 @@ class D3dD2dHost {
           SetEditMode(!editMode_);
           hotkeyToggled_ = true;
           return 0;
+        }
+        if (wParam == kMinimizeHotkeyId) {
+          if (IsIconic(hwnd)) {
+            ShowWindow(hwnd, SW_RESTORE);
+          } else {
+            if (editMode_) {
+              SetEditMode(false);
+              hotkeyToggled_ = true;
+            }
+            ShowWindow(hwnd, SW_MINIMIZE);
+          }
+          return 0;
+        }
+        break;
+      case WM_SYSCOMMAND:
+        if ((wParam & 0xFFF0) == SC_MINIMIZE && editMode_) {
+          SetEditMode(false);
+          hotkeyToggled_ = true;
         }
         break;
       case WM_LBUTTONDOWN:
@@ -410,7 +464,7 @@ class D3dD2dHost {
         exStyle,
         clsName,
         L"OBS Streamer Suite Overlay",
-        WS_POPUP | WS_VISIBLE,
+        WS_POPUP | WS_VISIBLE | WS_MINIMIZEBOX | WS_SYSMENU,
         0, 0, static_cast<int>(width_), static_cast<int>(height_),
         nullptr, nullptr, hInst, this);
     if (!hwnd_) return false;
@@ -420,6 +474,7 @@ class D3dD2dHost {
     DwmExtendFrameIntoClientArea(hwnd_, &margins);
 
     hotkeyRegistered_ = (RegisterHotKey(hwnd_, kEditHotkeyId, MOD_CONTROL | MOD_ALT, VK_F9) != 0);
+    minimizeHotkeyRegistered_ = (RegisterHotKey(hwnd_, kMinimizeHotkeyId, MOD_CONTROL | MOD_ALT, VK_F10) != 0);
     // Double ShowWindow ensures STARTF_USESHOWWINDOW (SW_HIDE from windowsHide:true) on first call does not hide the HWND
     ShowWindow(hwnd_, SW_SHOWNOACTIVATE);
     ShowWindow(hwnd_, SW_SHOWNA);
@@ -534,6 +589,7 @@ class D3dD2dHost {
   bool editMode_ = false;
   bool comInit_ = false;
   bool hotkeyRegistered_ = false;
+  bool minimizeHotkeyRegistered_ = false;
   bool hotkeyToggled_ = false;
   HWND hwnd_ = nullptr;
   IOverlayModule* module_ = nullptr;
