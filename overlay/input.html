@@ -31,7 +31,7 @@
   .top-actions { display: flex; align-items: center; gap: 7px; flex-wrap: wrap; }
   #main-split { flex: 1; min-height: 0; display: flex; }
   #stage { flex: 1; position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 24px; overflow: hidden; }
-  body.obs-clean #stage { align-items: flex-start; justify-content: flex-start; padding: 14px; }
+  body.obs-clean #stage { align-items: center; justify-content: center; padding: 4px; }
   #stage-banner { position: absolute; left: 16px; right: 16px; bottom: 14px; display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 8px 12px; border-radius: 10px; background: rgba(10,14,24,0.9); border: 1px solid var(--border-subtle); font-size: 12px; }
   .status-badge { display: inline-flex; align-items: center; gap: 7px; }
   .status-dot { width: 8px; height: 8px; border-radius: 50%; background: #ef4444; }
@@ -81,6 +81,7 @@
         <div class="sec"><div class="sec-title">发光配色</div><div class="color-pair"><label class="color-item">强调色<input type="color" id="cfg-accent" value="#38bdf8"/></label><label class="color-item">按下底色<input type="color" id="cfg-press-bg" value="#ffffff"/></label><label class="color-item">按下字色<input type="color" id="cfg-press-fg" value="#07101d"/></label></div></div>
         <div class="sec">
           <div class="sec-title">矢量尺寸与光效</div>
+          <div id="input-obs-hint" style="font-size:11px;color:#7dd3fc;font-family:var(--font-mono);background:rgba(14,165,233,0.1);border:1px solid rgba(56,189,248,0.24);border-radius:7px;padding:5px 8px;">建议 OBS 源尺寸: --</div>
           <div class="ctrl-row"><div class="ctrl-label"><span>整体缩放</span><span class="ctrl-val" id="lbl-scale">90%</span></div><input type="range" id="cfg-scale" min="50" max="200" step="5" value="90"/></div>
           <div class="ctrl-row"><div class="ctrl-label"><span>键盘缩放</span><span class="ctrl-val" id="lbl-kbd-scale">100%</span></div><input type="range" id="cfg-kbd-scale" min="50" max="200" step="5" value="100"/></div>
           <div class="ctrl-row"><div class="ctrl-label"><span>鼠标缩放</span><span class="ctrl-val" id="lbl-mouse-scale">100%</span></div><input type="range" id="cfg-mouse-scale" min="50" max="200" step="5" value="100"/></div>
@@ -202,11 +203,27 @@
 
   function renderHudSvg() {
     var out = W.renderInputHudSvg(cfg, { part: partMode, effAccent: currentEffAccent, activeSet: activeSet, excitedUntil: excitedUntil, gradPrefix: 'hud' });
-    scaleMul = out.scaleFactor; codeCenters = out.centers; mouseCanvas = out.mouseCenterCanvas;
+    var renderW = out.dispW, renderH = out.dispH, effScale = out.scaleFactor, mc = out.mouseCenterCanvas;
+    if (isObs) {
+      var vwWin = Math.max(120, (window.innerWidth || out.dispW) - 8);
+      var vhWin = Math.max(60, (window.innerHeight || out.dispH) - 8 - (cfg.showApm && partMode !== 'mouse' ? 30 : 0));
+      var fitScale = Math.min(vwWin / Math.max(1, out.vw), vhWin / Math.max(1, out.vh));
+      var relScale = C.clamp((Number(cfg.scale) || 100) / 100, 0.5, 1.0);
+      effScale = fitScale * relScale;
+      renderW = Math.max(40, Math.round(out.vw * effScale));
+      renderH = Math.max(30, Math.round(out.vh * effScale));
+      var ratioK = out.scaleFactor > 0 ? (effScale / out.scaleFactor) : 1;
+      mc = { x: out.mouseCenterCanvas.x * ratioK, y: out.mouseCenterCanvas.y * ratioK, scale: out.mouseCenterCanvas.scale * ratioK };
+    }
+    scaleMul = effScale; codeCenters = out.centers; mouseCanvas = mc;
     hudSvgEl.setAttribute('viewBox', '0 0 ' + out.vw + ' ' + out.vh);
-    hudSvgEl.setAttribute('width', String(out.dispW)); hudSvgEl.setAttribute('height', String(out.dispH));
+    hudSvgEl.setAttribute('width', String(renderW)); hudSvgEl.setAttribute('height', String(renderH));
     hudSvgEl.innerHTML = out.markup;
-    fxCtrl.resize(out.dispW, out.dispH);
+    fxCtrl.resize(renderW, renderH);
+    if (!isObs) {
+      var hintEl = document.getElementById('input-obs-hint');
+      if (hintEl) hintEl.textContent = '建议 OBS 源尺寸: ' + (Math.ceil((out.dispW + 16) / 10) * 10) + ' × ' + (Math.ceil((out.dispH + (cfg.showApm && partMode !== 'mouse' ? 46 : 16)) / 10) * 10) + ' px';
+    }
     codeElsMap = new Map(); allCodeEls = [];
     var staticEls = [];
     hudSvgEl.querySelectorAll('[data-code]').forEach(function (el) {
@@ -344,6 +361,7 @@
     stageEl.addEventListener('contextmenu', function (e) { if (!e.target.closest || !e.target.closest('#stage-banner')) e.preventDefault(); });
   }
 
+  window.addEventListener('resize', function () { if (isObs) renderHudSvg(); });
   if (window.__INPUT_STATUS__) applyStatus(window.__INPUT_STATUS__);
   applyThemeVars(); renderHudSvg(); syncUi();
 })();

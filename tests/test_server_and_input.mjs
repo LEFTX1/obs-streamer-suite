@@ -367,6 +367,13 @@ test("unified overlay server integrates /, /cam, /input, /ws-input, and /api/inp
     assert.ok(rootHtml.includes('Float32Array'));
     assert.ok(rootHtml.includes('backdrop-filter: none !important'));
     assert.ok(!rootHtml.includes('-webkit-text-fill-color: transparent'));
+    assert.ok(!rootHtml.includes("Math.min(baseU, fitMaxU)"));
+    assert.ok(rootHtml.includes("widgetEl.getBoundingClientRect()"));
+    assert.ok(!camHtml.includes("Math.min(1, vw /"));
+    assert.ok(inputHtml.includes("fitScale"));
+    assert.ok(inputHtml.includes("window.addEventListener('resize'"));
+    assert.ok(gearHtml.includes("fitScale"));
+    assert.ok(gearHtml.includes("window.addEventListener('resize'"));
     assert.ok(camHtml.includes('lastCamRenderKey'));
     assert.ok(camHtml.includes('window.__PULSE_SNAPSHOT__='));
     assert.ok(camHtml.includes('window.__PULSE_STYLE__='));

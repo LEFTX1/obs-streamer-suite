@@ -19,11 +19,11 @@
   body:not(.obs-clean) { background: radial-gradient(640px 360px at 50% 44%, rgba(56,189,248,0.12), transparent 68%), radial-gradient(rgba(148,163,184,0.14) 1px, transparent 1px), #080c14 !important; background-size: 100% 100%, 22px 22px !important; color: #f8fafc; }
   body:not(.obs-clean)[data-preview-bg="checker"] { background-color: #0f1522 !important; background-image: linear-gradient(45deg, rgba(255,255,255,0.055) 25%, transparent 25%), linear-gradient(-45deg, rgba(255,255,255,0.055) 25%, transparent 25%), linear-gradient(45deg, transparent 75%, rgba(255,255,255,0.055) 75%), linear-gradient(-45deg, transparent 75%, rgba(255,255,255,0.055) 75%) !important; background-size: 24px 24px !important; background-position: 0 0, 0 12px, 12px -12px, -12px 0 !important; }
   body:not(.obs-clean)[data-preview-bg="light"] { background-color: #cbd5e1 !important; background-image: radial-gradient(560px 320px at 50% 45%, rgba(255,255,255,0.55), transparent 70%) !important; }
-  body.obs-clean { background: transparent !important; justify-content: flex-start; padding-left: 12px; }
+  body.obs-clean { background: transparent !important; justify-content: center; padding-left: 0; }
 
   #stage { position: relative; display: flex; align-items: center; justify-content: flex-start; min-width: calc(var(--u)*7.85); }
   body.obs-clean #stage { min-width: 0; }
-  .widget { position: relative; display: inline-flex; align-items: center; gap: calc(var(--u)*0.24); padding: calc(var(--u)*0.20) calc(var(--u)*0.30); border-radius: var(--radius); background: var(--card-bg); border: max(1.5px, calc(var(--u)*0.024)) solid var(--card-border); color: var(--fg); transition: background 0.25s, border-color 0.25s, padding 0.22s; }
+  .widget { position: relative; display: inline-flex; align-items: center; gap: calc(var(--u)*0.24); padding: calc(var(--u)*0.20) calc(var(--u)*0.30); border-radius: var(--radius); background: var(--card-bg); border: max(1.5px, calc(var(--u)*0.024)) solid var(--card-border); color: var(--fg); transition: background 0.25s, border-color 0.25s; }
   body[data-transparent="1"] .widget { padding: calc(var(--u)*0.12) calc(var(--u)*0.16); backdrop-filter: none !important; -webkit-backdrop-filter: none !important; }
   body[data-theme="glass"] .widget { backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px); box-shadow: 0 calc(var(--u)*0.16) calc(var(--u)*0.44) rgba(0,0,0,0.35); }
   body[data-theme="cyber"] .widget { background: linear-gradient(135deg, rgba(15,25,35,0.88), rgba(28,16,42,0.84)) !important; clip-path: polygon(calc(var(--u)*0.24) 0, 100% 0, 100% calc(100% - calc(var(--u)*0.24)), calc(100% - calc(var(--u)*0.24)) 100%, 0 100%, 0 calc(var(--u)*0.24)); border-color: var(--accent); border-radius: 0; }
@@ -243,7 +243,7 @@
     <div class="p-row"><span>爆表 High</span><span id="lbl-high-bpm">105 BPM</span></div>
     <input type="range" id="cfg-high-bpm" min="80" max="180" value="105" />
     <div class="p-title">外观微调</div>
-    <div class="p-row"><label><input type="checkbox" id="cfg-fit" checked /> OBS 自动铺满</label></div>
+    <div class="p-row"><label><input type="checkbox" id="cfg-fit" checked /> OBS 自动贴满红框（取消=固定字号像素）</label></div>
     <div class="p-dim-box" id="obs-dim-hint">正在测算尺寸...</div>
     <div class="p-row"><span>整体缩放</span><span id="lbl-scale">100%</span></div>
     <input type="range" id="cfg-scale" min="50" max="250" value="100" />
@@ -366,21 +366,28 @@
   }
 
   function updateScale() {
-    var baseU = settings.fontSize * (settings.scale / 100), u = baseU;
-    if (isObs && settings.fit) {
-      var vw = window.innerWidth || 500, vh = window.innerHeight || 160;
-      var wr = 5.45 - (settings.showHeart ? 0 : 1.75) - (settings.showEcg ? 0 : 2.55);
-      var fitMaxU = Math.max(24, Math.min(vw / Math.max(2.2, wr) * 0.94, vh / 2.02 * 0.94));
-      u = Math.min(baseU, fitMaxU);
-    }
-    root.style.setProperty('--u', u.toFixed(1) + 'px');
     heartSlotEl.classList.toggle('hidden', !settings.showHeart);
     waveWrapEl.classList.toggle('hidden', !settings.showEcg);
     bpmUnitEl.classList.toggle('hidden', !settings.showUnit);
     zoneMetaEl.classList.toggle('hidden', !settings.showMeta);
+    var baseU = settings.fontSize * (settings.scale / 100), u = baseU;
+    if (isObs && settings.fit) {
+      var vw = Math.max(120, (window.innerWidth || 500) - 8);
+      var vh = Math.max(60, (window.innerHeight || 160) - 8);
+      var probeU = 100;
+      root.style.setProperty('--u', probeU + 'px');
+      var mRect = widgetEl.getBoundingClientRect();
+      var digitReserve = (bpmValEl && String(bpmValEl.textContent || '').trim().length < 3) ? 54 : 0;
+      var natW = Math.max(120, mRect.width + digitReserve + (settings.showHeart ? 14 : 4));
+      var natH = Math.max(60, mRect.height + (settings.showHeart ? 24 : 4));
+      var fitU = probeU * Math.min(vw / natW, vh / natH);
+      var relScale = C.clamp((Number(settings.scale) || 100) / 100, 0.5, 1.0);
+      u = Math.max(18, fitU * relScale);
+    }
+    root.style.setProperty('--u', u.toFixed(1) + 'px');
     var rect = waveWrapEl.getBoundingClientRect();
     ecgW = Math.max(120, Math.round(rect.width || 180)); ecgH = Math.max(44, Math.round(rect.height || 68));
-    var dpr = Math.min(2, window.devicePixelRatio || 1); ecgScale = C.clamp(u / 68, 0.55, 2.6);
+    var dpr = Math.min(2, window.devicePixelRatio || 1); ecgScale = C.clamp(u / 68, 0.55, 3.5);
     if (ecgCanvasEl) { ecgCanvasEl.width = Math.round(ecgW * dpr); ecgCanvasEl.height = Math.round(ecgH * dpr); }
     if (ecgCtx) ecgCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
     var dimHint = document.getElementById('obs-dim-hint');
@@ -498,10 +505,19 @@
       if (v === 'live') { settings.demo = false; saveSettings(); startTransport(); } else startDemo(Number(v));
     });
   });
+  function copyObsPulseUrl(toastEl) {
+    var wrRect = widgetEl ? widgetEl.getBoundingClientRect() : null;
+    var rec = wrRect ? ('（建议 OBS 源 ' + (Math.ceil((wrRect.width + 16) / 10) * 10) + '×' + (Math.ceil((wrRect.height + 16) / 10) * 10) + '）') : '';
+    C.copyText(location.origin + '/?obs=1', function (m) {
+      if (toastEl) toastEl.textContent = m + rec;
+    });
+  }
   document.getElementById('dock-copy-obs').addEventListener('click', function () {
-    C.copyText(location.origin + '/?obs=1', function (m) { document.getElementById('panel-toast').textContent = m; });
+    copyObsPulseUrl(document.getElementById('panel-toast'));
   });
-  document.getElementById('btn-copy-url').addEventListener('click', function () { C.copyText(location.origin + '/?obs=1'); });
+  document.getElementById('btn-copy-url').addEventListener('click', function () {
+    copyObsPulseUrl(document.getElementById('panel-toast'));
+  });
   document.getElementById('btn-apply').addEventListener('click', function () { pushStyle(true); syncStyle(); updateScale(); startTransport(); });
   document.getElementById('btn-reset').addEventListener('click', function () { Object.assign(settings, DEFAULTS); syncPanelUi(); syncStyle(); updateScale(); pushStyle(true); });
   [['cfg-scale', 'scale', 'lbl-scale', '%'], ['cfg-font', 'fontSize', 'lbl-font', 'px'], ['cfg-bg', 'bgAlpha', 'lbl-bg', '%'], ['cfg-mid-bpm', 'midBpm', 'lbl-mid-bpm', ' BPM'], ['cfg-high-bpm', 'highBpm', 'lbl-high-bpm', ' BPM']].forEach(function (r) {

@@ -15,7 +15,7 @@
 <style>
   :root { --accent: #38bdf8; --accent-2: #c084fc; --card-op: 0.92; --card-bg: rgba(10,15,28,0.84); --card-border: rgba(56,189,248,0.45); }
   html, body { margin: 0; padding: 0; width: 100%; height: 100%; background: #090b10; color: #f8fafc; font-family: var(--font-ui); overflow: hidden; user-select: none; }
-  body.obs-clean, body.obs-clean #shell, body.obs-clean #workspace, body.obs-clean #stage { background: transparent !important; padding: 0 !important; justify-content: flex-start !important; align-items: flex-start !important; }
+  body.obs-clean, body.obs-clean #shell, body.obs-clean #workspace, body.obs-clean #stage { background: transparent !important; padding: 4px !important; justify-content: center !important; align-items: center !important; }
   body.chroma-green #stage { background: #00b140 !important; }
   #shell { display: flex; flex-direction: column; width: 100vw; height: 100vh; }
   #topbar { height: 50px; padding: 0 16px; display: flex; align-items: center; justify-content: space-between; background: rgba(15,17,24,0.96); border-bottom: 1px solid rgba(255,255,255,0.08); flex-shrink: 0; gap: 10px; }
@@ -78,7 +78,7 @@
         <div class="sec"><div class="sec-title">当前游戏与灵敏度</div><div class="f-grid-3" id="game-grid"></div><label class="field">游戏名称<input type="text" id="inp-game-name"/></label><div class="f-grid-3"><label class="field">DPI<input type="number" id="inp-dpi" min="100" max="32000"/></label><label class="field">灵敏度<input type="number" id="inp-sens" step="0.01" min="0.01" max="200"/></label><label class="field">Yaw<input type="number" id="inp-yaw" step="0.001" min="0.001" max="1"/></label></div><div class="f-grid-2"><label class="field">备注<input type="text" id="inp-scope-note"/></label><label class="field">准星码<input type="text" id="inp-crosshair"/></label></div></div>
         <div class="sec"><div class="sec-title">外设清单</div><label class="field">鼠标<input type="text" id="inp-mouse"/></label><label class="field">键盘<input type="text" id="inp-keyboard"/></label><label class="field">鼠标垫<input type="text" id="inp-mousepad"/></label><div class="f-grid-2"><label class="field">耳机<input type="text" id="inp-headset"/></label><label class="field">显示器<input type="text" id="inp-monitor"/></label></div></div>
         <div class="sec"><div class="sec-title">轮播控制与战绩</div><label class="toggle-row"><span>启用灵敏度页</span><input type="checkbox" id="pg-sens" checked/></label><label class="toggle-row"><span>启用外设硬件页</span><input type="checkbox" id="pg-gear" checked/></label><label class="toggle-row"><span>启用战绩与峰值页</span><input type="checkbox" id="pg-stats"/></label><div class="f-grid-2"><button type="button" class="chip" id="btn-win-plus">🏆 +1 胜 (<span id="lbl-wins">0</span>)</button><button type="button" class="chip" id="btn-loss-plus">💀 +1 负 (<span id="lbl-losses">0</span>)</button></div><button type="button" class="chip" id="btn-stats-reset">重置战绩</button><div class="ctrl-row"><div class="ctrl-label"><span>轮播间隔</span><span class="ctrl-val" id="lbl-interval">5 秒</span></div><input type="range" id="cfg-interval" min="2" max="30" value="5"/></div></div>
-        <div class="sec"><div class="sec-title">显示样式与外观</div><div class="f-grid-3" id="mode-grid"><button type="button" class="chip active" data-mode="ticker">悬浮霓虹条</button><button type="button" class="chip" data-mode="bare">纯字无边</button><button type="button" class="chip" data-mode="card">完整卡片</button></div><div class="ctrl-row"><div class="ctrl-label"><span>整体缩放</span><span class="ctrl-val" id="lbl-scale">100%</span></div><input type="range" id="cfg-scale" min="50" max="200" step="5" value="100"/></div><div class="ctrl-row"><div class="ctrl-label"><span>宽度</span><span class="ctrl-val" id="lbl-width">360 px</span></div><input type="range" id="cfg-width" min="220" max="560" step="10" value="360"/></div><div class="ctrl-row"><div class="ctrl-label"><span>不透明度</span><span class="ctrl-val" id="lbl-opacity">92%</span></div><input type="range" id="cfg-opacity" min="25" max="100" step="2" value="92"/></div><label class="toggle-row"><span>强调色</span><input type="color" id="cfg-accent" value="#38bdf8"/></label><label class="toggle-row"><span>💓 联动心率变色</span><input type="checkbox" id="cfg-bpmsync" checked/></label><label class="toggle-row"><span>实底卡片</span><input type="checkbox" id="cfg-solid"/></label></div>
+        <div class="sec"><div class="sec-title">显示样式与外观</div><div class="f-grid-3" id="mode-grid"><button type="button" class="chip active" data-mode="ticker">悬浮霓虹条</button><button type="button" class="chip" data-mode="bare">纯字无边</button><button type="button" class="chip" data-mode="card">完整卡片</button></div><div id="gear-obs-hint" style="font-size:11px;color:#7dd3fc;font-family:var(--font-mono);background:rgba(14,165,233,0.1);border:1px solid rgba(56,189,248,0.24);border-radius:7px;padding:5px 8px;">建议 OBS 源尺寸: 380 × 60 px</div><div class="ctrl-row"><div class="ctrl-label"><span>整体缩放</span><span class="ctrl-val" id="lbl-scale">100%</span></div><input type="range" id="cfg-scale" min="50" max="200" step="5" value="100"/></div><div class="ctrl-row"><div class="ctrl-label"><span>宽度</span><span class="ctrl-val" id="lbl-width">360 px</span></div><input type="range" id="cfg-width" min="220" max="560" step="10" value="360"/></div><div class="ctrl-row"><div class="ctrl-label"><span>不透明度</span><span class="ctrl-val" id="lbl-opacity">92%</span></div><input type="range" id="cfg-opacity" min="25" max="100" step="2" value="92"/></div><label class="toggle-row"><span>强调色</span><input type="color" id="cfg-accent" value="#38bdf8"/></label><label class="toggle-row"><span>💓 联动心率变色</span><input type="checkbox" id="cfg-bpmsync" checked/></label><label class="toggle-row"><span>实底卡片</span><input type="checkbox" id="cfg-solid"/></label></div>
       </aside>
     </div>
   </div>
@@ -109,15 +109,29 @@
     document.documentElement.style.setProperty('--card-border', acc);
     document.documentElement.style.setProperty('--card-op', String(C.clamp((cfg.opacity || 92) / 100, 0.2, 1)));
     document.body.classList.toggle('solid-mode', !!cfg.solidBg);
-    wrapEl.style.width = (cfg.width || 360) + 'px';
-    wrapEl.style.transformOrigin = isObs ? '0 0' : '50% 50%';
-    wrapEl.style.transform = 'scale(' + (C.clamp(Number(cfg.scale) || 100, 50, 200) / 100).toFixed(3) + ')';
     var res = W.renderGearBodyHtml(cfg, { pageIdx: pageIdx, peakBpm: peakBpm, peakKps: peakKps, liveBpm: liveBpm, liveStale: liveStale, swapFlash: lastRenderedIdx !== pageIdx });
     lastRenderedIdx = pageIdx;
     cardEl.classList.toggle('ticker-mode', res.mode === 'ticker');
     cardEl.classList.toggle('bare-mode', res.mode === 'bare');
     if (res.badge) badgeEl.textContent = res.badge;
     dotsEl.innerHTML = res.dotsHtml; bodyEl.innerHTML = res.bodyHtml;
+    var natW = Math.max(180, Number(cfg.width) || 360);
+    wrapEl.style.width = natW + 'px';
+    var userScale = C.clamp(Number(cfg.scale) || 100, 50, 200) / 100;
+    var natH = Math.max(36, cardEl.offsetHeight || ((cfg.displayMode || 'ticker') === 'card' ? 168 : 44));
+    if (isObs) {
+      var vw = Math.max(120, (window.innerWidth || natW) - 8);
+      var vh = Math.max(36, (window.innerHeight || natH) - 8);
+      var fitScale = Math.min(vw / natW, vh / natH);
+      var effScale = fitScale * C.clamp(userScale, 0.5, 1.0);
+      wrapEl.style.transformOrigin = '50% 50%';
+      wrapEl.style.transform = 'scale(' + effScale.toFixed(3) + ')';
+    } else {
+      wrapEl.style.transformOrigin = '50% 50%';
+      wrapEl.style.transform = 'scale(' + userScale.toFixed(3) + ')';
+      var gh = document.getElementById('gear-obs-hint');
+      if (gh) gh.textContent = '建议 OBS 源尺寸: ' + (Math.ceil((natW * userScale + 16) / 10) * 10) + ' × ' + (Math.ceil((natH * userScale + 16) / 10) * 10) + ' px';
+    }
   }
 
   function resetRotationTimer() {
@@ -198,6 +212,7 @@
   document.getElementById('btn-copy-obs').addEventListener('click', function () { C.copyText(location.origin + '/gear?obs=1', function (m) { toastTimer = C.showToast(toastEl, m, toastTimer); }); });
   document.getElementById('btn-copy-solid').addEventListener('click', function () { C.copyText(location.origin + '/gear?obs=1&solid=1', function (m) { toastTimer = C.showToast(toastEl, m, toastTimer); }); });
 
+  window.addEventListener('resize', function () { if (isObs) renderCard(); });
   syncSidebar(); renderCard(); resetRotationTimer();
 })();
 </script>

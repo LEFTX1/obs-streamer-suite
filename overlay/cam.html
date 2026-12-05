@@ -92,6 +92,7 @@
           <div class="s-row"><span>像素宽高</span><div style="display:flex;gap:5px;align-items:center;"><input type="number" id="inp-w" min="120" max="1920" value="640"/><span>×</span><input type="number" id="inp-h" min="90" max="1080" value="360"/></div></div>
           <div class="s-row"><span>整体等比</span><span class="s-val" id="lbl-scale">100%</span></div>
           <div class="scale-bar"><button type="button" class="mini-step-btn" id="btn-scale-down">－</button><input type="range" id="cfg-scale" min="30" max="250" step="5" value="100"/><button type="button" class="mini-step-btn" id="btn-scale-up">＋</button></div>
+          <div id="cam-obs-hint" style="font-size:11px;color:#7dd3fc;font-family:var(--font-mono);background:rgba(14,165,233,0.1);border:1px solid rgba(56,189,248,0.24);border-radius:7px;padding:5px 8px;">建议 OBS 源尺寸: 640 × 360 px</div>
         </div>
         <div class="s-section">
           <div class="s-head">几何与发光工艺</div>
@@ -109,7 +110,7 @@
           <label class="toggle-row"><span>四角战术包角与铆钉</span><input type="checkbox" id="cfg-brackets" checked/></label>
           <label class="toggle-row"><span>💓 心率高能自动变色</span><input type="checkbox" id="cfg-bpm-sync"/></label>
           <label class="toggle-row"><span>🖱 点击爆发光波脉冲</span><input type="checkbox" id="cfg-input-pulse"/></label>
-          <label class="toggle-row"><span>OBS 同步拖拽比例</span><input type="checkbox" id="cfg-obs-fit" checked/></label>
+          <label class="toggle-row"><span>OBS 保持宽高比（取消=完全贴满红框）</span><input type="checkbox" id="cfg-obs-fit" checked/></label>
           <input type="text" id="cfg-tag" maxlength="24" value="GAMING LIVE" placeholder="主播铭牌字 (留空隐藏)"/>
           <label class="toggle-row"><span>隐藏假预览背景</span><input type="checkbox" id="cfg-hide-ph"/></label>
         </div>
@@ -158,6 +159,10 @@
     } else liveDotEl.classList.remove('active');
     fxCtrl.setGeom(res.fxGeom);
     if (!isObs && dimReadoutEl) dimReadoutEl.textContent = tW + ' × ' + tH + ' px' + (cfg.lockRatio ? ' · 🔒' : '');
+    if (!isObs) {
+      var camHint = document.getElementById('cam-obs-hint');
+      if (camHint) camHint.textContent = '建议 OBS 源尺寸: ' + cfg.w + ' × ' + cfg.h + ' px';
+    }
   }
   function scheduleRenderFrame() { if (!pendingRenderRaf) pendingRenderRaf = requestAnimationFrame(function () { pendingRenderRaf = 0; renderFrame(); }); }
 
@@ -165,7 +170,7 @@
     if (isObs) {
       var vw = window.innerWidth || cfg.w, vh = window.innerHeight || cfg.h;
       if (cfg.obsFit === 'fill') { camBoxEl.style.width = vw + 'px'; camBoxEl.style.height = vh + 'px'; }
-      else { var fit = Math.min(1, vw / Math.max(1, cfg.w), vh / Math.max(1, cfg.h)); camBoxEl.style.width = Math.round(cfg.w * fit) + 'px'; camBoxEl.style.height = Math.round(cfg.h * fit) + 'px'; }
+      else { var fit = Math.min(vw / Math.max(1, cfg.w), vh / Math.max(1, cfg.h)); camBoxEl.style.width = Math.round(cfg.w * fit) + 'px'; camBoxEl.style.height = Math.round(cfg.h * fit) + 'px'; }
     } else {
       var area = document.getElementById('canvas-area').getBoundingClientRect();
       var fit = Math.min(1, Math.max(120, area.width - 56) / cfg.w, Math.max(80, area.height - 56) / cfg.h);
@@ -268,7 +273,9 @@
   document.getElementById('btn-copy-obs').addEventListener('click', function () {
     saveCfg(true);
     var url = location.origin + '/cam?' + (camSlot === 'hand' ? 'slot=hand&' : '') + 'obs=1';
-    C.copyText(url, function (m) { toastTimer = C.showToast(toastEl, m, toastTimer); });
+    C.copyText(url, function (m) {
+      toastTimer = C.showToast(toastEl, m + '（建议 OBS 源 ' + cfg.w + '×' + cfg.h + '，或取消保持比例直接贴满红框）', toastTimer);
+    });
   });
   document.getElementById('btn-export-svg').addEventListener('click', function () {
     var doc = '<?xml version="1.0" encoding="UTF-8"?><svg xmlns="http://www.w3.org/2000/svg" width="' + cfg.w + '" height="' + cfg.h + '" viewBox="0 0 ' + cfg.w + ' ' + cfg.h + '">' + W.renderCamFrameSvg(cfg, { W: cfg.w, H: cfg.h, forExport: true, pulseSnap: pulseSnap, pulseStyle: pulseStyle }).markup + '</svg>';
