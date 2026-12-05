@@ -363,40 +363,40 @@
   .v-halo-far {
     fill: none;
     stroke: var(--accent);
-    stroke-width: calc(var(--border-w) + var(--glow-spread, 6px) * 1.9 + 3px);
-    stroke-linejoin: round;
-    stroke-linecap: round;
-    stroke-opacity: var(--idle-halo-far-op, 0.09);
+    stroke-width: calc(var(--border-w) + var(--glow-spread, 6px) * 0.9 + 1.5px);
+    stroke-linejoin: bevel;
+    stroke-linecap: butt;
+    stroke-opacity: var(--idle-halo-far-op, 0.08);
     pointer-events: none;
     transition: stroke-opacity var(--fade-ms) ease;
   }
 
   .v-key.active .v-halo-far,
   .m-item.active .v-halo-far {
-    stroke-opacity: var(--glow-far-op, 0.28);
+    stroke-opacity: var(--glow-far-op, 0.24);
   }
 
   .v-halo {
     fill: none;
     stroke: var(--accent);
-    stroke-width: calc(var(--border-w) + var(--glow-spread, 6px) * 0.85 + 2.2px);
-    stroke-linejoin: round;
-    stroke-linecap: round;
-    stroke-opacity: var(--idle-glow-op, 0.24);
+    stroke-width: calc(var(--border-w) + var(--glow-spread, 6px) * 0.45 + 1.0px);
+    stroke-linejoin: bevel;
+    stroke-linecap: butt;
+    stroke-opacity: var(--idle-glow-op, 0.18);
     pointer-events: none;
     transition: stroke-opacity var(--fade-ms) ease;
   }
 
   .v-key.active .v-halo,
   .m-item.active .v-halo {
-    stroke-opacity: var(--glow-op, 0.72);
+    stroke-opacity: var(--glow-op, 0.62);
   }
 
   .v-casing {
     fill: none;
-    stroke: rgba(0, 0, 0, 0.86);
-    stroke-width: calc(var(--border-w) + 1.4);
-    stroke-linejoin: round;
+    stroke: rgba(3, 6, 14, 0.82);
+    stroke-width: calc(var(--border-w) + 1.1px);
+    stroke-linejoin: bevel;
     pointer-events: none;
   }
 
@@ -1247,23 +1247,26 @@
       var activeM4 = activeSet.has('MOUSE4') ? ' active' : '';
       var activeM5 = activeSet.has('MOUSE5') ? ' active' : '';
 
-      var pM5 = 'M 11,58 L 16,58 L 16,80 L 10,80 L 9,61 Z';
-      var pM4 = 'M 10,84 L 16,84 L 16,105 L 11,105 L 9,87 Z';
-      var pM1 = 'M 19,58 L 24,14 L 38,6 L 52,6 L 52,22 C 48,24 48,46 52,48 L 52,58 Z';
-      var pM2 = 'M 62,6 L 76,6 L 90,14 L 95,58 L 62,58 L 62,48 C 66,46 66,24 62,22 Z';
-      var pBody = 'M 19,62 L 95,62 L 97,94 L 91,142 L 77,154 L 37,154 L 23,142 L 17,94 Z';
+      var pM5 = 'M 14.5,60 C 11.2,60 10.5,62.5 10.5,65.5 L 10.5,79 C 10.5,81.5 11.8,82.5 14.5,82.5 L 15.5,82.5 L 15.5,60 Z';
+      var pM4 = 'M 14.5,86 C 11.8,86 10.5,87.2 10.5,89.5 L 10.5,103.5 C 10.5,106.5 11.4,108.5 14.5,108.5 L 15.5,108.5 L 15.5,86 Z';
+      var pM1 = 'M 18.5,58 C 18.5,22 31,8.5 51.5,8.5 L 51.5,17.5 C 47.5,20 47.5,48 51.5,50.5 L 51.5,59.5 C 40,59.5 27,59 18.5,58 Z';
+      var pM2 = 'M 60.5,8.5 C 81,8.5 93.5,22 93.5,58 C 85,59 72,59.5 60.5,59.5 L 60.5,50.5 C 64.5,48 64.5,20 60.5,17.5 Z';
+      var pBody = 'M 18.5,62.5 C 34,64 78,64 93.5,62.5 C 94.5,92 93.5,118 87,137 C 81.5,149 70,152.5 56,152.5 C 42,152.5 30.5,149 25,137 C 18.5,118 17.5,92 18.5,62.5 Z';
+      var pShell = 'M 56,6 C 78,6 94,16 95,48 C 96,82 96,114 89,138 C 83,151 71,155 56,155 C 41,155 29,151 23,138 C 16,114 16,82 17,48 C 18,16 34,6 56,6 Z';
 
       parts.push('<g id="mouse-group" transform="translate(' + mouseCx.toFixed(2) + ',' + midY.toFixed(2) + ') scale(' + mScale.toFixed(4) + ') translate(-56,-80)">');
-      parts.push('<g class="m-item' + activeM5 + keyIdleCls('MOUSE5') + '" data-code="MOUSE5"><ellipse class="v-bloom" cx="12.5" cy="69" rx="18" ry="22"/><path class="v-halo-far" d="' + pM5 + '"/><path class="v-halo" d="' + pM5 + '"/><path class="v-casing" d="' + pM5 + '"/><path class="v-shape" d="' + pM5 + '"/></g>');
-      parts.push('<g class="m-item' + activeM4 + keyIdleCls('MOUSE4') + '" data-code="MOUSE4"><ellipse class="v-bloom" cx="12.5" cy="94.5" rx="18" ry="22"/><path class="v-halo-far" d="' + pM4 + '"/><path class="v-halo" d="' + pM4 + '"/><path class="v-casing" d="' + pM4 + '"/><path class="v-shape" d="' + pM4 + '"/></g>');
-      parts.push('<g class="m-item' + activeM1 + keyIdleCls('MOUSE1') + '" data-code="MOUSE1"><ellipse class="v-bloom" cx="35.5" cy="32" rx="30" ry="38"/><path class="v-halo-far" d="' + pM1 + '"/><path class="v-halo" d="' + pM1 + '"/><path class="v-casing" d="' + pM1 + '"/><path class="v-shape" d="' + pM1 + '"/></g>');
-      parts.push('<g class="m-item' + activeM2 + keyIdleCls('MOUSE2') + '" data-code="MOUSE2"><ellipse class="v-bloom" cx="78.5" cy="32" rx="30" ry="38"/><path class="v-halo-far" d="' + pM2 + '"/><path class="v-halo" d="' + pM2 + '"/><path class="v-casing" d="' + pM2 + '"/><path class="v-shape" d="' + pM2 + '"/></g>');
-      parts.push('<g class="m-item' + activeM3 + keyIdleCls('MOUSE3') + '" data-code="MOUSE3"><ellipse class="v-bloom" cx="57" cy="33.5" rx="17" ry="27"/><rect class="v-halo-far" x="52.5" y="19" width="9" height="29" rx="4.5"/><rect class="v-halo" x="52.5" y="19" width="9" height="29" rx="4.5"/><rect class="v-casing" x="52.5" y="19" width="9" height="29" rx="4.5"/><rect class="v-shape" x="52.5" y="19" width="9" height="29" rx="4.5"/><line class="m-seam" x1="57" y1="25" x2="57" y2="42"/></g>');
-      parts.push('<polygon id="wheel-up-tri" class="wheel-dir" points="57,9 53,15 61,15"/>');
-      parts.push('<polygon id="wheel-down-tri" class="wheel-dir" points="57,57 53,51 61,51"/>');
-      parts.push('<g class="m-item' + keyIdleCls('MOUSE_BODY') + '" data-code="MOUSE_BODY"><ellipse class="v-bloom" cx="57" cy="108" rx="58" ry="66"/><path class="v-halo-far" d="' + pBody + '"/><path class="v-halo" d="' + pBody + '"/><path class="v-casing" d="' + pBody + '"/><path class="v-shape" d="' + pBody + '"/><path class="m-seam" d="M 27,78 L 57,96 L 87,78"/></g>');
-      parts.push('<circle id="mouse-move-ring" cx="57" cy="116" r="14" style="' + moveDisplay + '"/>');
-      parts.push('<circle id="mouse-vector-dot" cx="57" cy="116" r="4"/>');
+      parts.push('<path d="' + pShell + '" fill="rgba(6,10,20,0.42)" stroke="rgba(255,255,255,0.28)" stroke-width="1"/>');
+      parts.push('<g class="m-item' + activeM5 + keyIdleCls('MOUSE5') + '" data-code="MOUSE5"><ellipse class="v-bloom" cx="13" cy="71" rx="18" ry="24"/><path class="v-halo-far" d="' + pM5 + '"/><path class="v-halo" d="' + pM5 + '"/><path class="v-casing" d="' + pM5 + '"/><path class="v-shape" d="' + pM5 + '"/></g>');
+      parts.push('<g class="m-item' + activeM4 + keyIdleCls('MOUSE4') + '" data-code="MOUSE4"><ellipse class="v-bloom" cx="13" cy="97" rx="18" ry="24"/><path class="v-halo-far" d="' + pM4 + '"/><path class="v-halo" d="' + pM4 + '"/><path class="v-casing" d="' + pM4 + '"/><path class="v-shape" d="' + pM4 + '"/></g>');
+      parts.push('<g class="m-item' + activeM1 + keyIdleCls('MOUSE1') + '" data-code="MOUSE1"><ellipse class="v-bloom" cx="35" cy="34" rx="30" ry="38"/><path class="v-halo-far" d="' + pM1 + '"/><path class="v-halo" d="' + pM1 + '"/><path class="v-casing" d="' + pM1 + '"/><path class="v-shape" d="' + pM1 + '"/></g>');
+      parts.push('<g class="m-item' + activeM2 + keyIdleCls('MOUSE2') + '" data-code="MOUSE2"><ellipse class="v-bloom" cx="77" cy="34" rx="30" ry="38"/><path class="v-halo-far" d="' + pM2 + '"/><path class="v-halo" d="' + pM2 + '"/><path class="v-casing" d="' + pM2 + '"/><path class="v-shape" d="' + pM2 + '"/></g>');
+      parts.push('<rect x="50.4" y="18" width="11.2" height="32" rx="5.6" fill="rgba(3,6,14,0.85)"/>');
+      parts.push('<g class="m-item' + activeM3 + keyIdleCls('MOUSE3') + '" data-code="MOUSE3"><ellipse class="v-bloom" cx="56" cy="34" rx="16" ry="26"/><rect class="v-halo-far" x="52" y="20" width="8" height="28" rx="4"/><rect class="v-halo" x="52" y="20" width="8" height="28" rx="4"/><rect class="v-casing" x="52" y="20" width="8" height="28" rx="4"/><rect class="v-shape" x="52" y="20" width="8" height="28" rx="4"/><line class="m-seam" x1="53.6" y1="27.5" x2="58.4" y2="27.5"/><line class="m-seam" x1="53.6" y1="34" x2="58.4" y2="34"/><line class="m-seam" x1="53.6" y1="40.5" x2="58.4" y2="40.5"/></g>');
+      parts.push('<polygon id="wheel-up-tri" class="wheel-dir" points="56,10.5 52.8,15.2 59.2,15.2"/>');
+      parts.push('<polygon id="wheel-down-tri" class="wheel-dir" points="56,57.5 52.8,52.8 59.2,52.8"/>');
+      parts.push('<g class="m-item' + keyIdleCls('MOUSE_BODY') + '" data-code="MOUSE_BODY"><ellipse class="v-bloom" cx="56" cy="114" rx="58" ry="66"/><path class="v-halo-far" d="' + pBody + '"/><path class="v-halo" d="' + pBody + '"/><path class="v-casing" d="' + pBody + '"/><path class="v-shape" d="' + pBody + '"/><path class="m-seam" d="M 29,77 C 42,85 70,85 83,77"/></g>');
+      parts.push('<circle id="mouse-move-ring" cx="56" cy="114" r="14" style="' + moveDisplay + '"/>');
+      parts.push('<circle id="mouse-vector-dot" cx="56" cy="114" r="4"/>');
       parts.push('</g>');
     }
 
