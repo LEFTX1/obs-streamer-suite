@@ -268,26 +268,30 @@
   'use strict';
   var C = window.SuiteCore, W = window.SuiteWidgets, D = window.SUITE_DESIGN;
   var THEME_DEFAULTS = D.pulse.themes;
-  var DEFAULTS = { theme: 'neon', host: '', demo: false, fit: true, scale: 100, fontSize: 68, bgAlpha: -1, zoneColor: true, customColor: '#ff3b6b', midBpm: 92, highBpm: 105, showHeart: true, showEcg: true, showUnit: true, showMeta: true };
   var params = new URLSearchParams(location.search);
   var isObs = C.applyCleanObsClass();
+  var CLIENT_ID = 'pulse-' + Math.random().toString(36).slice(2, 10);
+  var pulseCfg = window.__PULSE_CONFIG__ || {};
+  var pulseProfile = pulseCfg.profile || params.get('profile') || 'obs';
+  var DEFAULTS = { theme: 'neon', host: '', demo: false, fit: true, scale: 100, fontSize: 68, bgAlpha: -1, zoneColor: true, customColor: '#ff3b6b', midBpm: 92, highBpm: 105, showHeart: true, showEcg: true, showUnit: true, showMeta: true };
   var settings = Object.assign({}, DEFAULTS);
   try { Object.assign(settings, JSON.parse(localStorage.getItem('miband_pulse_overlay_v1') || '{}')); } catch (e) {}
-  if (params.get('theme') && THEME_DEFAULTS[params.get('theme')]) settings.theme = params.get('theme');
-  if (params.get('host')) settings.host = params.get('host');
+  if (window.__PULSE_STYLE__ && typeof window.__PULSE_STYLE__ === 'object') Object.assign(settings, window.__PULSE_STYLE__);
+  var queryOverrides = {};
+  if (params.get('theme') && THEME_DEFAULTS[params.get('theme')]) queryOverrides.theme = settings.theme = params.get('theme');
+  if (params.get('host')) queryOverrides.host = settings.host = params.get('host');
   if (params.get('demo') === '1') settings.demo = true;
-  if (params.get('fit') === '0') settings.fit = false; else if (params.get('fit') === '1') settings.fit = true;
-  if (params.get('scale')) settings.scale = C.clamp(parseInt(params.get('scale'), 10) || 100, 50, 250);
-  if (params.get('font')) settings.fontSize = C.clamp(parseInt(params.get('font'), 10) || 68, 36, 220);
-  if (params.get('bg')) settings.bgAlpha = C.clamp(parseInt(params.get('bg'), 10) || 0, 0, 95);
-  if (params.get('zone') === '0') settings.zoneColor = false;
-  if (params.get('color')) settings.customColor = params.get('color');
-  if (params.get('heart') === '0') settings.showHeart = false;
-  if (params.get('ecg') === '0') settings.showEcg = false;
-  if (params.get('unit') === '0') settings.showUnit = false;
-  if (params.get('meta') === '0') settings.showMeta = false;
+  if (params.get('fit') === '0') queryOverrides.fit = settings.fit = false; else if (params.get('fit') === '1') queryOverrides.fit = settings.fit = true;
+  if (params.get('scale')) queryOverrides.scale = settings.scale = C.clamp(parseInt(params.get('scale'), 10) || 100, 50, 250);
+  if (params.get('font')) queryOverrides.fontSize = settings.fontSize = C.clamp(parseInt(params.get('font'), 10) || 68, 36, 220);
+  if (params.get('bg')) queryOverrides.bgAlpha = settings.bgAlpha = C.clamp(parseInt(params.get('bg'), 10) || 0, 0, 95);
+  if (params.get('zone') === '0') queryOverrides.zoneColor = settings.zoneColor = false;
+  if (params.get('color')) queryOverrides.customColor = settings.customColor = params.get('color');
+  if (params.get('heart') === '0') queryOverrides.showHeart = settings.showHeart = false;
+  if (params.get('ecg') === '0') queryOverrides.showEcg = settings.showEcg = false;
+  if (params.get('unit') === '0') queryOverrides.showUnit = settings.showUnit = false;
+  if (params.get('meta') === '0') queryOverrides.showMeta = settings.showMeta = false;
 
-  var pulseCfg = window.__PULSE_CONFIG__ || {};
   var state = { bpm: 0, smoothBpm: 72, stale: true, lastSeq: 0, lastUpdateMs: 0, phase: 0 };
   var root = document.documentElement, widgetEl = document.getElementById('widget'), bpmValEl = document.getElementById('bpm-val');
   var bpmUnitEl = document.getElementById('bpm-unit'), zoneMetaEl = document.getElementById('zone-meta'), heartSlotEl = document.getElementById('heart-slot');
@@ -297,7 +301,7 @@
   var statusDotEl = document.getElementById('status-dot'), statusTextEl = document.getElementById('status-text');
   var bars = [document.getElementById('tier-b1'), document.getElementById('tier-b2'), document.getElementById('tier-b3')];
   var ECG_LEN = 148, ecgRing = new Float32Array(ECG_LEN), ecgHead = 0, ecgW = 180, ecgH = 68, ecgScale = 1, ecgAccum = 0, ecgFlat = 0;
-  var lastVisKey = '', cachedAccent = '#38bdf8', activeWs = null, demoTimer = null, reconTimer = null, gen = 0;
+  var lastVisKey = '', cachedAccent = '#38bdf8', activeWs = null, demoTimer = null, reconTimer = null, saveStyleTimer = null, gen = 0;
 
   if (cloveAuraSvgEl) cloveAuraSvgEl.innerHTML = W.buildCloveAuraSvgMarkup('#38bdf8');
   var histCtrl = window.SuitePulseHistory.createHistoryController({
@@ -306,6 +310,35 @@
   });
 
   function saveSettings() { try { localStorage.setItem('miband_pulse_overlay_v1', JSON.stringify(settings)); } catch (e) {} }
+
+  function syncPanelUi() {
+    if (isObs) return;
+    document.querySelectorAll('#theme-grid [data-theme]').forEach(function (b) { b.classList.toggle('active', b.dataset.theme === settings.theme); });
+    document.getElementById('cfg-scale').value = settings.scale; document.getElementById('lbl-scale').textContent = settings.scale + '%';
+    document.getElementById('cfg-font').value = settings.fontSize; document.getElementById('lbl-font').textContent = settings.fontSize + 'px';
+    document.getElementById('cfg-bg').value = Math.max(0, settings.bgAlpha); document.getElementById('lbl-bg').textContent = Math.max(0, settings.bgAlpha) + '%';
+    document.getElementById('cfg-mid-bpm').value = settings.midBpm; document.getElementById('lbl-mid-bpm').textContent = settings.midBpm + ' BPM';
+    document.getElementById('cfg-high-bpm').value = settings.highBpm; document.getElementById('lbl-high-bpm').textContent = settings.highBpm + ' BPM';
+    document.getElementById('cfg-color').value = settings.customColor || '#ff3b6b';
+    [['cfg-heart', 'showHeart'], ['cfg-ecg', 'showEcg'], ['cfg-unit', 'showUnit'], ['cfg-meta', 'showMeta'], ['cfg-zone', 'zoneColor'], ['cfg-fit', 'fit'], ['cfg-demo', 'demo']].forEach(function (c) {
+      document.getElementById(c[0]).checked = !!settings[c[1]];
+    });
+  }
+
+  function pushStyle(immediate) {
+    saveSettings();
+    if (isObs) return;
+    var payload = Object.assign({}, settings, { profile: pulseProfile, editorId: CLIENT_ID });
+    if (activeWs && activeWs.readyState === 1) {
+      try { activeWs.send(JSON.stringify({ type: 'style', profile: pulseProfile, style: payload })); } catch (e) {}
+    }
+    clearTimeout(saveStyleTimer);
+    saveStyleTimer = setTimeout(function () {
+      fetch('/api/style?profile=' + encodeURIComponent(pulseProfile), {
+        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload)
+      }).catch(function () {});
+    }, immediate ? 0 : 75);
+  }
 
   function syncStyle() {
     var hr = C.resolveHrTier(state.bpm, settings, state.stale, '#818cf8');
@@ -337,7 +370,8 @@
     if (isObs && settings.fit) {
       var vw = window.innerWidth || 500, vh = window.innerHeight || 160;
       var wr = 5.45 - (settings.showHeart ? 0 : 1.75) - (settings.showEcg ? 0 : 2.55);
-      u = Math.max(24, Math.min(vw / Math.max(2.2, wr) * 0.94, vh / 2.02 * 0.94));
+      var fitMaxU = Math.max(24, Math.min(vw / Math.max(2.2, wr) * 0.94, vh / 2.02 * 0.94));
+      u = Math.min(baseU, fitMaxU);
     }
     root.style.setProperty('--u', u.toFixed(1) + 'px');
     heartSlotEl.classList.toggle('hidden', !settings.showHeart);
@@ -398,7 +432,10 @@
       if (myGen !== gen) return;
       try {
         var msg = JSON.parse(ev.data);
-        if (msg.type === 'style' && msg.style) { Object.assign(settings, msg.style); saveSettings(); syncStyle(); updateScale(); }
+        if (msg.type === 'style' && msg.style) {
+          if (!isObs && msg.style.editorId === CLIENT_ID) return;
+          Object.assign(settings, msg.style, queryOverrides); saveSettings(); syncPanelUi(); syncStyle(); updateScale();
+        }
         else if (!msg.type || msg.type === 'hr' || msg.type === 'heartrate' || msg.type === 'snapshot') applySnapshot(msg);
       } catch (e) {}
     };
@@ -446,7 +483,7 @@
   document.getElementById('history-btn').addEventListener('click', histCtrl.open);
   document.getElementById('theme-grid').addEventListener('click', function (e) {
     var b = e.target.closest('[data-theme]'); if (!b) return;
-    settings.theme = b.dataset.theme; saveSettings(); syncStyle(); updateScale();
+    settings.theme = b.dataset.theme; syncPanelUi(); syncStyle(); updateScale(); pushStyle(true);
   });
   document.querySelectorAll('[data-preview-bg]').forEach(function (b) {
     b.addEventListener('click', function () {
@@ -465,23 +502,23 @@
     C.copyText(location.origin + '/?obs=1', function (m) { document.getElementById('panel-toast').textContent = m; });
   });
   document.getElementById('btn-copy-url').addEventListener('click', function () { C.copyText(location.origin + '/?obs=1'); });
-  document.getElementById('btn-apply').addEventListener('click', function () { saveSettings(); syncStyle(); updateScale(); startTransport(); });
-  document.getElementById('btn-reset').addEventListener('click', function () { Object.assign(settings, DEFAULTS); saveSettings(); syncStyle(); updateScale(); });
+  document.getElementById('btn-apply').addEventListener('click', function () { pushStyle(true); syncStyle(); updateScale(); startTransport(); });
+  document.getElementById('btn-reset').addEventListener('click', function () { Object.assign(settings, DEFAULTS); syncPanelUi(); syncStyle(); updateScale(); pushStyle(true); });
   [['cfg-scale', 'scale', 'lbl-scale', '%'], ['cfg-font', 'fontSize', 'lbl-font', 'px'], ['cfg-bg', 'bgAlpha', 'lbl-bg', '%'], ['cfg-mid-bpm', 'midBpm', 'lbl-mid-bpm', ' BPM'], ['cfg-high-bpm', 'highBpm', 'lbl-high-bpm', ' BPM']].forEach(function (r) {
     document.getElementById(r[0]).addEventListener('input', function () {
       settings[r[1]] = Number(this.value); document.getElementById(r[2]).textContent = this.value + r[3];
-      saveSettings(); syncStyle(); updateScale();
+      syncStyle(); updateScale(); pushStyle(false);
     });
   });
   [['cfg-heart', 'showHeart'], ['cfg-ecg', 'showEcg'], ['cfg-unit', 'showUnit'], ['cfg-meta', 'showMeta'], ['cfg-zone', 'zoneColor'], ['cfg-fit', 'fit'], ['cfg-demo', 'demo']].forEach(function (c) {
     document.getElementById(c[0]).addEventListener('change', function () {
-      settings[c[1]] = this.checked; saveSettings(); syncStyle(); updateScale(); if (c[1] === 'demo') startTransport();
+      settings[c[1]] = this.checked; syncStyle(); updateScale(); if (c[1] === 'demo') startTransport(); else pushStyle(true);
     });
   });
-  document.getElementById('cfg-color').addEventListener('input', function () { settings.customColor = this.value; saveSettings(); syncStyle(); });
+  document.getElementById('cfg-color').addEventListener('input', function () { settings.customColor = this.value; syncStyle(); pushStyle(false); });
   window.addEventListener('resize', updateScale);
 
-  syncStyle(); updateScale(); startTransport(); requestAnimationFrame(renderLoop);
+  syncPanelUi(); syncStyle(); updateScale(); startTransport(); requestAnimationFrame(renderLoop);
 })();
 </script>
 </body>

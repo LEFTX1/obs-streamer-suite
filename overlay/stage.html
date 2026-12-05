@@ -311,6 +311,7 @@
         <div id="dock-footer">
           <label class="toggle-row"><span>抖音 UI 安全避让区</span><input type="checkbox" id="cfg-safe-zones" /></label>
           <label class="toggle-row"><span>启动时自动拉起透明层</span><input type="checkbox" id="cfg-auto-launch" /></label>
+          <button type="button" class="tb-btn" id="btn-sync-from-obs" style="justify-content:center;width:100%;">📥 从 OBS 复制参数</button>
           <button type="button" class="tb-btn" id="btn-reset-stage" style="justify-content:center;width:100%;">↺ 重置为推荐布局</button>
           <details class="guide-details">
             <summary>OBS / 抖音伴侣双端接入</summary>
@@ -736,10 +737,10 @@
   }
   function pushWs(msg) { if (wsConn && wsConn.readyState() === 1) wsConn.send(msg); }
   function pushConfig(immediate) { var p = Object.assign({}, cfg, { editorId: CLIENT_ID }); pushWs({ type: 'stage_config', config: p }); postDebounced('stage', '/api/stage-config', p, immediate); }
-  function pushCamConfig(slotName, patch, immediate) { var p = Object.assign({ editorId: CLIENT_ID }, patch); if (camSlots[slotName]) Object.assign(camSlots[slotName], p); pushWs({ type: 'cam_config', slot: slotName, config: p }); postDebounced(slotName === 'hand' ? 'camHand' : 'camMain', '/api/cam-config?slot=' + encodeURIComponent(slotName), p, immediate); }
-  function pushInputConfig(patch, immediate) { var p = Object.assign({ editorId: CLIENT_ID }, patch); Object.assign(inputCfg, p); pushWs({ type: 'input_config', config: p }); postDebounced('input', '/api/input-config', p, immediate); }
-  function pushGearConfig(patch, immediate) { var p = Object.assign({ editorId: CLIENT_ID }, patch); Object.assign(gearCfg, p); pushWs({ type: 'gear_config', config: p }); postDebounced('gear', '/api/gear-config', p, immediate); }
-  function pushPulseStyle(patch, immediate) { pulseStyle = Object.assign({}, pulseStyle, patch); pushWs({ type: 'style', style: pulseStyle }); postDebounced('pulse', '/api/style', pulseStyle, immediate); }
+  function pushCamConfig(slotName, patch, immediate) { var p = Object.assign({ editorId: CLIENT_ID, profile: 'companion' }, patch); if (camSlots[slotName]) Object.assign(camSlots[slotName], p); pushWs({ type: 'cam_config', profile: 'companion', slot: slotName, config: p }); postDebounced(slotName === 'hand' ? 'camHand' : 'camMain', '/api/cam-config?slot=' + encodeURIComponent(slotName) + '&profile=companion', p, immediate); }
+  function pushInputConfig(patch, immediate) { var p = Object.assign({ editorId: CLIENT_ID, profile: 'companion' }, patch); Object.assign(inputCfg, p); pushWs({ type: 'input_config', profile: 'companion', config: p }); postDebounced('input', '/api/input-config?profile=companion', p, immediate); }
+  function pushGearConfig(patch, immediate) { var p = Object.assign({ editorId: CLIENT_ID, profile: 'companion' }, patch); Object.assign(gearCfg, p); pushWs({ type: 'gear_config', profile: 'companion', config: p }); postDebounced('gear', '/api/gear-config?profile=companion', p, immediate); }
+  function pushPulseStyle(patch, immediate) { pulseStyle = Object.assign({}, pulseStyle, patch, { profile: 'companion', editorId: CLIENT_ID }); pushWs({ type: 'style', profile: 'companion', style: pulseStyle }); postDebounced('pulse', '/api/style?profile=companion', pulseStyle, immediate); }
 
   function sliderHtml(id, label, min, max, step, val, unit) {
     return '<div class="slider-row"><div class="slider-top"><span>' + label + '</span><span class="slider-val" id="lbl-' + id + '">' + val + (unit || '') + '</span></div>' +
@@ -1026,6 +1027,21 @@
     document.getElementById('btn-clean-preview').addEventListener('click', function () { this.classList.toggle('active', frameEl.classList.toggle('clean-preview')); });
     document.getElementById('cfg-safe-zones').addEventListener('change', function () { cfg.showSafeZones = this.checked; renderStageBoxes(); pushConfig(true); });
     document.getElementById('cfg-auto-launch').addEventListener('change', function () { cfg.autoLaunchNative = this.checked; pushConfig(true); });
+    document.getElementById('btn-sync-from-obs').addEventListener('click', function () {
+      fetch('/api/sync-profile', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ from: 'obs', to: 'companion' }) })
+        .then(function (r) { return r.json(); }).then(function (res) {
+          if (!res || !res.ok || !res.snapshot) return showToast('复制 OBS 参数失败');
+          var ap = res.snapshot;
+          if (ap.camMain) camSlots.main = Object.assign(camSlots.main || {}, ap.camMain);
+          if (ap.camHand) camSlots.hand = Object.assign(camSlots.hand || {}, ap.camHand);
+          if (ap.input) inputCfg = Object.assign(inputCfg || {}, ap.input);
+          if (ap.gear) gearCfg = Object.assign(gearCfg || {}, ap.gear);
+          if (ap.style) pulseStyle = Object.assign(pulseStyle || {}, ap.style);
+          inputIndex.lastSig.kbd = inputIndex.lastSig.mouse = '';
+          computeWidgetBaseSizes(); renderStageBoxes(); renderLayersDock(); renderInspector(); renderHrToolbarUi();
+          showToast('已从 OBS 复制最新组件参数（后续仍独立修改）');
+        }).catch(function () { showToast('复制 OBS 参数失败'); });
+    });
     document.getElementById('btn-reset-stage').addEventListener('click', function () { cfg.widgets = {}; normalizeStageWidgets(cfg); renderStageBoxes(); renderLayersDock(); renderInspector(); pushConfig(true); showToast('已恢复推荐位置布局'); });
 
     /* ---- Presets CRUD ---- */

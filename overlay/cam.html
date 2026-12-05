@@ -123,6 +123,7 @@
   var C = window.SuiteCore, W = window.SuiteWidgets, D = window.SUITE_DESIGN;
   var params = new URLSearchParams(location.search);
   var camSlot = (window.__CAM_SLOT__ || params.get('slot') || 'main').toLowerCase() === 'hand' ? 'hand' : 'main';
+  var camProfile = window.__PROFILE__ || params.get('profile') || 'obs';
   var isObs = C.applyCleanObsClass();
   if (params.get('chroma') === 'green') document.body.classList.add('chroma-green');
   document.querySelectorAll('#slot-switcher [data-slot]').forEach(function (a) { a.classList.toggle('active', a.dataset.slot === camSlot); });
@@ -164,7 +165,7 @@
     if (isObs) {
       var vw = window.innerWidth || cfg.w, vh = window.innerHeight || cfg.h;
       if (cfg.obsFit === 'fill') { camBoxEl.style.width = vw + 'px'; camBoxEl.style.height = vh + 'px'; }
-      else { var ar = cfg.w / cfg.h, fw = vw, fh = Math.round(vw / ar); if (fh > vh) { fh = vh; fw = Math.round(vh * ar); } camBoxEl.style.width = fw + 'px'; camBoxEl.style.height = fh + 'px'; }
+      else { var fit = Math.min(1, vw / Math.max(1, cfg.w), vh / Math.max(1, cfg.h)); camBoxEl.style.width = Math.round(cfg.w * fit) + 'px'; camBoxEl.style.height = Math.round(cfg.h * fit) + 'px'; }
     } else {
       var area = document.getElementById('canvas-area').getBoundingClientRect();
       var fit = Math.min(1, Math.max(120, area.width - 56) / cfg.w, Math.max(80, area.height - 56) / cfg.h);
@@ -191,7 +192,7 @@
     document.querySelectorAll('#badge-pos-grid [data-bpos]').forEach(function (b) { b.classList.toggle('active', b.dataset.bpos === cfg.badgePos); });
   }
 
-  var ws = C.connectSuiteWs('/ws?role=cam&slot=' + encodeURIComponent(camSlot) + (cfg.inputPulse ? '&inputPulse=1' : ''), function (d) {
+  var ws = C.connectSuiteWs('/ws?role=cam&profile=' + encodeURIComponent(camProfile) + '&slot=' + encodeURIComponent(camSlot) + (cfg.inputPulse ? '&inputPulse=1' : ''), function (d) {
     if (d.type === 'cam_config' && d.config && (!d.slot || d.slot === camSlot)) {
       if (d.config.editorId === CLIENT_ID) return;
       Object.assign(cfg, d.config); scaleBaseW = cfg.w; scaleBaseH = cfg.h; curPct = 100; syncUi(); applyBoxDims();
@@ -206,11 +207,11 @@
 
   function saveCfg(immediate) {
     if (isObs) return;
-    var payload = Object.assign({}, cfg, { slot: camSlot, editorId: CLIENT_ID, userEdited: true, updatedAt: Date.now() });
-    ws.send({ type: 'cam_config', slot: camSlot, config: payload });
+    var payload = Object.assign({}, cfg, { slot: camSlot, profile: camProfile, editorId: CLIENT_ID, userEdited: true, updatedAt: Date.now() });
+    ws.send({ type: 'cam_config', profile: camProfile, slot: camSlot, config: payload });
     clearTimeout(saveTimer);
     saveTimer = setTimeout(function () {
-      fetch('/api/cam-config?slot=' + encodeURIComponent(camSlot), { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) }).catch(function () {});
+      fetch('/api/cam-config?slot=' + encodeURIComponent(camSlot) + '&profile=' + encodeURIComponent(camProfile), { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) }).catch(function () {});
     }, immediate ? 0 : 70);
   }
 

@@ -5,7 +5,7 @@ import path from "node:path";
 import crypto from "node:crypto";
 import dgram from "node:dgram";
 import { fileURLToPath } from "node:url";
-import { createInputHub, DEFAULT_INPUT_CONFIG, sanitizeInputConfig } from "./lib/input-hub.mjs";
+import { createInputHub, DEFAULT_INPUT_CONFIG, sanitizeInputConfig, sanitizeProfile } from "./lib/input-hub.mjs";
 import { createNativeOverlayManager } from "./lib/native-overlay-manager.mjs";
 import { createHistoryStore } from "./lib/history-store.mjs";
 import { createWsReader, encodeWsText, writeWsFrame } from "./lib/ws-codec.mjs";
@@ -119,9 +119,10 @@ function sanitizeStyle(input, cur) {
   const rawHigh = Number.isFinite(Number(s.highBpm)) ? Math.max(80, Math.min(180, Math.round(Number(s.highBpm)))) : cur.highBpm;
   return {
     theme: VALID_THEMES.has(s.theme) ? s.theme : cur.theme,
-    scale: Number.isFinite(Number(s.scale)) ? Math.max(50, Math.min(200, Math.round(Number(s.scale)))) : cur.scale,
-    fontSize: Number.isFinite(Number(s.fontSize)) ? Math.max(36, Math.min(140, Math.round(Number(s.fontSize)))) : cur.fontSize,
+    scale: Number.isFinite(Number(s.scale)) ? Math.max(50, Math.min(250, Math.round(Number(s.scale)))) : cur.scale,
+    fontSize: Number.isFinite(Number(s.fontSize)) ? Math.max(36, Math.min(220, Math.round(Number(s.fontSize)))) : cur.fontSize,
     bgAlpha: Number.isFinite(Number(s.bgAlpha)) ? Math.max(-1, Math.min(95, Math.round(Number(s.bgAlpha)))) : cur.bgAlpha,
+    fit: typeof s.fit === "boolean" ? s.fit : (cur.fit !== false),
     zoneColor: typeof s.zoneColor === "boolean" ? s.zoneColor : cur.zoneColor,
     customColor: typeof s.customColor === "string" && /^#[0-9a-fA-F]{6}$/.test(s.customColor) ? s.customColor : cur.customColor,
     midBpm,
@@ -130,30 +131,58 @@ function sanitizeStyle(input, cur) {
     showEcg: typeof s.showEcg === "boolean" ? s.showEcg : cur.showEcg,
     showUnit: typeof s.showUnit === "boolean" ? s.showUnit : cur.showUnit,
     showMeta: typeof s.showMeta === "boolean" ? s.showMeta : cur.showMeta,
+    editorId: typeof s.editorId === "string" ? s.editorId.slice(0, 32) : "",
   };
 }
 
-const styleStore = createJsonConfigStore(
-  "style", path.join(HISTORY_DIR, "style-config.json"),
-  { theme: "neon", scale: 100, fontSize: 68, bgAlpha: -1, zoneColor: true, customColor: "#ff3b6b", midBpm: 92, highBpm: 105, showHeart: true, showEcg: true, showUnit: true, showMeta: true },
-  sanitizeStyle
-);
-const camStores = new Map();
-function getCamStore(slot = "main") {
-  const s = sanitizeCamSlot(slot);
-  if (!camStores.has(s)) {
-    const file = s === "main" ? "cam-config.json" : `cam-config-${s}.json`;
-    camStores.set(s, createJsonConfigStore(`cam:${s}`, path.join(HISTORY_DIR, file), defaultCamConfigForSlot(s), sanitizeCamConfig));
+const DEFAULT_STYLE = { theme: "neon", scale: 100, fontSize: 68, bgAlpha: -1, fit: true, zoneColor: true, customColor: "#ff3b6b", midBpm: 92, highBpm: 105, showHeart: true, showEcg: true, showUnit: true, showMeta: true, editorId: "" };
+const styleStores = new Map();
+function getStyleStore(profileRaw = "obs") {
+  const prof = sanitizeProfile(profileRaw);
+  if (!styleStores.has(prof)) {
+    const seed = prof === "companion" ? { ...getStyleStore("obs").get() } : { ...DEFAULT_STYLE };
+    const file = prof === "companion" ? "style-config-companion.json" : "style-config.json";
+    styleStores.set(prof, createJsonConfigStore(`style:${prof}`, path.join(HISTORY_DIR, file), seed, sanitizeStyle));
   }
-  return camStores.get(s);
+  return styleStores.get(prof);
 }
-getCamStore("main"); getCamStore("hand");
+getStyleStore("obs"); getStyleStore("companion");
 
-const gearStore = createJsonConfigStore(
-  "gear", path.join(HISTORY_DIR, "gear-config.json"),
-  { ...DEFAULT_GEAR_CONFIG, games: DEFAULT_GEAR_CONFIG.games.map((g) => ({ ...g })), peripherals: { ...DEFAULT_GEAR_CONFIG.peripherals }, stats: { ...DEFAULT_GEAR_CONFIG.stats }, pages: [...DEFAULT_GEAR_CONFIG.pages] },
-  sanitizeGearConfig
-);
+const camStores = new Map();
+function getCamStore(slot = "main", profileRaw = "obs") {
+  const s = sanitizeCamSlot(slot);
+  const prof = sanitizeProfile(profileRaw);
+  const key = `${s}:${prof}`;
+  if (!camStores.has(key)) {
+    const seed = prof === "companion" ? { ...getCamStore(s, "obs").get() } : defaultCamConfigForSlot(s);
+    const base = s === "main" ? "cam-config" : `cam-config-${s}`;
+    const file = prof === "companion" ? `${base}-companion.json` : `${base}.json`;
+    camStores.set(key, createJsonConfigStore(`cam:${key}`, path.join(HISTORY_DIR, file), seed, sanitizeCamConfig));
+  }
+  return camStores.get(key);
+}
+getCamStore("main", "obs"); getCamStore("hand", "obs");
+getCamStore("main", "companion"); getCamStore("hand", "companion");
+
+const cloneGearDefaults = (src) => ({
+  ...src,
+  games: (src.games || []).map((g) => ({ ...g })),
+  peripherals: { ...(src.peripherals || {}) },
+  stats: { ...(src.stats || {}) },
+  pages: [...(src.pages || [])],
+});
+const gearStores = new Map();
+function getGearStore(profileRaw = "obs") {
+  const prof = sanitizeProfile(profileRaw);
+  if (!gearStores.has(prof)) {
+    const seed = prof === "companion" ? cloneGearDefaults(getGearStore("obs").get()) : cloneGearDefaults(DEFAULT_GEAR_CONFIG);
+    const file = prof === "companion" ? "gear-config-companion.json" : "gear-config.json";
+    gearStores.set(prof, createJsonConfigStore(`gear:${prof}`, path.join(HISTORY_DIR, file), seed, sanitizeGearConfig));
+  }
+  return gearStores.get(prof);
+}
+getGearStore("obs"); getGearStore("companion");
+
 const stageStore = createJsonConfigStore(
   "stage", path.join(HISTORY_DIR, "stage-config.json"),
   { ...DEFAULT_STAGE_CONFIG, widgets: Object.fromEntries(Object.entries(DEFAULT_STAGE_CONFIG.widgets).map(([k, v]) => [k, { ...v }])) },
@@ -164,7 +193,7 @@ const historyStore = createHistoryStore({
   historyDir: HISTORY_DIR,
   historyFile: path.join(HISTORY_DIR, "pulse-history.csv"),
   maxPoints: 30000,
-  getStyle: () => styleStore.get(),
+  getStyle: () => getStyleStore("obs").get(),
 });
 historyStore.load();
 const historyFlushTimer = setInterval(() => void historyStore.flushAsync(), 3000);
@@ -175,21 +204,28 @@ const wsPhoneRelays = new Set();
 const sseClients = new Set();
 const waitResolvers = new Set();
 
-function broadcastRole(roles, obj, excludeSocket = null) {
+function broadcastRole(roles, obj, excludeSocket = null, profileRaw = null) {
+  const targetProf = profileRaw === null || profileRaw === undefined ? null : sanitizeProfile(profileRaw);
   let frame = null;
   for (const sock of wsViewers) {
     if (sock === excludeSocket) continue;
     const role = sock._wsRole || "all";
-    if (roles && !roles.has(role) && role !== "stage" && role !== "overlay" && role !== "all") continue;
+    if (roles && roles.size > 0 && !roles.has(role) && role !== "stage" && role !== "overlay" && role !== "all") continue;
+    if (targetProf && (sock._wsProfile || "obs") !== targetProf) continue;
     if (!frame) frame = encodeWsText(JSON.stringify(obj));
     writeWsFrame(wsViewers, sock, frame);
   }
 }
 
-function broadcastStyle(excludeSocket = null) {
-  const frame = encodeWsText(JSON.stringify({ type: "style", style: styleStore.get() }));
-  for (const s of wsViewers) if (s !== excludeSocket) writeWsFrame(wsViewers, s, frame);
-  for (const s of wsPhoneRelays) if (s !== excludeSocket) writeWsFrame(wsPhoneRelays, s, frame);
+function broadcastStyle(profileRaw = "obs", excludeSocket = null) {
+  const profile = sanitizeProfile(profileRaw);
+  const frame = encodeWsText(JSON.stringify({ type: "style", profile, style: getStyleStore(profile).get() }));
+  for (const s of wsViewers) {
+    if (s !== excludeSocket && (s._wsProfile || "obs") === profile) writeWsFrame(wsViewers, s, frame);
+  }
+  if (profile === "obs") {
+    for (const s of wsPhoneRelays) if (s !== excludeSocket) writeWsFrame(wsPhoneRelays, s, frame);
+  }
 }
 
 function broadcastSnapshot() {
@@ -213,9 +249,12 @@ function broadcastSnapshot() {
 function broadcastViewerJson(obj, excludeSocket = null) {
   const t = obj && typeof obj.type === "string" ? obj.type : "";
   const isInput = t.startsWith("input_");
+  const isInputCfg = t === "input_config";
+  const cfgProf = isInputCfg ? sanitizeProfile(obj.profile) : null;
   let frame = null;
   for (const sock of wsViewers) {
     if (sock === excludeSocket) continue;
+    if (cfgProf && (sock._wsProfile || "obs") !== cfgProf) continue;
     const role = sock._wsRole || "all";
     if (role === "pulse") continue;
     const match = isInput
@@ -245,7 +284,7 @@ const presetSanitizers = {
   cam: (slot, r) => (r && typeof r === "object" ? sanitizeCamConfig(r, defaultCamConfigForSlot(slot)) : null),
   input: (r) => (r && typeof r === "object" ? sanitizeInputConfig(r, DEFAULT_INPUT_CONFIG) : null),
   gear: (r) => (r && typeof r === "object" ? sanitizeGearConfig(r, DEFAULT_GEAR_CONFIG) : null),
-  style: (r) => (r && typeof r === "object" ? sanitizeStyle(r, styleStore.get()) : null),
+  style: (r) => (r && typeof r === "object" ? sanitizeStyle(r, getStyleStore("companion").get()) : null),
 };
 let stagePresetStore = { version: 1, activePresetId: "", presets: [] };
 try {
@@ -266,14 +305,15 @@ function saveStagePresets() {
   }
 }
 
-function capturePresetSnapshot() {
+function capturePresetSnapshot(profileRaw = "companion") {
+  const prof = sanitizeProfile(profileRaw);
   return JSON.parse(JSON.stringify({
     stage: stageStore.get(),
-    camMain: getCamStore("main").get(),
-    camHand: getCamStore("hand").get(),
-    input: inputHub.getConfig(),
-    gear: gearStore.get(),
-    style: styleStore.get(),
+    camMain: getCamStore("main", prof).get(),
+    camHand: getCamStore("hand", prof).get(),
+    input: inputHub.getConfig(prof),
+    gear: getGearStore(prof).get(),
+    style: getStyleStore(prof).get(),
   }));
 }
 
@@ -386,17 +426,18 @@ const server = http.createServer(async (req, res) => {
     if (req.method === "HEAD") { res.end(""); return; }
     if (!cached.utf8) cached.utf8 = cached.data.toString("utf8");
     const host = req.headers.host || `127.0.0.1:${PORT}`;
+    const pageProf = sanitizeProfile(url.searchParams.get("profile"));
     if (file === "index.html") {
-      res.end(cached.utf8.replace("<!--PULSE_CONFIG-->", `<script>window.__PULSE_CONFIG__={host:"${host}",wsUrl:"ws://${host}/ws?role=pulse",sseUrl:"/events",pollUrl:"/heartrate",jsonpUrl:"/heartrate.js",camUrl:"/cam",inputUrl:"/input"};</script>`));
+      res.end(cached.utf8.replace("<!--PULSE_CONFIG-->", `<script>window.__PULSE_CONFIG__={host:"${host}",profile:"${pageProf}",wsUrl:"ws://${host}/ws?role=pulse&profile=${pageProf}",sseUrl:"/events",pollUrl:"/heartrate",jsonpUrl:"/heartrate.js",camUrl:"/cam",inputUrl:"/input"};window.__PULSE_STYLE__=${safeJson(getStyleStore(pageProf).get())};</script>`));
     } else if (file === "cam.html") {
       const slot = sanitizeCamSlot(url.searchParams.get("slot"));
-      res.end(cached.utf8.replace("<!--CAM_CONFIG-->", `<script>window.__CAM_SLOT__=${safeJson(slot)};window.__CAM_CONFIG__=${safeJson(getCamStore(slot).get())};window.__PULSE_SNAPSHOT__=${currentSnapshotJson.replace(/</g, "\\u003c")};window.__PULSE_STYLE__=${safeJson(styleStore.get())};</script>`));
+      res.end(cached.utf8.replace("<!--CAM_CONFIG-->", `<script>window.__PROFILE__=${safeJson(pageProf)};window.__CAM_SLOT__=${safeJson(slot)};window.__CAM_CONFIG__=${safeJson(getCamStore(slot, pageProf).get())};window.__PULSE_SNAPSHOT__=${currentSnapshotJson.replace(/</g, "\\u003c")};window.__PULSE_STYLE__=${safeJson(getStyleStore(pageProf).get())};</script>`));
     } else if (file === "gear.html") {
-      res.end(cached.utf8.replace("<!--GEAR_CONFIG-->", `<script>window.__GEAR_CONFIG__=${safeJson(gearStore.get())};window.__INPUT_STATUS__=${safeJson(inputHub.getStatusSnapshot())};window.__PULSE_SNAPSHOT__=${currentSnapshotJson.replace(/</g, "\\u003c")};window.__PULSE_STYLE__=${safeJson(styleStore.get())};</script>`));
+      res.end(cached.utf8.replace("<!--GEAR_CONFIG-->", `<script>window.__PROFILE__=${safeJson(pageProf)};window.__GEAR_CONFIG__=${safeJson(getGearStore(pageProf).get())};window.__INPUT_STATUS__=${safeJson(inputHub.getStatusSnapshot())};window.__PULSE_SNAPSHOT__=${currentSnapshotJson.replace(/</g, "\\u003c")};window.__PULSE_STYLE__=${safeJson(getStyleStore(pageProf).get())};</script>`));
     } else if (file === "input.html") {
-      res.end(cached.utf8.replace("<!--INPUT_CONFIG-->", `<script>window.__INPUT_CONFIG__=${safeJson(inputHub.getConfig())};window.__INPUT_STATUS__=${safeJson(inputHub.getStatusSnapshot())};window.__PULSE_SNAPSHOT__=${currentSnapshotJson.replace(/</g, "\\u003c")};window.__PULSE_STYLE__=${safeJson(styleStore.get())};</script>`));
+      res.end(cached.utf8.replace("<!--INPUT_CONFIG-->", `<script>window.__PROFILE__=${safeJson(pageProf)};window.__INPUT_CONFIG__=${safeJson(inputHub.getConfig(pageProf))};window.__INPUT_STATUS__=${safeJson(inputHub.getStatusSnapshot())};window.__PULSE_SNAPSHOT__=${currentSnapshotJson.replace(/</g, "\\u003c")};window.__PULSE_STYLE__=${safeJson(getStyleStore(pageProf).get())};</script>`));
     } else {
-      res.end(cached.utf8.replace("<!--STAGE_CONFIG-->", `<script>window.__STAGE_PRESETS__=${safeJson(stagePresetStore)};window.__STAGE_CONFIG__=${safeJson(stageStore.get())};window.__GEAR_CONFIG__=${safeJson(gearStore.get())};window.__CAM_SLOTS__=${safeJson({ main: getCamStore("main").get(), hand: getCamStore("hand").get() })};window.__INPUT_CONFIG__=${safeJson(inputHub.getConfig())};window.__NATIVE_OVERLAY_STATUS__=${safeJson(nativeOverlayMgr.getStatus())};window.__PULSE_SNAPSHOT__=${currentSnapshotJson.replace(/</g, "\\u003c")};window.__PULSE_STYLE__=${safeJson(styleStore.get())};</script>`));
+      res.end(cached.utf8.replace("<!--STAGE_CONFIG-->", `<script>window.__PROFILE__="companion";window.__STAGE_PRESETS__=${safeJson(stagePresetStore)};window.__STAGE_CONFIG__=${safeJson(stageStore.get())};window.__GEAR_CONFIG__=${safeJson(getGearStore("companion").get())};window.__CAM_SLOTS__=${safeJson({ main: getCamStore("main", "companion").get(), hand: getCamStore("hand", "companion").get() })};window.__INPUT_CONFIG__=${safeJson(inputHub.getConfig("companion"))};window.__NATIVE_OVERLAY_STATUS__=${safeJson(nativeOverlayMgr.getStatus())};window.__PULSE_SNAPSHOT__=${currentSnapshotJson.replace(/</g, "\\u003c")};window.__PULSE_STYLE__=${safeJson(getStyleStore("companion").get())};</script>`));
     }
     return;
   }
@@ -439,28 +480,58 @@ const server = http.createServer(async (req, res) => {
     const snap = body.type === "snapshot" && body.data ? body.data : body;
     console.log(`[HTTP PUSH] from ${req.socket.remoteAddress} bpm=${snap.bpm}`);
     setMockEnabled(false); applyIncomingSnapshot(snap);
-    sendJson(res, 200, { ok: true, seq: current.seq, style: styleStore.get() }); return;
+    sendJson(res, 200, { ok: true, seq: current.seq, style: getStyleStore("obs").get() }); return;
   }
   if (p === "/api/style") {
-    if (req.method === "POST" && styleStore.update(await readJsonBody(req))) broadcastStyle();
-    sendJson(res, 200, styleStore.get()); return;
+    let prof = sanitizeProfile(url.searchParams.get("profile"));
+    if (req.method === "POST") {
+      const body = await readJsonBody(req);
+      if (body && typeof body.profile === "string") prof = sanitizeProfile(body.profile);
+      if (getStyleStore(prof).update(body)) broadcastStyle(prof);
+    }
+    sendJson(res, 200, getStyleStore(prof).get()); return;
   }
   if (p === "/api/cam-config") {
     let slot = sanitizeCamSlot(url.searchParams.get("slot"));
+    let prof = sanitizeProfile(url.searchParams.get("profile"));
     if (req.method === "POST") {
       const body = await readJsonBody(req);
       if (body && typeof body.slot === "string") slot = sanitizeCamSlot(body.slot);
-      if (getCamStore(slot).update(body)) broadcastRole(new Set(["cam"]), { type: "cam_config", slot, config: getCamStore(slot).get() });
+      if (body && typeof body.profile === "string") prof = sanitizeProfile(body.profile);
+      if (getCamStore(slot, prof).update(body)) broadcastRole(new Set(["cam"]), { type: "cam_config", profile: prof, slot, config: getCamStore(slot, prof).get() }, null, prof);
     }
-    sendJson(res, 200, getCamStore(slot).get()); return;
+    sendJson(res, 200, getCamStore(slot, prof).get()); return;
   }
   if (p === "/api/gear-config") {
-    if (req.method === "POST" && gearStore.update(await readJsonBody(req))) broadcastRole(new Set(["gear"]), { type: "gear_config", config: gearStore.get() });
-    sendJson(res, 200, gearStore.get()); return;
+    let prof = sanitizeProfile(url.searchParams.get("profile"));
+    if (req.method === "POST") {
+      const body = await readJsonBody(req);
+      if (body && typeof body.profile === "string") prof = sanitizeProfile(body.profile);
+      if (getGearStore(prof).update(body)) broadcastRole(new Set(["gear"]), { type: "gear_config", profile: prof, config: getGearStore(prof).get() }, null, prof);
+    }
+    sendJson(res, 200, getGearStore(prof).get()); return;
   }
   if (p === "/api/stage-config") {
-    if (req.method === "POST" && stageStore.update(await readJsonBody(req))) broadcastRole(new Set(), { type: "stage_config", config: stageStore.get() });
+    if (req.method === "POST" && stageStore.update(await readJsonBody(req))) broadcastRole(new Set(), { type: "stage_config", config: stageStore.get() }, null, "companion");
     sendJson(res, 200, stageStore.get()); return;
+  }
+  if (p === "/api/sync-profile" && req.method === "POST") {
+    const body = (await readJsonBody(req)) || {};
+    const src = sanitizeProfile(body.from || "obs");
+    const dst = sanitizeProfile(body.to || "companion");
+    if (src !== dst) {
+      for (const slot of ["main", "hand"]) {
+        if (getCamStore(slot, dst).update({ ...getCamStore(slot, src).get(), editorId: "" })) {
+          broadcastRole(new Set(["cam"]), { type: "cam_config", profile: dst, slot, config: getCamStore(slot, dst).get() }, null, dst);
+        }
+      }
+      inputHub.updateConfig({ ...inputHub.getConfig(src), editorId: "" }, null, dst);
+      if (getGearStore(dst).update({ ...getGearStore(src).get(), editorId: "" })) {
+        broadcastRole(new Set(["gear"]), { type: "gear_config", profile: dst, config: getGearStore(dst).get() }, null, dst);
+      }
+      if (getStyleStore(dst).update({ ...getStyleStore(src).get(), editorId: "" })) broadcastStyle(dst);
+    }
+    sendJson(res, 200, { ok: true, from: src, to: dst, snapshot: capturePresetSnapshot(dst) }); return;
   }
 
   if (p === "/api/stage-presets" && req.method === "GET") { sendJson(res, 200, { ok: true, ...stagePresetStore }); return; }
@@ -490,13 +561,13 @@ const server = http.createServer(async (req, res) => {
     const preset = id ? stagePresetStore.presets.find((x) => x.id === id) : null;
     if (!preset) { sendJson(res, 404, { ok: false, error: "预设不存在" }); return; }
     const snap = preset.snapshot || {};
-    if (snap.stage && stageStore.update({ ...snap.stage, editorId: "" })) broadcastRole(null, { type: "stage_config", config: stageStore.get() });
+    if (snap.stage && stageStore.update({ ...snap.stage, editorId: "" })) broadcastRole(null, { type: "stage_config", config: stageStore.get() }, null, "companion");
     for (const [slot, key] of [["main", "camMain"], ["hand", "camHand"]]) {
-      if (snap[key] && getCamStore(slot).update({ ...snap[key], editorId: "" })) broadcastRole(new Set(["cam"]), { type: "cam_config", slot, config: getCamStore(slot).get() });
+      if (snap[key] && getCamStore(slot, "companion").update({ ...snap[key], editorId: "" })) broadcastRole(new Set(["cam"]), { type: "cam_config", profile: "companion", slot, config: getCamStore(slot, "companion").get() }, null, "companion");
     }
-    if (snap.input) inputHub.updateConfig({ ...snap.input, editorId: "" }, null);
-    if (snap.gear && gearStore.update({ ...snap.gear, editorId: "" })) broadcastRole(new Set(["gear"]), { type: "gear_config", config: gearStore.get() });
-    if (snap.style && styleStore.update(snap.style)) broadcastStyle();
+    if (snap.input) inputHub.updateConfig({ ...snap.input, editorId: "" }, null, "companion");
+    if (snap.gear && getGearStore("companion").update({ ...snap.gear, editorId: "" })) broadcastRole(new Set(["gear"]), { type: "gear_config", profile: "companion", config: getGearStore("companion").get() }, null, "companion");
+    if (snap.style && getStyleStore("companion").update({ ...snap.style, editorId: "" })) broadcastStyle("companion");
     stagePresetStore.activePresetId = preset.id;
     saveStagePresets(); broadcastRole(null, { type: "stage_presets", store: stagePresetStore });
     sendJson(res, 200, { ok: true, preset, applied: capturePresetSnapshot(), ...stagePresetStore }); return;
@@ -543,8 +614,13 @@ const server = http.createServer(async (req, res) => {
     sendJson(res, 200, { editMode: stageStore.get().editMode, stage: stageStore.get(), overlay: nativeOverlayMgr.getStatus() }); return;
   }
   if (p === "/api/input-config") {
-    if (req.method === "POST") inputHub.updateConfig(await readJsonBody(req));
-    sendJson(res, 200, inputHub.getConfig()); return;
+    let prof = sanitizeProfile(url.searchParams.get("profile"));
+    if (req.method === "POST") {
+      const body = await readJsonBody(req);
+      if (body && typeof body.profile === "string") prof = sanitizeProfile(body.profile);
+      inputHub.updateConfig(body, null, prof);
+    }
+    sendJson(res, 200, inputHub.getConfig(prof)); return;
   }
   if (p === "/api/input-status") { sendJson(res, 200, inputHub.getStatusSnapshot()); return; }
   if (p === "/api/input-event") {
@@ -602,11 +678,11 @@ server.on("upgrade", (req, socket) => {
   if (url.pathname === "/ws-input") { inputHub.attachAgentSocket(socket, createWsReader); return; }
   if (url.pathname === "/ws-relay") {
     wsPhoneRelays.add(socket);
-    socket.write(encodeWsText(JSON.stringify({ type: "style", style: styleStore.get() })));
+    socket.write(encodeWsText(JSON.stringify({ type: "style", profile: "obs", style: getStyleStore("obs").get() })));
     const reader = createWsReader((text) => {
       try {
         const msg = JSON.parse(text);
-        if (msg.type === "style" && msg.style && styleStore.update(msg.style)) broadcastStyle(socket);
+        if (msg.type === "style" && msg.style && getStyleStore("obs").update(msg.style)) broadcastStyle("obs", socket);
         else if (msg.type === "snapshot" && msg.data) { setMockEnabled(false); applyIncomingSnapshot(msg.data); }
         else if (typeof msg.bpm === "number" || typeof msg.heart_rate === "number") { setMockEnabled(false); applyIncomingSnapshot(msg); }
       } catch {}
@@ -618,25 +694,28 @@ server.on("upgrade", (req, socket) => {
   }
 
   const role = url.searchParams.get("role") || "all";
+  const profileParam = url.searchParams.get("profile");
+  const wsProfile = profileParam ? sanitizeProfile(profileParam) : (role === "stage" || role === "overlay" ? "companion" : "obs");
   socket._wsRole = role;
+  socket._wsProfile = wsProfile;
   socket._wantsCamInputPulse = url.searchParams.get("inputPulse") === "1";
   wsViewers.add(socket);
   if (!currentSnapshotWsFrame) currentSnapshotWsFrame = encodeWsText(currentSnapshotJson);
   socket.write(currentSnapshotWsFrame);
-  socket.write(encodeWsText(JSON.stringify({ type: "style", style: styleStore.get() })));
+  socket.write(encodeWsText(JSON.stringify({ type: "style", profile: wsProfile, style: getStyleStore(wsProfile).get() })));
   if (role === "cam") {
     const slot = sanitizeCamSlot(url.searchParams.get("slot"));
-    socket.write(encodeWsText(JSON.stringify({ type: "cam_config", slot, config: getCamStore(slot).get() })));
+    socket.write(encodeWsText(JSON.stringify({ type: "cam_config", profile: wsProfile, slot, config: getCamStore(slot, wsProfile).get() })));
   } else if (role === "stage" || role === "overlay" || role === "all") {
-    socket.write(encodeWsText(JSON.stringify({ type: "cam_config", slot: "main", config: getCamStore("main").get() })));
-    socket.write(encodeWsText(JSON.stringify({ type: "cam_config", slot: "hand", config: getCamStore("hand").get() })));
+    socket.write(encodeWsText(JSON.stringify({ type: "cam_config", profile: wsProfile, slot: "main", config: getCamStore("main", wsProfile).get() })));
+    socket.write(encodeWsText(JSON.stringify({ type: "cam_config", profile: wsProfile, slot: "hand", config: getCamStore("hand", wsProfile).get() })));
   }
   if (role === "input" || role === "stage" || role === "overlay" || role === "all") {
-    for (const obj of inputHub.getInitialWsFrames()) socket.write(encodeWsText(JSON.stringify(obj)));
+    for (const obj of inputHub.getInitialWsFrames(wsProfile)) socket.write(encodeWsText(JSON.stringify(obj)));
   } else if (role === "gear") {
     socket.write(encodeWsText(JSON.stringify({ type: "input_status", status: inputHub.getStatusSnapshot() })));
   }
-  if (role === "gear" || role === "stage" || role === "overlay" || role === "all") socket.write(encodeWsText(JSON.stringify({ type: "gear_config", config: gearStore.get() })));
+  if (role === "gear" || role === "stage" || role === "overlay" || role === "all") socket.write(encodeWsText(JSON.stringify({ type: "gear_config", profile: wsProfile, config: getGearStore(wsProfile).get() })));
   if (role === "stage" || role === "overlay" || role === "all") {
     socket.write(encodeWsText(JSON.stringify({ type: "stage_config", config: stageStore.get() })));
     socket.write(encodeWsText(JSON.stringify({ type: "stage_presets", store: stagePresetStore })));
@@ -646,13 +725,14 @@ server.on("upgrade", (req, socket) => {
   const reader = createWsReader((text) => {
     try {
       const m = JSON.parse(text);
-      if (m.type === "style" && m.style && styleStore.update(m.style, { asyncSave: true })) broadcastStyle(socket);
+      const targetProf = m.profile ? sanitizeProfile(m.profile) : wsProfile;
+      if (m.type === "style" && m.style && getStyleStore(targetProf).update(m.style, { asyncSave: true })) broadcastStyle(targetProf, socket);
       else if (m.type === "cam_config" && m.config) {
         const slot = sanitizeCamSlot(m.slot || m.config.slot);
-        if (getCamStore(slot).update(m.config, { asyncSave: true })) broadcastRole(new Set(["cam"]), { type: "cam_config", slot, config: getCamStore(slot).get() }, socket);
-      } else if (m.type === "input_config" && m.config) inputHub.updateConfig(m.config, socket);
-      else if (m.type === "gear_config" && m.config && gearStore.update(m.config, { asyncSave: true })) broadcastRole(new Set(["gear"]), { type: "gear_config", config: gearStore.get() }, socket);
-      else if (m.type === "stage_config" && m.config && stageStore.update(m.config, { asyncSave: true })) broadcastRole(null, { type: "stage_config", config: stageStore.get() }, socket);
+        if (getCamStore(slot, targetProf).update(m.config, { asyncSave: true })) broadcastRole(new Set(["cam"]), { type: "cam_config", profile: targetProf, slot, config: getCamStore(slot, targetProf).get() }, socket, targetProf);
+      } else if (m.type === "input_config" && m.config) inputHub.updateConfig(m.config, socket, targetProf);
+      else if (m.type === "gear_config" && m.config && getGearStore(targetProf).update(m.config, { asyncSave: true })) broadcastRole(new Set(["gear"]), { type: "gear_config", profile: targetProf, config: getGearStore(targetProf).get() }, socket, targetProf);
+      else if (m.type === "stage_config" && m.config && stageStore.update(m.config, { asyncSave: true })) broadcastRole(null, { type: "stage_config", config: stageStore.get() }, socket, "companion");
       else if (m.type === "input_event" || m.type === "clear_all") inputHub.handleAgentPayload(m, "ws-test");
       else if (m.type === "music_state" || m.type === "danmaku_event" || m.type === "highlight_event") broadcastViewerJson(m, socket);
       else if (m.type === "command") { const f = encodeWsText(JSON.stringify(m)); for (const p of wsPhoneRelays) if (!p.destroyed) p.write(f); }

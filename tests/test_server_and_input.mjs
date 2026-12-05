@@ -412,10 +412,12 @@ test("unified overlay server integrates /, /cam, /input, /ws-input, and /api/inp
     assert.equal(health.port, port);
 
     const viewer = await connectTestWs(port, "/ws");
+    const stageViewer = await connectTestWs(port, "/ws?role=stage");
     const pulseViewer = await connectTestWs(port, "/ws?role=pulse");
     const agent = await connectTestWs(port, "/ws-input");
     try {
       await viewer.waitFor((m) => m.type === "input_config");
+      await stageViewer.waitFor((m) => m.type === "stage_config");
       agent.sendJson({
         type: "agent_hello",
         pid: 8888,
@@ -512,7 +514,39 @@ test("unified overlay server integrates /, /cam, /input, /ws-input, and /api/inp
         body: JSON.stringify({ widgets: { gear: { x: 1420, y: 80 } } }),
       })).json();
       assert.equal(stagePost.widgets.gear.x, 1420);
-      await viewer.waitFor((m) => m.type === "stage_config" && m.config?.widgets?.gear?.x === 1420);
+      await stageViewer.waitFor((m) => m.type === "stage_config" && m.config?.widgets?.gear?.x === 1420);
+
+      // Verify OBS vs Companion profile isolation on WS + HTTP + shared live input events
+      await fetch(`${base}/api/style?profile=companion`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ fontSize: 108, theme: "cyber" }),
+      });
+      await stageViewer.waitFor((m) => m.type === "style" && m.profile === "companion" && m.style?.fontSize === 108);
+      const obsStyleAfter = await (await fetch(`${base}/api/style?profile=obs`)).json();
+      assert.notEqual(obsStyleAfter.fontSize, 108, "Companion style edit must NOT overwrite OBS style");
+      assert.ok(!pulseViewer.messages.some((m) => m.type === "style" && m.style?.fontSize === 108), "OBS pulse WS must NOT receive companion style");
+
+      // Both OBS and Companion still receive live hardware input_event
+      agent.sendJson({ type: "input_event", kind: "key", code: "Q", down: true, ts: Date.now() });
+      await stageViewer.waitFor((m) => m.type === "input_event" && m.code === "Q" && m.down === true);
+
+      // Sync OBS -> Companion on demand without coupling future edits
+      const syncRes = await (await fetch(`${base}/api/sync-profile`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ from: "obs", to: "companion" }),
+      })).json();
+      assert.equal(syncRes.ok, true);
+      const compAfterSync = await (await fetch(`${base}/api/gear-config?profile=companion`)).json();
+      assert.equal(compAfterSync.stats.wins, 3);
+      await fetch(`${base}/api/gear-config?profile=obs`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ width: 510 }),
+      });
+      const compWidthLater = await (await fetch(`${base}/api/gear-config?profile=companion`)).json();
+      assert.notEqual(compWidthLater.width, 510, "Edits after /api/sync-profile remain independent");
 
       const pulseSeenTypes = pulseViewer.messages.map((m) => m && m.type).filter(Boolean);
       assert.ok(pulseSeenTypes.includes("style"));
@@ -530,6 +564,7 @@ test("unified overlay server integrates /, /cam, /input, /ws-input, and /api/inp
     } finally {
       agent.close();
       pulseViewer.close();
+      stageViewer.close();
       viewer.close();
     }
   } finally {
@@ -761,10 +796,11 @@ test("stage-presets save, apply, rename, delete persist across server restart", 
       return { status: res.status, data: await res.json() };
     };
 
-    await postJson(`${base1}/api/cam-config?slot=main`, { thick: 12, corner: "round", c1: "#22d3ee" });
-    await postJson(`${base1}/api/input-config`, { borderWidth: 3.5, slant: 6, layout: "ow-combat" });
-    await postJson(`${base1}/api/gear-config`, { width: 420, displayMode: "card" });
-    await postJson(`${base1}/api/style`, { fontSize: 82, theme: "cyber" });
+    await postJson(`${base1}/api/cam-config?slot=main&profile=obs`, { thick: 5, corner: "chamfer", c1: "#ff0033" });
+    await postJson(`${base1}/api/cam-config?slot=main&profile=companion`, { thick: 12, corner: "round", c1: "#22d3ee" });
+    await postJson(`${base1}/api/input-config?profile=companion`, { borderWidth: 3.5, slant: 6, layout: "ow-combat" });
+    await postJson(`${base1}/api/gear-config?profile=companion`, { width: 420, displayMode: "card" });
+    await postJson(`${base1}/api/style?profile=companion`, { fontSize: 82, theme: "cyber" });
     await postJson(`${base1}/api/stage-config`, {
       widgets: { ...DEFAULT_STAGE_CONFIG.widgets, "input-kbd": { enabled: true, x: 222, y: 711, scale: 1.25 } },
     });
@@ -775,10 +811,10 @@ test("stage-presets save, apply, rename, delete persist across server restart", 
     const pid = saveRes.data.preset.id;
     assert.equal(saveRes.data.activePresetId, pid);
 
-    await postJson(`${base1}/api/cam-config?slot=main`, { thick: 3, corner: "sharp", c1: "#ffffff" });
-    await postJson(`${base1}/api/input-config`, { borderWidth: 1, slant: 0, layout: "ultra-slim" });
-    await postJson(`${base1}/api/gear-config`, { width: 260, displayMode: "bare" });
-    await postJson(`${base1}/api/style`, { fontSize: 48, theme: "neon" });
+    await postJson(`${base1}/api/cam-config?slot=main&profile=companion`, { thick: 3, corner: "sharp", c1: "#ffffff" });
+    await postJson(`${base1}/api/input-config?profile=companion`, { borderWidth: 1, slant: 0, layout: "ultra-slim" });
+    await postJson(`${base1}/api/gear-config?profile=companion`, { width: 260, displayMode: "bare" });
+    await postJson(`${base1}/api/style?profile=companion`, { fontSize: 48, theme: "neon" });
     await postJson(`${base1}/api/stage-config`, {
       widgets: { ...DEFAULT_STAGE_CONFIG.widgets, "input-kbd": { enabled: true, x: 999, y: 111, scale: 0.7 } },
     });
@@ -786,6 +822,8 @@ test("stage-presets save, apply, rename, delete persist across server restart", 
     const applyRes = await postJson(`${base1}/api/stage-presets/apply`, { id: pid });
     assert.equal(applyRes.status, 200);
     assert.equal(applyRes.data.ok, true);
+    const obsCamStillIntact = await (await fetch(`${base1}/api/cam-config?slot=main&profile=obs`)).json();
+    assert.equal(obsCamStillIntact.thick, 5, "Applying companion preset must not touch OBS cam");
     assert.equal(applyRes.data.applied.camMain.thick, 12);
     assert.equal(applyRes.data.applied.camMain.corner, "round");
     assert.equal(applyRes.data.applied.camMain.c1, "#22d3ee");

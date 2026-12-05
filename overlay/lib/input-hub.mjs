@@ -57,6 +57,10 @@ function isHexColor(s) {
   return typeof s === "string" && /^#[0-9a-fA-F]{6}$/.test(s);
 }
 
+export function sanitizeProfile(raw) {
+  return String(raw || "").trim().toLowerCase() === "companion" ? "companion" : "obs";
+}
+
 export function sanitizeInputConfig(raw, current = DEFAULT_INPUT_CONFIG) {
   if (!raw || typeof raw !== "object") return null;
   const src = raw.type === "input_config" && raw.config ? raw.config : raw;
@@ -96,55 +100,68 @@ export function createInputHub({
   broadcastViewerJson,
   autoSpawnAgent = false,
 }) {
-  const configFile = path.join(historyDir, "input-config.json");
-  let config = { ...DEFAULT_INPUT_CONFIG };
-
-  try {
-    if (fs.existsSync(configFile)) {
-      const parsed = JSON.parse(fs.readFileSync(configFile, "utf8"));
-      const clean = sanitizeInputConfig(parsed, DEFAULT_INPUT_CONFIG);
-      if (clean) {
-        clean.userEdited = parsed.userEdited !== false;
-        clean.updatedAt = typeof parsed.updatedAt === "number" ? parsed.updatedAt : Date.now();
-        config = clean;
+  const configFiles = {
+    obs: path.join(historyDir, "input-config.json"),
+    companion: path.join(historyDir, "input-config-companion.json"),
+  };
+  const configs = {
+    obs: { ...DEFAULT_INPUT_CONFIG },
+    companion: { ...DEFAULT_INPUT_CONFIG },
+  };
+  const loadProfileConfig = (prof, seed) => {
+    try {
+      if (fs.existsSync(configFiles[prof])) {
+        const parsed = JSON.parse(fs.readFileSync(configFiles[prof], "utf8"));
+        const clean = sanitizeInputConfig(parsed, seed);
+        if (clean) {
+          clean.userEdited = parsed.userEdited !== false;
+          clean.updatedAt = typeof parsed.updatedAt === "number" ? parsed.updatedAt : Date.now();
+          configs[prof] = clean;
+          return;
+        }
       }
+    } catch (err) {
+      console.warn(`[INPUT-CFG:${prof}] Load failed: ${err.message}`);
     }
-  } catch (err) {
-    console.warn(`[INPUT-CFG] Load failed: ${err.message}`);
-  }
+    configs[prof] = { ...seed };
+  };
+  loadProfileConfig("obs", DEFAULT_INPUT_CONFIG);
+  loadProfileConfig("companion", configs.obs);
 
-  let saveTimer = null;
+  const saveTimers = { obs: null, companion: null };
 
-  function saveConfig() {
-    if (saveTimer) {
-      clearTimeout(saveTimer);
-      saveTimer = null;
+  function saveConfig(profileRaw = "obs") {
+    const prof = sanitizeProfile(profileRaw);
+    if (saveTimers[prof]) {
+      clearTimeout(saveTimers[prof]);
+      saveTimers[prof] = null;
     }
     try {
       fs.mkdirSync(historyDir, { recursive: true });
-      fs.writeFileSync(configFile, JSON.stringify(config, null, 2), "utf8");
+      fs.writeFileSync(configFiles[prof], JSON.stringify(configs[prof], null, 2), "utf8");
     } catch (err) {
-      console.warn(`[INPUT-CFG] Save failed: ${err.message}`);
+      console.warn(`[INPUT-CFG:${prof}] Save failed: ${err.message}`);
     }
   }
 
-  function scheduleSaveConfig() {
-    if (saveTimer) clearTimeout(saveTimer);
+  function scheduleSaveConfig(profileRaw = "obs") {
+    const prof = sanitizeProfile(profileRaw);
+    if (saveTimers[prof]) clearTimeout(saveTimers[prof]);
     const timer = setTimeout(async () => {
-      if (saveTimer !== timer) return;
-      saveTimer = null;
-      const tmpFile = `${configFile}.tmp`;
+      if (saveTimers[prof] !== timer) return;
+      saveTimers[prof] = null;
+      const tmpFile = `${configFiles[prof]}.tmp`;
       try {
         await fs.promises.mkdir(historyDir, { recursive: true });
-        await fs.promises.writeFile(tmpFile, JSON.stringify(config, null, 2), "utf8");
-        await fs.promises.rename(tmpFile, configFile);
+        await fs.promises.writeFile(tmpFile, JSON.stringify(configs[prof], null, 2), "utf8");
+        await fs.promises.rename(tmpFile, configFiles[prof]);
       } catch (err) {
         try { fs.unlinkSync(tmpFile); } catch {}
-        console.warn(`[INPUT-CFG] Async save failed: ${err.message}`);
+        console.warn(`[INPUT-CFG:${prof}] Async save failed: ${err.message}`);
       }
     }, 180);
     if (typeof timer.unref === "function") timer.unref();
-    saveTimer = timer;
+    saveTimers[prof] = timer;
   }
 
   const activeKeys = new Map();
@@ -358,14 +375,15 @@ export function createInputHub({
     return false;
   }
 
-  function updateConfig(raw, excludeSocket = null) {
-    const clean = sanitizeInputConfig(raw, config);
+  function updateConfig(raw, excludeSocket = null, profileRaw = null) {
+    const prof = sanitizeProfile(profileRaw || raw?.profile);
+    const clean = sanitizeInputConfig(raw, configs[prof]);
     if (!clean) return null;
-    config = clean;
-    if (excludeSocket !== null) scheduleSaveConfig();
-    else saveConfig();
-    emitViewer({ type: "input_config", config }, excludeSocket);
-    return config;
+    configs[prof] = clean;
+    if (excludeSocket !== null) scheduleSaveConfig(prof);
+    else saveConfig(prof);
+    emitViewer({ type: "input_config", profile: prof, config: configs[prof] }, excludeSocket);
+    return configs[prof];
   }
 
   function handleAgentSocketDisconnected(sock) {
@@ -472,9 +490,8 @@ export function createInputHub({
 
   function stop() {
     stopped = true;
-    if (saveTimer) {
-      saveConfig();
-    }
+    if (saveTimers.obs) saveConfig("obs");
+    if (saveTimers.companion) saveConfig("companion");
     if (childRespawnTimer) {
       clearTimeout(childRespawnTimer);
       childRespawnTimer = null;
@@ -502,16 +519,19 @@ export function createInputHub({
   }
 
   return {
-    getConfig: () => config,
+    getConfig: (profileRaw = "obs") => configs[sanitizeProfile(profileRaw)],
     updateConfig,
     getStatusSnapshot,
     handleAgentPayload,
     attachAgentSocket,
     startChildAgentIfEnabled,
-    getInitialWsFrames: () => [
-      { type: "input_config", config },
-      { type: "input_status", status: getStatusSnapshot() },
-    ],
+    getInitialWsFrames: (profileRaw = "obs") => {
+      const prof = sanitizeProfile(profileRaw);
+      return [
+        { type: "input_config", profile: prof, config: configs[prof] },
+        { type: "input_status", status: getStatusSnapshot() },
+      ];
+    },
     stop,
   };
 }

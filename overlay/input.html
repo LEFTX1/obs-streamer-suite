@@ -113,7 +113,7 @@
   var C = window.SuiteCore, W = window.SuiteWidgets, D = window.SUITE_DESIGN;
   var params = new URLSearchParams(location.search);
   var isObs = C.applyCleanObsClass(), partMode = params.get('part') === 'kbd' ? 'kbd' : (params.get('part') === 'mouse' ? 'mouse' : 'all');
-  var CLIENT_ID = 'inp-' + Math.random().toString(36).slice(2, 10);
+  var CLIENT_ID = 'inp-' + Math.random().toString(36).slice(2, 10), inputProfile = window.__PROFILE__ || params.get('profile') || 'obs';
   var cfg = Object.assign({ layout: 'wasd-minimal', theme: 'cyber-outline', accent: '#38bdf8', pressColor: '#07101d', pressBg: '#ffffff', scale: 90, keyboardScale: 100, mouseScale: 100, slant: 10, mouseGap: 20, borderWidth: 1.5, glow: 70, overallOpacity: 100, idleOpacity: 25, idleDelayMs: 3000, idleFill: 8, mouseBodyOpacity: 50, showMouse: true, showMove: false, moveSensitivity: 100, showApm: false, bpmSync: false, fadeMs: 75 }, window.__INPUT_CONFIG__ || {});
   var pulseStyle = window.__PULSE_STYLE__ || { midBpm: 92, highBpm: 105, zoneColor: true, customColor: '#ff3b6b' };
   var liveBpm = Number(window.__PULSE_SNAPSHOT__?.bpm || 0), liveStale = window.__PULSE_SNAPSHOT__?.stale !== false || liveBpm <= 0;
@@ -242,7 +242,7 @@
     txt.textContent = st.desktopWarning || (st.agentConnected ? ('🟢 Raw Input 在线 (' + (st.desktop || 'Default') + ') · 事件 ' + (st.eventCount || 0)) : '⚠ 桌面采集代理未启动');
   }
 
-  var ws = C.connectSuiteWs('/ws?role=input', function (d) {
+  var ws = C.connectSuiteWs('/ws?role=input&profile=' + encodeURIComponent(inputProfile), function (d) {
     if (d.type === 'input_event') {
       if (d.kind === 'wheel' || d.code === 'WHEEL_UP' || d.code === 'WHEEL_DOWN') {
         var tri = document.getElementById(d.code === 'WHEEL_UP' ? 'wheel-up-tri' : 'wheel-down-tri');
@@ -274,10 +274,10 @@
 
   function pushConfig(immediate) {
     if (isObs) return;
-    var payload = Object.assign({}, cfg, { editorId: CLIENT_ID });
-    ws.send({ type: 'input_config', config: payload });
+    var payload = Object.assign({}, cfg, { profile: inputProfile, editorId: CLIENT_ID });
+    ws.send({ type: 'input_config', profile: inputProfile, config: payload });
     clearTimeout(saveTimer);
-    saveTimer = setTimeout(function () { fetch('/api/input-config', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) }).catch(function () {}); }, immediate ? 0 : 70);
+    saveTimer = setTimeout(function () { fetch('/api/input-config?profile=' + encodeURIComponent(inputProfile), { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) }).catch(function () {}); }, immediate ? 0 : 70);
   }
 
   function syncUi() {
