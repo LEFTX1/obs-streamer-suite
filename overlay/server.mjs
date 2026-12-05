@@ -1156,11 +1156,36 @@ const server = http.createServer(async (req, res) => {
     return;
   }
 
+  if (url.pathname === "/favicon.ico" || url.pathname === "/favicon.svg") {
+    const assetName = url.pathname === "/favicon.ico" ? "favicon.ico" : "logo-stage.svg";
+    const cached = getCachedAsset(assetName);
+    if (cached) {
+      const contentType = assetName.endsWith(".ico") ? "image/x-icon" : "image/svg+xml; charset=utf-8";
+      if (req.headers["if-none-match"] === cached.etag) {
+        res.writeHead(304, { ETag: cached.etag, "Cache-Control": "public, max-age=3600" });
+        res.end();
+        return;
+      }
+      res.writeHead(200, {
+        "Content-Type": contentType,
+        "Content-Length": cached.data.length,
+        ETag: cached.etag,
+        "Cache-Control": "public, max-age=3600",
+      });
+      res.end(req.method === "HEAD" ? "" : cached.data);
+      return;
+    }
+  }
+
   if (url.pathname.startsWith("/assets/")) {
     const assetName = url.pathname.slice("/assets/".length);
-    if (/^[a-z0-9_-]+\.png$/i.test(assetName)) {
+    if (/^[a-z0-9_-]+\.(?:png|svg|ico)$/i.test(assetName)) {
       const cached = getCachedAsset(assetName);
       if (cached) {
+        const low = assetName.toLowerCase();
+        const contentType = low.endsWith(".svg")
+          ? "image/svg+xml; charset=utf-8"
+          : (low.endsWith(".ico") ? "image/x-icon" : "image/png");
         if (req.headers["if-none-match"] === cached.etag) {
           res.writeHead(304, {
             ETag: cached.etag,
@@ -1170,7 +1195,7 @@ const server = http.createServer(async (req, res) => {
           return;
         }
         res.writeHead(200, {
-          "Content-Type": "image/png",
+          "Content-Type": contentType,
           "Content-Length": cached.data.length,
           ETag: cached.etag,
           "Cache-Control": "public, max-age=3600",

@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64">
+  <defs>
+    <linearGradient id="gearBody" x1="20" y1="12" x2="44" y2="52" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#38bdf8"/>
+      <stop offset="100%" stop-color="#c084fc"/>
+    </linearGradient>
+  </defs>
+  <rect x="2" y="2" width="60" height="60" rx="15" fill="#0b1120" stroke="#38bdf8" stroke-opacity="0.45" stroke-width="2"/>
+  <rect x="19" y="12" width="26" height="40" rx="13" fill="#131e36" stroke="url(#gearBody)" stroke-width="3.2"/>
+  <line x1="20.5" y1="28" x2="43.5" y2="28" stroke="#38bdf8" stroke-opacity="0.55" stroke-width="2"/>
+  <rect x="29.5" y="16.5" width="5" height="9" rx="2.5" fill="#38bdf8"/>
+  <line x1="12" y1="26" x2="15.5" y2="26" stroke="#38bdf8" stroke-width="2.4" stroke-linecap="round"/>
+  <line x1="10.5" y1="32" x2="15.5" y2="32" stroke="#7dd3fc" stroke-width="2.4" stroke-linecap="round"/>
+  <line x1="12" y1="38" x2="15.5" y2="38" stroke="#c084fc" stroke-width="2.4" stroke-linecap="round"/>
+  <line x1="48.5" y1="26" x2="52" y2="26" stroke="#38bdf8" stroke-width="2.4" stroke-linecap="round"/>
+  <line x1="48.5" y1="32" x2="53.5" y2="32" stroke="#7dd3fc" stroke-width="2.4" stroke-linecap="round"/>
+  <line x1="48.5" y1="38" x2="52" y2="38" stroke="#c084fc" stroke-width="2.4" stroke-linecap="round"/>
+</svg>

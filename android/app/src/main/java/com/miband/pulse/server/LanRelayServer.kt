@@ -158,6 +158,17 @@ class LanRelayServer(
                     )
                 }
 
+                "/favicon.ico", "/favicon.svg" -> {
+                    writeHttpResponse(
+                        output,
+                        200,
+                        "OK",
+                        "image/svg+xml; charset=utf-8",
+                        PULSE_FAVICON_SVG.toByteArray(StandardCharsets.UTF_8),
+                        extraHeaders = mapOf("Cache-Control" to "public, max-age=3600")
+                    )
+                }
+
                 "/heartrate", "/api/hr" -> {
                     val waitParam = req.query["wait"]
                     val snapshot = if (waitParam == "1" || waitParam == "true") {
@@ -595,5 +606,14 @@ class LanRelayServer(
             output.write(body)
         }
         output.flush()
+    }
+
+    companion object {
+        private const val PULSE_FAVICON_SVG =
+            "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 64 64\" width=\"64\" height=\"64\">" +
+                "<rect x=\"2\" y=\"2\" width=\"60\" height=\"60\" rx=\"15\" fill=\"#120912\" stroke=\"#ff3b6b\" stroke-opacity=\"0.48\" stroke-width=\"2\"/>" +
+                "<path d=\"M32 51.5C32 51.5 13 39.2 13 25.5C13 18.9 18.2 14 24.4 14C28.1 14 30.7 15.8 32 18.4C33.3 15.8 35.9 14 39.6 14C45.8 14 51 18.9 51 25.5C51 39.2 32 51.5 32 51.5Z\" fill=\"#ff3b6b\"/>" +
+                "<path d=\"M12.5 33.5H22.5L27.5 21L33.5 44.5L38.5 29.5L42.5 33.5H51.5\" fill=\"none\" stroke=\"#ffffff\" stroke-width=\"3.6\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/>" +
+                "</svg>"
     }
 }

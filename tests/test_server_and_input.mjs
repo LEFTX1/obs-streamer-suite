@@ -788,6 +788,22 @@ test("stage-presets save, apply, rename, delete persist across server restart", 
     assert.ok(stageHtml.includes("window.__STAGE_PRESETS__="));
     assert.ok(stageHtml.includes('id="preset-list"'));
 
+    for (const route of ["/", "/cam", "/gear", "/input", "/stage"]) {
+      const pageRes = await fetch(`${base2}${route}`);
+      assert.equal(pageRes.status, 200, `Expected 200 for ${route}`);
+      const pageBody = await pageRes.text();
+      assert.ok(pageBody.includes('rel="icon"'), `Expected favicon link in ${route}`);
+    }
+    const svgRes = await fetch(`${base2}/assets/logo-stage.svg`);
+    assert.equal(svgRes.status, 200);
+    assert.ok((svgRes.headers.get("content-type") || "").includes("image/svg+xml"));
+    const favSvgRes = await fetch(`${base2}/favicon.svg`);
+    assert.equal(favSvgRes.status, 200);
+    assert.ok((favSvgRes.headers.get("content-type") || "").includes("image/svg+xml"));
+    const favIcoRes = await fetch(`${base2}/favicon.ico`);
+    assert.equal(favIcoRes.status, 200);
+    assert.ok((favIcoRes.headers.get("content-type") || "").includes("image/x-icon"));
+
     const delRes = await postJson(`${base2}/api/stage-presets/delete`, { id: pid });
     assert.equal(delRes.status, 200);
     assert.equal(delRes.data.presets.length, 0);
