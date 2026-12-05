@@ -5,16 +5,20 @@ import path from "node:path";
 import crypto from "node:crypto";
 import dgram from "node:dgram";
 import { fileURLToPath } from "node:url";
-import { createInputHub } from "./lib/input-hub.mjs";
+import { createInputHub, DEFAULT_INPUT_CONFIG, sanitizeInputConfig } from "./lib/input-hub.mjs";
 import { createNativeOverlayManager } from "./lib/native-overlay-manager.mjs";
 import {
   DEFAULT_GEAR_CONFIG,
   DEFAULT_STAGE_CONFIG,
+  MAX_STAGE_PRESETS,
   defaultCamConfigForSlot,
   sanitizeCamConfig,
   sanitizeCamSlot,
   sanitizeGearConfig,
+  sanitizePresetId,
+  sanitizePresetName,
   sanitizeStageConfig,
+  sanitizeStagePresetStore,
 } from "./lib/suite-configs.mjs";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -31,6 +35,7 @@ const HISTORY_FILE = path.join(HISTORY_DIR, "pulse-history.csv");
 const CAM_CONFIG_FILE = path.join(HISTORY_DIR, "cam-config.json");
 const GEAR_CONFIG_FILE = path.join(HISTORY_DIR, "gear-config.json");
 const STAGE_CONFIG_FILE = path.join(HISTORY_DIR, "stage-config.json");
+const STAGE_PRESETS_FILE = path.join(HISTORY_DIR, "stage-presets.json");
 const STYLE_CONFIG_FILE = path.join(HISTORY_DIR, "style-config.json");
 const MAX_HISTORY_POINTS = 30000;
 const RELEASE_APK_PATH = path.resolve(__dirname, "../android/app/build/outputs/apk/release/app-release.apk");
@@ -955,6 +960,65 @@ const inputHub = createInputHub({
   autoSpawnAgent: AUTO_SPAWN_INPUT_AGENT,
 });
 
+const presetSanitizers = {
+  stage: (r) => (r && typeof r === "object" ? sanitizeStageConfig(r, DEFAULT_STAGE_CONFIG) : null),
+  cam: (slot, r) => (r && typeof r === "object" ? sanitizeCamConfig(r, defaultCamConfigForSlot(slot)) : null),
+  input: (r) => (r && typeof r === "object" ? sanitizeInputConfig(r, DEFAULT_INPUT_CONFIG) : null),
+  gear: (r) => (r && typeof r === "object" ? sanitizeGearConfig(r, DEFAULT_GEAR_CONFIG) : null),
+  style: (r) => (r && typeof r === "object" ? sanitizeStyle(r) : null),
+};
+
+let stagePresetStore = { version: 1, activePresetId: "", presets: [] };
+
+function captureCurrentPresetSnapshot() {
+  return JSON.parse(
+    JSON.stringify({
+      stage: sanitizeStageConfig(currentStageConfig, DEFAULT_STAGE_CONFIG),
+      camMain: sanitizeCamConfig(getCamConfig("main"), defaultCamConfigForSlot("main")),
+      camHand: sanitizeCamConfig(getCamConfig("hand"), defaultCamConfigForSlot("hand")),
+      input: sanitizeInputConfig(inputHub.getConfig(), DEFAULT_INPUT_CONFIG),
+      gear: sanitizeGearConfig(currentGearConfig, DEFAULT_GEAR_CONFIG),
+      style: sanitizeStyle(currentStyle),
+    })
+  );
+}
+
+function loadStagePresets() {
+  try {
+    if (!fs.existsSync(STAGE_PRESETS_FILE)) return;
+    const raw = JSON.parse(fs.readFileSync(STAGE_PRESETS_FILE, "utf8"));
+    stagePresetStore = sanitizeStagePresetStore(raw, presetSanitizers);
+  } catch (err) {
+    console.warn(`[STAGE-PRESETS] Load failed: ${err.message}`);
+  }
+}
+
+function saveStagePresets() {
+  const tmpPath = `${STAGE_PRESETS_FILE}.tmp`;
+  try {
+    fs.mkdirSync(HISTORY_DIR, { recursive: true });
+    fs.writeFileSync(tmpPath, JSON.stringify(stagePresetStore, null, 2), "utf8");
+    fs.renameSync(tmpPath, STAGE_PRESETS_FILE);
+  } catch (err) {
+    try { fs.unlinkSync(tmpPath); } catch {}
+    console.warn(`[STAGE-PRESETS] Save failed: ${err.message}`);
+  }
+}
+
+function broadcastStagePresets(excludeSocket = null) {
+  let frame = null;
+  for (const sock of wsViewers) {
+    if (sock === excludeSocket) continue;
+    const role = sock._wsRole;
+    if (role === "stage" || role === "overlay" || role === "all") {
+      if (!frame) frame = encodeWsText(JSON.stringify({ type: "stage_presets", store: stagePresetStore }));
+      writeWsFrame(wsViewers, sock, frame);
+    }
+  }
+}
+
+loadStagePresets();
+
 function applyIncomingSnapshot(data) {
   if (!data || typeof data !== "object") return;
   const bpm = typeof data.bpm === "number" ? data.bpm : (typeof data.heart_rate === "number" ? data.heart_rate : 0);
@@ -1040,13 +1104,13 @@ if (DEMO_ON_START) {
   setMockEnabled(true);
 }
 
-function readJsonBody(req) {
+function readJsonBody(req, maxBytes = 262144) {
   return new Promise((resolve) => {
     const chunks = [];
     let total = 0;
     req.on("data", (c) => {
       total += c.length;
-      if (total <= 65536) chunks.push(c);
+      if (total <= maxBytes) chunks.push(c);
     });
     req.on("end", () => {
       try {
@@ -1184,7 +1248,8 @@ const server = http.createServer(async (req, res) => {
       `window.__NATIVE_OVERLAY_STATUS__=${JSON.stringify(nativeOverlayMgr.getStatus()).replace(/</g, "\\u003c")};` +
       `window.__PULSE_SNAPSHOT__=${currentSnapshotJson.replace(/</g, "\\u003c")};` +
       `window.__PULSE_STYLE__=${JSON.stringify(currentStyle).replace(/</g, "\\u003c")};</script>`;
-    res.end(baseHtml.replace("<!--STAGE_CONFIG-->", stageBoot));
+    const presetsBoot = `<script>window.__STAGE_PRESETS__=${JSON.stringify(stagePresetStore).replace(/</g, "\\u003c")};</script>`;
+    res.end(baseHtml.replace("<!--STAGE_CONFIG-->", presetsBoot + stageBoot));
     return;
   }
 
@@ -1366,6 +1431,198 @@ const server = http.createServer(async (req, res) => {
     }
     res.writeHead(200, { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" });
     res.end(JSON.stringify(currentStageConfig));
+    return;
+  }
+
+  if (url.pathname === "/api/stage-presets" && req.method === "GET") {
+    res.writeHead(200, { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" });
+    res.end(JSON.stringify({ ok: true, ...stagePresetStore }));
+    return;
+  }
+
+  if ((url.pathname === "/api/stage-presets/save" || url.pathname === "/api/stage-presets") && req.method === "POST") {
+    const body = await readJsonBody(req);
+    if (!body || typeof body !== "object") {
+      res.writeHead(400, { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" });
+      res.end(JSON.stringify({ ok: false, error: "Invalid JSON" }));
+      return;
+    }
+    const targetId = sanitizePresetId(body.id);
+    const now = Date.now();
+    const rawSnap = body.snapshot && typeof body.snapshot === "object" ? body.snapshot : captureCurrentPresetSnapshot();
+    const cleanSnap = sanitizeStagePresetStore(
+      { presets: [{ id: targetId || "tmp", name: "tmp", snapshot: rawSnap }] },
+      presetSanitizers
+    ).presets[0]?.snapshot || captureCurrentPresetSnapshot();
+
+    let savedPreset = targetId ? stagePresetStore.presets.find((p) => p.id === targetId) : null;
+    if (savedPreset) {
+      if (typeof body.name === "string" && body.name.trim()) {
+        savedPreset.name = sanitizePresetName(body.name, savedPreset.name);
+      }
+      savedPreset.snapshot = cleanSnap;
+      savedPreset.updatedAt = now;
+    } else {
+      if (stagePresetStore.presets.length >= MAX_STAGE_PRESETS) {
+        res.writeHead(400, { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" });
+        res.end(JSON.stringify({ ok: false, error: `预设数量已达上限 (${MAX_STAGE_PRESETS})` }));
+        return;
+      }
+      let newId = targetId || `preset-${now.toString(36)}-${crypto.randomBytes(2).toString("hex")}`;
+      if (stagePresetStore.presets.some((p) => p.id === newId)) {
+        newId = `preset-${now.toString(36)}-${crypto.randomBytes(2).toString("hex")}`;
+      }
+      const defaultName = `方案 ${stagePresetStore.presets.length + 1}`;
+      savedPreset = {
+        id: newId,
+        name: sanitizePresetName(body.name, defaultName),
+        createdAt: now,
+        updatedAt: now,
+        snapshot: cleanSnap,
+      };
+      stagePresetStore.presets.unshift(savedPreset);
+    }
+    stagePresetStore.activePresetId = savedPreset.id;
+    saveStagePresets();
+    broadcastStagePresets();
+    res.writeHead(200, { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" });
+    res.end(JSON.stringify({ ok: true, preset: savedPreset, ...stagePresetStore }));
+    return;
+  }
+
+  if (url.pathname === "/api/stage-presets/apply" && req.method === "POST") {
+    const body = await readJsonBody(req);
+    const id = sanitizePresetId(body?.id);
+    const preset = id ? stagePresetStore.presets.find((p) => p.id === id) : null;
+    if (!preset) {
+      res.writeHead(404, { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" });
+      res.end(JSON.stringify({ ok: false, error: "预设不存在" }));
+      return;
+    }
+    const snap = preset.snapshot || {};
+    if (snap.stage) {
+      const nextStage = sanitizeStageConfig({ ...snap.stage, editorId: "" }, currentStageConfig);
+      if (nextStage) {
+        currentStageConfig = nextStage;
+        saveStageConfig();
+        broadcastStageConfig();
+      }
+    }
+    if (snap.camMain) {
+      const nextMain = sanitizeCamConfig({ ...snap.camMain, editorId: "" }, getCamConfig("main"));
+      if (nextMain) {
+        camConfigs.set("main", nextMain);
+        saveCamConfig("main");
+        broadcastCamConfig("main");
+      }
+    }
+    if (snap.camHand) {
+      const nextHand = sanitizeCamConfig({ ...snap.camHand, editorId: "" }, getCamConfig("hand"));
+      if (nextHand) {
+        camConfigs.set("hand", nextHand);
+        saveCamConfig("hand");
+        broadcastCamConfig("hand");
+      }
+    }
+    if (snap.input) {
+      inputHub.updateConfig({ ...snap.input, editorId: "" }, null);
+    }
+    if (snap.gear) {
+      const nextGear = sanitizeGearConfig({ ...snap.gear, editorId: "" }, currentGearConfig);
+      if (nextGear) {
+        currentGearConfig = nextGear;
+        saveGearConfig();
+        broadcastGearConfig();
+      }
+    }
+    if (snap.style) {
+      const nextStyle = sanitizeStyle(snap.style);
+      if (nextStyle) {
+        currentStyle = nextStyle;
+        savePersistedStyle();
+        broadcastStyle();
+      }
+    }
+    stagePresetStore.activePresetId = preset.id;
+    saveStagePresets();
+    broadcastStagePresets();
+    res.writeHead(200, { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" });
+    res.end(
+      JSON.stringify({
+        ok: true,
+        preset,
+        applied: {
+          stage: currentStageConfig,
+          camMain: getCamConfig("main"),
+          camHand: getCamConfig("hand"),
+          input: inputHub.getConfig(),
+          gear: currentGearConfig,
+          style: currentStyle,
+        },
+        ...stagePresetStore,
+      })
+    );
+    return;
+  }
+
+  if (url.pathname === "/api/stage-presets/rename" && req.method === "POST") {
+    const body = await readJsonBody(req);
+    const id = sanitizePresetId(body?.id);
+    const preset = id ? stagePresetStore.presets.find((p) => p.id === id) : null;
+    if (!preset) {
+      res.writeHead(404, { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" });
+      res.end(JSON.stringify({ ok: false, error: "预设不存在" }));
+      return;
+    }
+    preset.name = sanitizePresetName(body?.name, preset.name);
+    preset.updatedAt = Date.now();
+    saveStagePresets();
+    broadcastStagePresets();
+    res.writeHead(200, { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" });
+    res.end(JSON.stringify({ ok: true, preset, ...stagePresetStore }));
+    return;
+  }
+
+  if (url.pathname === "/api/stage-presets/delete" && req.method === "POST") {
+    const body = await readJsonBody(req);
+    const id = sanitizePresetId(body?.id);
+    const before = stagePresetStore.presets.length;
+    stagePresetStore.presets = stagePresetStore.presets.filter((p) => p.id !== id);
+    if (stagePresetStore.presets.length === before) {
+      res.writeHead(404, { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" });
+      res.end(JSON.stringify({ ok: false, error: "预设不存在" }));
+      return;
+    }
+    if (stagePresetStore.activePresetId === id) {
+      stagePresetStore.activePresetId = "";
+    }
+    saveStagePresets();
+    broadcastStagePresets();
+    res.writeHead(200, { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" });
+    res.end(JSON.stringify({ ok: true, ...stagePresetStore }));
+    return;
+  }
+
+  if (url.pathname === "/api/stage-presets/import" && req.method === "POST") {
+    const body = await readJsonBody(req);
+    if (!body || typeof body !== "object") {
+      res.writeHead(400, { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" });
+      res.end(JSON.stringify({ ok: false, error: "Invalid JSON" }));
+      return;
+    }
+    const clean = sanitizeStagePresetStore(body, presetSanitizers);
+    const byId = new Map(stagePresetStore.presets.map((p) => [p.id, p]));
+    for (const p of clean.presets) {
+      byId.set(p.id, p);
+    }
+    stagePresetStore.presets = Array.from(byId.values()).slice(0, MAX_STAGE_PRESETS);
+    if (clean.activePresetId && stagePresetStore.presets.some((p) => p.id === clean.activePresetId)) {
+      stagePresetStore.activePresetId = clean.activePresetId;
+    }
+    saveStagePresets();
+    broadcastStagePresets();
+    res.writeHead(200, { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" });
+    res.end(JSON.stringify({ ok: true, ...stagePresetStore }));
     return;
   }
 
@@ -1620,6 +1877,7 @@ server.on("upgrade", (req, socket) => {
   }
   if (wsRole === "stage" || wsRole === "overlay" || wsRole === "all") {
     socket.write(encodeWsText(JSON.stringify({ type: "stage_config", config: currentStageConfig })));
+    socket.write(encodeWsText(JSON.stringify({ type: "stage_presets", store: stagePresetStore })));
     socket.write(encodeWsText(JSON.stringify({ type: "native_overlay_status", status: nativeOverlayMgr.getStatus() })));
   }
   const reader = createWsReader(

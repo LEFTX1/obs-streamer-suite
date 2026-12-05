@@ -16,10 +16,12 @@ import {
 import {
   DEFAULT_GEAR_CONFIG,
   DEFAULT_STAGE_CONFIG,
+  MAX_STAGE_PRESETS,
   sanitizeCamConfig,
   sanitizeCamSlot,
   sanitizeGearConfig,
   sanitizeStageConfig,
+  sanitizeStagePresetStore,
 } from "../overlay/lib/suite-configs.mjs";
 
 const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
@@ -647,6 +649,152 @@ test("server exits gracefully (code 0) on EADDRINUSE without crash loop", async 
     assert.match(stderr, /EADDRINUSE|already in use/i);
   } finally {
     await new Promise((resolve) => occupied.close(() => resolve()));
+    fs.rmSync(tmpDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
+  }
+});
+
+test("sanitizeStagePresetStore validates IDs, deduplicates, caps max, and validates snapshots", () => {
+  const many = Array.from({ length: MAX_STAGE_PRESETS + 5 }, (_, i) => ({
+    id: i === 1 ? "p0" : `p${i}`,
+    name: `方案 ${i}   `,
+    snapshot: { camMain: { thick: 14, c1: "#112233" } },
+  }));
+  many.unshift({ id: "INVALID ID!", name: "bad" });
+
+  const clean = sanitizeStagePresetStore(
+    { activePresetId: "missing-id", presets: many },
+    { cam: (slot, raw) => (raw ? sanitizeCamConfig(raw) : null) }
+  );
+  assert.equal(clean.version, 1);
+  assert.equal(clean.activePresetId, "");
+  assert.equal(clean.presets.length, MAX_STAGE_PRESETS);
+  assert.equal(clean.presets[0].id, "p0");
+  assert.equal(clean.presets[0].snapshot.camMain.thick, 14);
+});
+
+test("stage-presets save, apply, rename, delete persist across server restart", async () => {
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "oss-presets-"));
+
+  async function bootServer() {
+    const proc = spawn(process.execPath, [path.join(REPO_ROOT, "overlay", "server.mjs")], {
+      cwd: REPO_ROOT,
+      env: {
+        ...process.env,
+        PORT: "0",
+        HISTORY_DIR: tmpDir,
+        DISABLE_UDP_DISCOVERY: "1",
+        AUTO_SPAWN_INPUT_AGENT: "0",
+        DISABLE_NATIVE_OVERLAY: "1",
+      },
+      stdio: ["ignore", "pipe", "pipe"],
+    });
+    const port = await new Promise((resolve, reject) => {
+      let stdout = "";
+      const timer = setTimeout(() => reject(new Error(`Server boot timeout. out=${stdout}`)), 6000);
+      proc.stdout.setEncoding("utf8");
+      proc.stdout.on("data", (chunk) => {
+        stdout += chunk;
+        const m = stdout.match(/running on port (\d+)/);
+        if (m) {
+          clearTimeout(timer);
+          resolve(Number(m[1]));
+        }
+      });
+    });
+    return { proc, port };
+  }
+
+  async function killServer(proc) {
+    if (proc && proc.exitCode === null && proc.signalCode === null) {
+      proc.kill();
+      await new Promise((resolve) => {
+        const timer = setTimeout(resolve, 2000);
+        proc.once("exit", () => {
+          clearTimeout(timer);
+          resolve();
+        });
+      });
+    }
+  }
+
+  let s1 = null;
+  let s2 = null;
+  try {
+    s1 = await bootServer();
+    const base1 = `http://127.0.0.1:${s1.port}`;
+    const postJson = async (url, obj) => {
+      const res = await fetch(url, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(obj),
+      });
+      return { status: res.status, data: await res.json() };
+    };
+
+    await postJson(`${base1}/api/cam-config?slot=main`, { thick: 12, corner: "round", c1: "#22d3ee" });
+    await postJson(`${base1}/api/input-config`, { borderWidth: 3.5, slant: 6, layout: "ow-combat" });
+    await postJson(`${base1}/api/gear-config`, { width: 420, displayMode: "card" });
+    await postJson(`${base1}/api/style`, { fontSize: 82, theme: "cyber" });
+    await postJson(`${base1}/api/stage-config`, {
+      widgets: { ...DEFAULT_STAGE_CONFIG.widgets, "input-kbd": { enabled: true, x: 222, y: 711, scale: 1.25 } },
+    });
+
+    const saveRes = await postJson(`${base1}/api/stage-presets/save`, { name: "Valorant 比赛预设" });
+    assert.equal(saveRes.status, 200);
+    assert.equal(saveRes.data.ok, true);
+    const pid = saveRes.data.preset.id;
+    assert.equal(saveRes.data.activePresetId, pid);
+
+    await postJson(`${base1}/api/cam-config?slot=main`, { thick: 3, corner: "sharp", c1: "#ffffff" });
+    await postJson(`${base1}/api/input-config`, { borderWidth: 1, slant: 0, layout: "ultra-slim" });
+    await postJson(`${base1}/api/gear-config`, { width: 260, displayMode: "bare" });
+    await postJson(`${base1}/api/style`, { fontSize: 48, theme: "neon" });
+    await postJson(`${base1}/api/stage-config`, {
+      widgets: { ...DEFAULT_STAGE_CONFIG.widgets, "input-kbd": { enabled: true, x: 999, y: 111, scale: 0.7 } },
+    });
+
+    const applyRes = await postJson(`${base1}/api/stage-presets/apply`, { id: pid });
+    assert.equal(applyRes.status, 200);
+    assert.equal(applyRes.data.ok, true);
+    assert.equal(applyRes.data.applied.camMain.thick, 12);
+    assert.equal(applyRes.data.applied.camMain.corner, "round");
+    assert.equal(applyRes.data.applied.camMain.c1, "#22d3ee");
+    assert.equal(applyRes.data.applied.input.borderWidth, 3.5);
+    assert.equal(applyRes.data.applied.input.layout, "ow-combat");
+    assert.equal(applyRes.data.applied.gear.width, 420);
+    assert.equal(applyRes.data.applied.gear.displayMode, "card");
+    assert.equal(applyRes.data.applied.style.fontSize, 82);
+    assert.equal(applyRes.data.applied.style.theme, "cyber");
+    assert.equal(applyRes.data.applied.stage.widgets["input-kbd"].x, 222);
+    assert.equal(applyRes.data.applied.stage.widgets["input-kbd"].scale, 1.25);
+
+    const renRes = await postJson(`${base1}/api/stage-presets/rename`, { id: pid, name: "瓦罗兰特主方案" });
+    assert.equal(renRes.status, 200);
+    assert.equal(renRes.data.preset.name, "瓦罗兰特主方案");
+
+    await killServer(s1.proc);
+    s1 = null;
+
+    s2 = await bootServer();
+    const base2 = `http://127.0.0.1:${s2.port}`;
+    const listRes = await (await fetch(`${base2}/api/stage-presets`)).json();
+    assert.equal(listRes.ok, true);
+    assert.equal(listRes.activePresetId, pid);
+    assert.equal(listRes.presets.length, 1);
+    assert.equal(listRes.presets[0].name, "瓦罗兰特主方案");
+    assert.equal(listRes.presets[0].snapshot.camMain.thick, 12);
+
+    const stageHtml = await (await fetch(`${base2}/stage`)).text();
+    assert.ok(stageHtml.includes("window.__STAGE_PRESETS__="));
+    assert.ok(stageHtml.includes('id="preset-list"'));
+
+    const delRes = await postJson(`${base2}/api/stage-presets/delete`, { id: pid });
+    assert.equal(delRes.status, 200);
+    assert.equal(delRes.data.presets.length, 0);
+    assert.equal(delRes.data.activePresetId, "");
+  } finally {
+    await killServer(s1?.proc);
+    await killServer(s2?.proc);
     fs.rmSync(tmpDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   }
 });

@@ -344,3 +344,63 @@ export function sanitizeStageConfig(raw, current = DEFAULT_STAGE_CONFIG) {
     updatedAt: Date.now(),
   };
 }
+
+export const MAX_STAGE_PRESETS = 40;
+const PRESET_ID_RE = /^[a-z0-9_-]{1,40}$/;
+
+export function sanitizePresetId(raw) {
+  const s = String(raw || "").trim().toLowerCase();
+  if (!s || !PRESET_ID_RE.test(s)) return "";
+  return s;
+}
+
+export function sanitizePresetName(raw, fallback = "未命名方案") {
+  if (typeof raw !== "string") return fallback;
+  const cleaned = raw.replace(/[\x00-\x1f\x7f]+/g, " ").trim().slice(0, 32).trim();
+  return cleaned || fallback;
+}
+
+export function sanitizeStagePresetStore(raw, sanitizers = {}) {
+  const src = raw && typeof raw === "object" ? raw : {};
+  const listIn = Array.isArray(src.presets) ? src.presets : [];
+  const seen = new Set();
+  const presets = [];
+  const now = Date.now();
+
+  for (let i = 0; i < listIn.length && presets.length < MAX_STAGE_PRESETS; i++) {
+    const item = listIn[i];
+    if (!item || typeof item !== "object") continue;
+    const id = sanitizePresetId(item.id);
+    if (!id || seen.has(id)) continue;
+    seen.add(id);
+
+    const rawSnap = item.snapshot && typeof item.snapshot === "object" ? item.snapshot : {};
+    const snapshot = {
+      stage: sanitizers.stage ? sanitizers.stage(rawSnap.stage) : null,
+      camMain: sanitizers.cam ? sanitizers.cam("main", rawSnap.camMain) : null,
+      camHand: sanitizers.cam ? sanitizers.cam("hand", rawSnap.camHand) : null,
+      input: sanitizers.input ? sanitizers.input(rawSnap.input) : null,
+      gear: sanitizers.gear ? sanitizers.gear(rawSnap.gear) : null,
+      style: sanitizers.style ? sanitizers.style(rawSnap.style) : null,
+    };
+
+    presets.push({
+      id,
+      name: sanitizePresetName(item.name, "未命名方案"),
+      createdAt: Number.isFinite(Number(item.createdAt)) && Number(item.createdAt) > 0 ? Number(item.createdAt) : now,
+      updatedAt: Number.isFinite(Number(item.updatedAt)) && Number(item.updatedAt) > 0 ? Number(item.updatedAt) : now,
+      snapshot,
+    });
+  }
+
+  let activePresetId = sanitizePresetId(src.activePresetId);
+  if (activePresetId && !seen.has(activePresetId)) {
+    activePresetId = "";
+  }
+
+  return {
+    version: 1,
+    activePresetId,
+    presets,
+  };
+}

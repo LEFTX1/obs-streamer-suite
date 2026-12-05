@@ -164,6 +164,70 @@
   }
   .widget-item.active .wi-coords { color: #cbd5e1; }
 
+  .preset-sec {
+    border-top: 1px solid var(--border-hair);
+    background: rgba(9, 13, 23, 0.56);
+    display: flex; flex-direction: column; flex: 0 1 auto; min-height: 0;
+  }
+  .preset-head {
+    padding: 7px 10px 5px;
+    display: flex; align-items: center; justify-content: space-between; gap: 6px;
+  }
+  .preset-save-row {
+    padding: 0 8px 6px;
+    display: flex; align-items: center; gap: 5px;
+  }
+  #preset-name-input {
+    flex: 1; min-width: 0; height: 26px; padding: 0 8px;
+    border-radius: 6px; border: 1px solid var(--border-ctrl);
+    background: var(--bg-ctrl); color: #f8fafc;
+    font-size: 11px; font-family: var(--font-ui); outline: none;
+  }
+  #preset-name-input:focus { border-color: #38bdf8; }
+  #btn-save-preset {
+    height: 26px; padding: 0 9px; border-radius: 6px;
+    border: 1px solid rgba(56, 189, 248, 0.55);
+    background: rgba(14, 165, 233, 0.22); color: #e0f2fe;
+    font-size: 11px; font-weight: 800; cursor: pointer;
+    flex-shrink: 0; font-family: var(--font-ui); white-space: nowrap;
+  }
+  #btn-save-preset:hover { border-color: #38bdf8; background: rgba(14, 165, 233, 0.34); color: #fff; }
+  #preset-list {
+    overflow-y: auto; overscroll-behavior: contain; max-height: 156px;
+    padding: 0 8px 8px; display: flex; flex-direction: column; gap: 4px;
+  }
+  .preset-empty {
+    padding: 8px 6px; text-align: center; font-size: 11px; color: #64748b;
+    border: 1px dashed rgba(148, 163, 184, 0.16); border-radius: 7px;
+  }
+  .preset-row {
+    padding: 5px 7px; border-radius: 7px;
+    background: rgba(18, 26, 44, 0.72);
+    border: 1px solid rgba(148, 163, 184, 0.14);
+    display: flex; align-items: center; justify-content: space-between; gap: 5px;
+    cursor: pointer; transition: border-color 0.14s ease-out, background 0.14s ease-out;
+  }
+  .preset-row:hover { border-color: rgba(125, 211, 252, 0.42); background: rgba(24, 34, 58, 0.85); }
+  .preset-row.active {
+    border-color: rgba(56, 189, 248, 0.82);
+    background: rgba(14, 165, 233, 0.16);
+  }
+  .preset-row-name {
+    flex: 1; min-width: 0; font-size: 11.5px; font-weight: 700;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: #e2e8f0;
+  }
+  .preset-row.active .preset-row-name { color: #e0f2fe; }
+  .preset-rename-input {
+    flex: 1; min-width: 0; height: 22px; padding: 0 6px;
+    border-radius: 4px; border: 1px solid #38bdf8;
+    background: #070b13; color: #fff; font-size: 11px; font-family: var(--font-ui); outline: none;
+  }
+  .mini-btn.danger {
+    border-color: rgba(244, 63, 94, 0.68);
+    background: rgba(225, 29, 72, 0.30);
+    color: #fecdd3;
+  }
+
   #dock-footer {
     padding: 9px 10px 10px;
     border-top: 1px solid var(--border-hair);
@@ -492,6 +556,22 @@
           <span class="pane-badge">6 组件</span>
         </div>
         <div id="widget-list"></div>
+        <div id="presets-sec" class="preset-sec">
+          <div class="preset-head">
+            <span class="pane-title">方案预设 Presets</span>
+            <div class="wi-btns">
+              <span class="pane-badge" id="preset-count">0</span>
+              <button type="button" class="mini-btn" id="btn-export-presets" title="导出全部预设 JSON">导出</button>
+              <button type="button" class="mini-btn" id="btn-import-presets" title="导入预设 JSON">导入</button>
+              <input type="file" id="preset-import-file" accept=".json,application/json" style="display:none;" />
+            </div>
+          </div>
+          <div class="preset-save-row">
+            <input type="text" id="preset-name-input" maxlength="32" placeholder="输入预设名 (含布局+全参数)" />
+            <button type="button" id="btn-save-preset">💾 保存</button>
+          </div>
+          <div id="preset-list"></div>
+        </div>
         <div id="dock-footer">
           <label class="toggle-row"><span>抖音 UI 安全避让区</span><input type="checkbox" id="cfg-safe-zones" /></label>
           <label class="toggle-row"><span>启动时自动拉起透明层</span><input type="checkbox" id="cfg-auto-launch" /></label>
@@ -2301,6 +2381,231 @@
     showToast('已恢复推荐位置布局');
   });
 
+  /* ---- Persistent Layout & Parameter Presets ---- */
+  var presetStore = (window.__STAGE_PRESETS__ && typeof window.__STAGE_PRESETS__ === 'object')
+    ? window.__STAGE_PRESETS__
+    : { version: 1, activePresetId: '', presets: [] };
+  var presetListEl = document.getElementById('preset-list');
+  var presetNameInputEl = document.getElementById('preset-name-input');
+  var presetCountEl = document.getElementById('preset-count');
+  var presetImportFileEl = document.getElementById('preset-import-file');
+  var renamingPresetId = '';
+  var pendingDeletePresetId = '';
+  var deleteConfirmTimer = null;
+
+  function renderPresetsUi() {
+    var list = Array.isArray(presetStore.presets) ? presetStore.presets : [];
+    presetCountEl.textContent = String(list.length);
+    if (list.length === 0) {
+      presetListEl.innerHTML = '<div class="preset-empty">暂无保存方案 · 输入名称点保存</div>';
+      return;
+    }
+    presetListEl.innerHTML = list.map(function (p) {
+      var active = p.id === presetStore.activePresetId;
+      var isRenaming = renamingPresetId === p.id;
+      var isConfirmDel = pendingDeletePresetId === p.id;
+      var nameNode = isRenaming
+        ? '<input type="text" class="preset-rename-input" data-rename-id="' + escHtml(p.id) + '" maxlength="32" value="' + escHtml(p.name) + '" />'
+        : '<span class="preset-row-name" title="' + escHtml(p.name) + ' · 点击一键应用">' + (active ? '● ' : '') + escHtml(p.name) + '</span>';
+      return '<div class="preset-row' + (active ? ' active' : '') + '" data-pid="' + escHtml(p.id) + '">' +
+        nameNode +
+        '<div class="wi-btns">' +
+          '<button type="button" class="mini-btn" data-pact="overwrite" title="用当前布局和全参数覆盖此方案">↻</button>' +
+          '<button type="button" class="mini-btn" data-pact="rename" title="重命名">✎</button>' +
+          '<button type="button" class="mini-btn' + (isConfirmDel ? ' danger' : '') + '" data-pact="delete" title="' + (isConfirmDel ? '再次点击确认删除' : '删除方案') + '">' + (isConfirmDel ? '确认' : '🗑') + '</button>' +
+        '</div>' +
+      '</div>';
+    }).join('');
+    if (renamingPresetId) {
+      var rInp = presetListEl.querySelector('.preset-rename-input');
+      if (rInp) { rInp.focus(); rInp.select(); }
+    }
+  }
+
+  function syncStorePayload(data) {
+    if (!data || typeof data !== 'object') return;
+    presetStore = {
+      version: 1,
+      activePresetId: data.activePresetId || '',
+      presets: Array.isArray(data.presets) ? data.presets : []
+    };
+  }
+
+  function applyAppliedPresetState(data) {
+    syncStorePayload(data);
+    var ap = data && data.applied ? data.applied : null;
+    if (ap) {
+      if (ap.stage) { cfg = Object.assign(cfg, ap.stage); normalizeStageWidgets(cfg); }
+      if (ap.camMain) camSlots.main = Object.assign(camSlots.main || {}, ap.camMain);
+      if (ap.camHand) camSlots.hand = Object.assign(camSlots.hand || {}, ap.camHand);
+      if (ap.input) inputCfg = Object.assign(inputCfg || {}, ap.input);
+      if (ap.gear) gearCfg = Object.assign(gearCfg || {}, ap.gear);
+      if (ap.style) pulseStyle = Object.assign(pulseStyle || {}, ap.style);
+    }
+    lastInputSig.kbd = '';
+    lastInputSig.mouse = '';
+    computeWidgetBaseSizes();
+    renderStageBoxes();
+    renderLayersDock();
+    renderInspector();
+    renderPresetsUi();
+    renderHrToolbarUi();
+  }
+
+  function saveCurrentPreset(targetId) {
+    var name = presetNameInputEl.value.trim();
+    var body = targetId
+      ? { id: targetId }
+      : { name: name || ('方案 ' + ((presetStore.presets || []).length + 1)) };
+    fetch('/api/stage-presets/save', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body)
+    }).then(function (r) { return r.json(); }).then(function (res) {
+      if (!res || !res.ok) {
+        showToast((res && res.error) || '保存预设失败');
+        return;
+      }
+      if (!targetId) presetNameInputEl.value = '';
+      syncStorePayload(res);
+      renderPresetsUi();
+      showToast((targetId ? '已更新方案: ' : '已保存方案: ') + (res.preset && res.preset.name ? res.preset.name : ''));
+    }).catch(function () { showToast('保存预设失败'); });
+  }
+
+  document.getElementById('btn-save-preset').addEventListener('click', function () {
+    saveCurrentPreset('');
+  });
+  presetNameInputEl.addEventListener('keydown', function (e) {
+    if (e.key === 'Enter') {
+      e.preventDefault();
+      saveCurrentPreset('');
+    }
+  });
+
+  function commitInlineRename(id, rawName) {
+    renamingPresetId = '';
+    var clean = String(rawName || '').trim();
+    if (!clean) { renderPresetsUi(); return; }
+    fetch('/api/stage-presets/rename', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ id: id, name: clean })
+    }).then(function (r) { return r.json(); }).then(function (res) {
+      if (res && res.ok) syncStorePayload(res);
+      renderPresetsUi();
+    }).catch(function () { renderPresetsUi(); });
+  }
+
+  presetListEl.addEventListener('click', function (e) {
+    if (e.target.classList.contains('preset-rename-input')) return;
+    var row = e.target.closest('.preset-row');
+    if (!row) return;
+    var pid = row.dataset.pid;
+    var actBtn = e.target.closest('[data-pact]');
+    if (actBtn) {
+      e.stopPropagation();
+      var pact = actBtn.dataset.pact;
+      if (pact === 'overwrite') {
+        saveCurrentPreset(pid);
+      } else if (pact === 'rename') {
+        pendingDeletePresetId = '';
+        renamingPresetId = (renamingPresetId === pid) ? '' : pid;
+        renderPresetsUi();
+      } else if (pact === 'delete') {
+        if (pendingDeletePresetId !== pid) {
+          pendingDeletePresetId = pid;
+          clearTimeout(deleteConfirmTimer);
+          deleteConfirmTimer = setTimeout(function () {
+            if (pendingDeletePresetId === pid) {
+              pendingDeletePresetId = '';
+              renderPresetsUi();
+            }
+          }, 3000);
+          renderPresetsUi();
+          return;
+        }
+        clearTimeout(deleteConfirmTimer);
+        pendingDeletePresetId = '';
+        fetch('/api/stage-presets/delete', {
+          method: 'POST', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ id: pid })
+        }).then(function (r) { return r.json(); }).then(function (res) {
+          if (res && res.ok) syncStorePayload(res);
+          renderPresetsUi();
+          showToast('已删除预设方案');
+        }).catch(function () {});
+      }
+      return;
+    }
+
+    pendingDeletePresetId = '';
+    fetch('/api/stage-presets/apply', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ id: pid })
+    }).then(function (r) { return r.json(); }).then(function (res) {
+      if (!res || !res.ok) {
+        showToast((res && res.error) || '应用预设失败');
+        return;
+      }
+      applyAppliedPresetState(res);
+      showToast('已切换方案: ' + (res.preset && res.preset.name ? res.preset.name : pid));
+    }).catch(function () { showToast('应用预设失败'); });
+  });
+
+  presetListEl.addEventListener('keydown', function (e) {
+    if (!e.target.classList.contains('preset-rename-input')) return;
+    var pid = e.target.dataset.renameId;
+    if (e.key === 'Enter') {
+      e.preventDefault();
+      commitInlineRename(pid, e.target.value);
+    } else if (e.key === 'Escape') {
+      renamingPresetId = '';
+      renderPresetsUi();
+    }
+  });
+  presetListEl.addEventListener('focusout', function (e) {
+    if (!e.target.classList.contains('preset-rename-input')) return;
+    var pid = e.target.dataset.renameId;
+    if (renamingPresetId === pid) commitInlineRename(pid, e.target.value);
+  });
+
+  document.getElementById('btn-export-presets').addEventListener('click', function () {
+    var blob = new Blob([JSON.stringify(presetStore, null, 2)], { type: 'application/json;charset=utf-8' });
+    var a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = 'obs-suite-presets.json';
+    a.click();
+    showToast('已导出全部预设 JSON');
+  });
+  document.getElementById('btn-import-presets').addEventListener('click', function () {
+    presetImportFileEl.value = '';
+    presetImportFileEl.click();
+  });
+  presetImportFileEl.addEventListener('change', function () {
+    var f = presetImportFileEl.files && presetImportFileEl.files[0];
+    if (!f) return;
+    var reader = new FileReader();
+    reader.onload = function () {
+      try {
+        var parsed = JSON.parse(String(reader.result || '{}'));
+        fetch('/api/stage-presets/import', {
+          method: 'POST', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(parsed)
+        }).then(function (r) { return r.json(); }).then(function (res) {
+          if (res && res.ok) {
+            syncStorePayload(res);
+            renderPresetsUi();
+            showToast('已导入预设方案 (' + (presetStore.presets || []).length + ')');
+          } else {
+            showToast('导入格式无效');
+          }
+        }).catch(function () { showToast('导入预设失败'); });
+      } catch (err) {
+        showToast('JSON 解析失败');
+      }
+    };
+    reader.readAsText(f);
+  });
+
   document.getElementById('btn-start-native').addEventListener('click', function () {
     fetch('/api/native-overlay/start', {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
@@ -2349,6 +2654,9 @@
             renderStageBoxes(); renderLayersDock();
             if (!inspFocused) renderInspector();
             renderNativeStatus();
+          } else if (d.type === 'stage_presets' && d.store) {
+            syncStorePayload(d.store);
+            if (!renamingPresetId) renderPresetsUi();
           } else if (d.type === 'native_overlay_status' && d.status) {
             nativeStatus = d.status; renderNativeStatus();
           } else if (d.type === 'cam_config' && d.config) {
@@ -2400,6 +2708,7 @@
   Object.keys(WIDGET_META).forEach(ensureBox);
   renderStageBoxes();
   renderLayersDock();
+  renderPresetsUi();
   renderInspector();
   renderHrToolbarUi();
   renderNativeStatus();
