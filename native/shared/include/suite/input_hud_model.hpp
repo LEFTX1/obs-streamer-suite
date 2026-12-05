@@ -269,6 +269,9 @@ class InputHudModel {
         activeCodes_.erase(code);
         releasedAt_[code] = nowSec;
         excitedUntil_[code] = nowSec + HoldSeconds();
+        if (isMouse) {
+          excitedUntil_["MOUSE_BODY"] = nowSec + HoldSeconds();
+        }
       }
     }
   }

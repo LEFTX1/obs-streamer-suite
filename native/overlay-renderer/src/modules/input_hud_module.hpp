@@ -433,8 +433,6 @@ class InputHudModule : public IOverlayModule {
     EvalItem bodyEval{};
     D2D1_ROUNDED_RECT wheelWellRr = D2D1::RoundedRect(D2D1::RectF(50.4f, 18.0f, 61.6f, 50.0f), 5.6f, 5.6f);
     D2D1_ROUNDED_RECT wheelRr = D2D1::RoundedRect(D2D1::RectF(52.0f, 20.0f, 60.0f, 48.0f), 4.0f, 4.0f);
-    float maxMouseOp = 0.0f;
-    bool wheelDirActive = false;
     bool anyLitMouse = false;
     if (g.showMouse) {
       for (int mi = 0; mi < 4; ++mi) {
@@ -445,34 +443,16 @@ class InputHudModule : public IOverlayModule {
           EmitSparks(pLoc.x, pLoc.y, 12.0f * g.totalScale, 16.0f * g.totalScale, 6, 97u + static_cast<uint32_t>(mi));
         }
         evalElement(*mCodes[mi], mouseMat, mCoords[mi][0], mCoords[mi][1], true, 1.4f, mEval[mi]);
-        maxMouseOp = std::max(maxMouseOp, mEval[mi].elemOp);
         if (mEval[mi].visible && mouseGeos_[mi] && (mEval[mi].flash > 0.02f || mEval[mi].impact >= 0.0f)) {
           anyAddPass1 = true;
           anyLitMouse = true;
         }
       }
       evalElement(kCodeMouse3, mouseMat, 56.0f, 34.0f, true, 1.2f, mEval[4]);
-      maxMouseOp = std::max(maxMouseOp, mEval[4].elemOp);
       if (mEval[4].visible && (mEval[4].flash > 0.02f || mEval[4].impact >= 0.0f)) {
         anyAddPass1 = true;
       }
-      wheelDirActive = model_.IsWheelUpActive(ctx.nowSec) || model_.IsWheelDownActive(ctx.nowSec);
-      if (wheelDirActive) {
-        maxMouseOp = std::max(maxMouseOp, static_cast<float>(cfg.overallOpacity) / 100.0f);
-      }
       evalElement(kCodeBody, mouseMat, 56.0f, 114.0f, false, 0.0f, bodyEval);
-
-      // Cohesive Mouse Silhouette Floor: clicking RMB or LMB alone reveals a sleek dark ghost chassis
-      if (maxMouseOp > 0.02f) {
-        bodyEval.elemOp = std::max(bodyEval.elemOp, maxMouseOp * 0.46f);
-        bodyEval.visible = true;
-        for (int mi = 0; mi < 5; ++mi) {
-          if (mEval[mi].elemOp < maxMouseOp * 0.36f) {
-            mEval[mi].elemOp = maxMouseOp * 0.36f;
-            mEval[mi].visible = true;
-          }
-        }
-      }
     }
 
     bool anySparks = false;
@@ -665,33 +645,15 @@ class InputHudModule : public IOverlayModule {
     }
 
     if (g.showMouse) {
-      float shellOp = std::max(maxMouseOp * 0.70f, bodyEval.visible ? bodyEval.elemOp : 0.0f);
-      if (mouseShellGeo_ && shellOp > 0.01f) {
-        ctx.d2d->SetTransform(D2D1::Matrix3x2F::Translation(0.0f, 3.0f) * mouseMat);
-        brush->SetColor(D2D1::ColorF(2.0f / 255.0f, 5.0f / 255.0f, 12.0f / 255.0f, 0.38f * shellOp));
-        ctx.d2d->FillGeometry(mouseShellGeo_.Get(), brush);
-
-        ctx.d2d->SetTransform(mouseMat);
-        if (idleGradBrush_) {
-          idleGradBrush_->SetStartPoint(D2D1::Point2F(0.0f, 6.0f));
-          idleGradBrush_->SetEndPoint(D2D1::Point2F(0.0f, 155.0f));
-          idleGradBrush_->SetOpacity(0.50f * shellOp);
-          ctx.d2d->FillGeometry(mouseShellGeo_.Get(), idleGradBrush_.Get());
-        } else {
-          brush->SetColor(ToD2D(idleBg, 0.50f * shellOp));
-          ctx.d2d->FillGeometry(mouseShellGeo_.Get(), brush);
-        }
-        brush->SetColor(D2D1::ColorF(3.0f / 255.0f, 6.0f / 255.0f, 14.0f / 255.0f, 0.72f * shellOp));
-        ctx.d2d->DrawGeometry(mouseShellGeo_.Get(), brush, 1.0f, strokeStyle);
-        brush->SetColor(ToD2D(idleStroke, 0.45f * shellOp));
-        ctx.d2d->DrawGeometry(mouseShellGeo_.Get(), brush, 1.1f, strokeStyle);
-      }
-
       const float mBtnYRange[4][2] = {{60.0f, 82.5f}, {86.0f, 108.5f}, {8.5f, 59.5f}, {8.5f, 59.5f}};
       Rgba activeMouseRim = MixColor(accent, Rgba{1.0f, 1.0f, 1.0f, 1.0f}, 0.68f);
       for (int mi = 0; mi < 4; ++mi) {
         const auto& ev = mEval[mi];
         if (!ev.visible || !mouseGeos_[mi]) continue;
+        ctx.d2d->SetTransform(D2D1::Matrix3x2F::Translation(0.0f, 2.2f) * ev.itemMat);
+        brush->SetColor(D2D1::ColorF(2.0f / 255.0f, 5.0f / 255.0f, 12.0f / 255.0f, 0.34f * ev.elemOp));
+        ctx.d2d->FillGeometry(mouseGeos_[mi].Get(), brush);
+
         ctx.d2d->SetTransform(ev.itemMat);
         if (idleGradBrush_) {
           idleGradBrush_->SetStartPoint(D2D1::Point2F(0.0f, mBtnYRange[mi][0]));
@@ -722,26 +684,31 @@ class InputHudModule : public IOverlayModule {
       }
 
       if (bodyEval.visible && mouseGeos_[4]) {
+        float bodyOp = std::min(bodyEval.elemOp, 0.50f * (static_cast<float>(cfg.overallOpacity) / 100.0f));
+        ctx.d2d->SetTransform(D2D1::Matrix3x2F::Translation(0.0f, 2.2f) * mouseMat);
+        brush->SetColor(D2D1::ColorF(2.0f / 255.0f, 5.0f / 255.0f, 12.0f / 255.0f, 0.32f * bodyOp));
+        ctx.d2d->FillGeometry(mouseGeos_[4].Get(), brush);
+
         ctx.d2d->SetTransform(mouseMat);
         if (idleGradBrush_) {
           idleGradBrush_->SetStartPoint(D2D1::Point2F(0.0f, 62.5f));
           idleGradBrush_->SetEndPoint(D2D1::Point2F(0.0f, 152.5f));
-          idleGradBrush_->SetOpacity(glassAlpha * bodyEval.elemOp);
+          idleGradBrush_->SetOpacity(glassAlpha * bodyOp);
           ctx.d2d->FillGeometry(mouseGeos_[4].Get(), idleGradBrush_.Get());
         } else {
-          brush->SetColor(ToD2D(idleBg, glassAlpha * bodyEval.elemOp));
+          brush->SetColor(ToD2D(idleBg, glassAlpha * bodyOp));
           ctx.d2d->FillGeometry(mouseGeos_[4].Get(), brush);
         }
-        brush->SetColor(D2D1::ColorF(3.0f / 255.0f, 6.0f / 255.0f, 14.0f / 255.0f, 0.70f * bodyEval.elemOp));
+        brush->SetColor(D2D1::ColorF(3.0f / 255.0f, 6.0f / 255.0f, 14.0f / 255.0f, 0.70f * bodyOp));
         ctx.d2d->DrawGeometry(mouseGeos_[4].Get(), brush, cfg.borderWidth + 0.8f, strokeStyle);
-        brush->SetColor(ToD2D(idleStroke, 0.72f * bodyEval.elemOp));
+        brush->SetColor(ToD2D(idleStroke, 0.72f * bodyOp));
         ctx.d2d->DrawGeometry(mouseGeos_[4].Get(), brush, cfg.borderWidth * 0.9f, strokeStyle);
         if (mouseSpineGeo_) {
-          brush->SetColor(ToD2D(MixColor(idleStroke, accent, 0.35f), 0.58f * bodyEval.elemOp));
+          brush->SetColor(ToD2D(MixColor(idleStroke, accent, 0.35f), 0.58f * bodyOp));
           ctx.d2d->DrawGeometry(mouseSpineGeo_.Get(), brush, 1.1f, strokeStyle);
         }
         if (!cfg.showMove && mouseEmblemGeo_) {
-          brush->SetColor(ToD2D(accent, 0.65f * bodyEval.elemOp));
+          brush->SetColor(ToD2D(accent, 0.65f * bodyOp));
           ctx.d2d->FillGeometry(mouseEmblemGeo_.Get(), brush);
         }
       }
@@ -917,7 +884,6 @@ class InputHudModule : public IOverlayModule {
     cachedKeys_.clear();
     evalKeys_.clear();
     cachedKbdKey_.clear();
-    mouseShellGeo_.Reset();
     mouseSpineGeo_.Reset();
     mouseEmblemGeo_.Reset();
     for (auto& g : mouseGeos_) g.Reset();
@@ -1128,18 +1094,6 @@ class InputHudModule : public IOverlayModule {
         sink->Close();
       };
 
-      // Full Pro Superlight silhouette shell (symmetric around x=56)
-      openClosed(mouseShellGeo_, [](ID2D1GeometrySink* s) {
-        s->BeginFigure(D2D1::Point2F(56.0f, 6.0f), D2D1_FIGURE_BEGIN_FILLED);
-        s->AddBezier(D2D1::BezierSegment(D2D1::Point2F(78.0f, 6.0f), D2D1::Point2F(94.0f, 16.0f), D2D1::Point2F(95.0f, 48.0f)));
-        s->AddBezier(D2D1::BezierSegment(D2D1::Point2F(96.0f, 82.0f), D2D1::Point2F(96.0f, 114.0f), D2D1::Point2F(89.0f, 138.0f)));
-        s->AddBezier(D2D1::BezierSegment(D2D1::Point2F(83.0f, 151.0f), D2D1::Point2F(71.0f, 155.0f), D2D1::Point2F(56.0f, 155.0f)));
-        s->AddBezier(D2D1::BezierSegment(D2D1::Point2F(41.0f, 155.0f), D2D1::Point2F(29.0f, 151.0f), D2D1::Point2F(23.0f, 138.0f)));
-        s->AddBezier(D2D1::BezierSegment(D2D1::Point2F(16.0f, 114.0f), D2D1::Point2F(16.0f, 82.0f), D2D1::Point2F(17.0f, 48.0f)));
-        s->AddBezier(D2D1::BezierSegment(D2D1::Point2F(18.0f, 16.0f), D2D1::Point2F(34.0f, 6.0f), D2D1::Point2F(56.0f, 6.0f)));
-        s->EndFigure(D2D1_FIGURE_END_CLOSED);
-      });
-
       // MOUSE5 Forward side pill
       openClosed(mouseGeos_[0], [](ID2D1GeometrySink* s) {
         s->BeginFigure(D2D1::Point2F(14.5f, 60.0f), D2D1_FIGURE_BEGIN_FILLED);
@@ -1277,7 +1231,6 @@ class InputHudModule : public IOverlayModule {
   Microsoft::WRL::ComPtr<ID2D1LinearGradientBrush> idleGradBrush_;
   Microsoft::WRL::ComPtr<ID2D1LinearGradientBrush> pressGradBrush_;
   Microsoft::WRL::ComPtr<ID2D1StrokeStyle> crispStroke_;
-  Microsoft::WRL::ComPtr<ID2D1PathGeometry> mouseShellGeo_;
   Microsoft::WRL::ComPtr<ID2D1PathGeometry> mouseSpineGeo_;
   Microsoft::WRL::ComPtr<ID2D1PathGeometry> mouseEmblemGeo_;
   Microsoft::WRL::ComPtr<ID2D1PathGeometry> mouseGeos_[5];

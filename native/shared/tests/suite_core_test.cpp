@@ -134,6 +134,42 @@ int main() {
     assert(hud.IsActive("A") && hud.IsActive("D"));
     assert(hud.Kps() == 8 && hud.Apm() == 150);
 
+    // Mouse body hard-capped <= 50% and smooth per-button + body decay when idleOpacity == 0
+    {
+      InputHudModel mHud;
+      JsonValue clampCfg;
+      assert(ParseJson("{\"idleOpacity\":0,\"mouseBodyOpacity\":80,\"idleDelayMs\":1000,\"overallOpacity\":100}", clampCfg));
+      mHud.ApplyConfigJson(clampCfg);
+      assert(mHud.Config().mouseBodyOpacity == 50);
+
+      JsonValue mDown;
+      assert(ParseJson("{\"type\":\"input_event\",\"kind\":\"mouse\",\"code\":\"MOUSE1\",\"down\":true}", mDown));
+      mHud.ApplyInputEventJson(mDown, 30.0);
+      assert(mHud.ComputeElementOpacity("MOUSE1", 30.0) > 0.99f);
+      assert(mHud.ComputeElementOpacity("MOUSE_BODY", 30.0) <= 0.501f);
+
+      JsonValue body8Cfg;
+      assert(ParseJson("{\"mouseBodyOpacity\":8}", body8Cfg));
+      mHud.ApplyConfigJson(body8Cfg);
+      assert(mHud.Config().mouseBodyOpacity == 8);
+
+      JsonValue mUp;
+      assert(ParseJson("{\"type\":\"input_event\",\"kind\":\"mouse\",\"code\":\"MOUSE1\",\"down\":false}", mUp));
+      mHud.ApplyInputEventJson(mUp, 30.2);
+      assert(mHud.ComputeElementOpacity("MOUSE1", 30.2) > 0.99f);
+      assert(std::fabs(mHud.ComputeElementOpacity("MOUSE_BODY", 30.2) - 0.08f) < 0.005f);
+
+      // Mid-decay window (t = 30.2 + 0.65 + 0.50 = 31.35s)
+      float midBtn = mHud.ComputeElementOpacity("MOUSE1", 31.35);
+      float midBody = mHud.ComputeElementOpacity("MOUSE_BODY", 31.35);
+      assert(midBtn > 0.1f && midBtn < 0.9f);
+      assert(midBody > 0.01f && midBody < 0.07f);
+
+      // Full decay to 0.0 after hold (0.65s) + delay (1.00s)
+      assert(mHud.ComputeElementOpacity("MOUSE1", 32.0) < 0.001f);
+      assert(mHud.ComputeElementOpacity("MOUSE_BODY", 32.0) < 0.001f);
+    }
+
     // Split KeyboardOnly & MouseOnly independent parts
     auto gBoth = hud.Measure(InputHudPart::Both);
     auto gKbd = hud.Measure(InputHudPart::KeyboardOnly);
