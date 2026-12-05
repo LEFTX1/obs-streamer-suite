@@ -359,6 +359,7 @@ private fun PulseScreen(
     val filterHrs by service.bleManager.filterByHrs.collectAsState()
     val boundAddr by service.bleManager.boundDeviceAddress.collectAsState()
     val boundName by service.bleManager.boundDeviceName.collectAsState()
+    val diagnosticHint by service.bleManager.diagnosticHint.collectAsState()
 
     val serverRunning by service.relayServer.isRunning.collectAsState()
     val boundPort by service.relayServer.boundPort.collectAsState()
@@ -509,6 +510,7 @@ private fun PulseScreen(
                     filterHrs = filterHrs,
                     boundName = boundName,
                     boundAddr = boundAddr,
+                    diagnosticHint = diagnosticHint,
                     onToggleFilter = { service.bleManager.setFilterByHrs(it) },
                     onScan = {
                         if (!hasBlePerm) {
@@ -519,6 +521,7 @@ private fun PulseScreen(
                     },
                     onStopScan = { service.bleManager.stopScan() },
                     onReconnect = { service.bleManager.reconnectBoundDevice() },
+                    onForceWake = { service.bleManager.forceWakeReconnect() },
                     onDisconnect = { service.bleManager.disconnect() },
                     onForget = { service.bleManager.forgetBoundDevice() },
                     onOpenBatterySettings = {
@@ -1815,10 +1818,12 @@ private fun BandConnectionCard(
     filterHrs: Boolean,
     boundName: String?,
     boundAddr: String?,
+    diagnosticHint: String?,
     onToggleFilter: (Boolean) -> Unit,
     onScan: () -> Unit,
     onStopScan: () -> Unit,
     onReconnect: () -> Unit,
+    onForceWake: () -> Unit,
     onDisconnect: () -> Unit,
     onForget: () -> Unit,
     onOpenBatterySettings: () -> Unit
@@ -1887,6 +1892,23 @@ private fun BandConnectionCard(
                 )
             }
 
+            if (!diagnosticHint.isNullOrBlank()) {
+                Text(
+                    text = "💡 $diagnosticHint",
+                    fontSize = 11.5.sp,
+                    lineHeight = 16.sp,
+                    color = Color(0xFFFDE68A),
+                    maxLines = 3,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(PulsePalette.Amber.copy(alpha = 0.12f))
+                        .border(1.dp, PulsePalette.Amber.copy(alpha = 0.42f), RoundedCornerShape(12.dp))
+                        .padding(horizontal = 11.dp, vertical = 9.dp)
+                )
+            }
+
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 val btnColors = ButtonDefaults.buttonColors(
                     containerColor = if (isScanning) PulsePalette.Amber else PulsePalette.Crimson,
@@ -1925,8 +1947,29 @@ private fun BandConnectionCard(
                             .height(46.dp),
                         shape = RoundedCornerShape(14.dp)
                     ) {
-                        Text("重连记忆手环", fontWeight = FontWeight.SemiBold, color = PulsePalette.Cyan)
+                        Text("重连记忆手环", fontWeight = FontWeight.SemiBold, color = PulsePalette.Cyan, maxLines = 1, softWrap = false)
                     }
+                }
+            }
+
+            if (isConnectedOrConnecting || !boundAddr.isNullOrBlank()) {
+                OutlinedButton(
+                    onClick = onForceWake,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(42.dp),
+                    shape = RoundedCornerShape(12.dp),
+                    border = BorderStroke(1.dp, PulsePalette.Cyan.copy(alpha = 0.48f))
+                ) {
+                    Text(
+                        "⚡ 强制唤醒心率广播（软重订 → 断链重扫）",
+                        fontSize = 12.5.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = PulsePalette.Cyan,
+                        maxLines = 1,
+                        softWrap = false,
+                        overflow = TextOverflow.Ellipsis
+                    )
                 }
             }
 

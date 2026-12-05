@@ -117,6 +117,9 @@ class BleHeartRateManager(
     private val _boundDeviceAddress = MutableStateFlow(prefs.getString(KEY_BOUND_ADDR, null))
     val boundDeviceAddress: StateFlow<String?> = _boundDeviceAddress.asStateFlow()
 
+    private val _diagnosticHint = MutableStateFlow<String?>(null)
+    val diagnosticHint: StateFlow<String?> = _diagnosticHint.asStateFlow()
+
     private val seqGen = AtomicLong(0L)
     private val connectEpoch = AtomicLong(0L)
     private val scanResultsMap = ConcurrentHashMap<String, ScannedBleDevice>()
@@ -127,11 +130,16 @@ class BleHeartRateManager(
     @Volatile private var manualDisconnect = false
     @Volatile private var lastPacketMs = 0L
     @Volatile private var mockFixedBpm: Int? = null
+    @Volatile private var serviceMissingAttempts = 0
+    @Volatile private var wakeRecoveryStage = 0
+    @Volatile private var consecutiveSilentCycles = 0
+    @Volatile private var pendingDisableCccd = false
 
     private var scanTimeoutJob: Job? = null
     private var reconnectJob: Job? = null
     private var serviceRetryJob: Job? = null
     private var wakeCheckJob: Job? = null
+    private var forceWakeJob: Job? = null
     private var watchdogJob: Job? = null
     private var mockJob: Job? = null
     private var sessionSumBpm: Long = 0L
@@ -372,7 +380,13 @@ class BleHeartRateManager(
 
         manualDisconnect = false
         hasReceivedSampleInEpoch = false
+        serviceMissingAttempts = 0
+        wakeRecoveryStage = 0
+        pendingDisableCccd = false
+        _diagnosticHint.value = null
         setMockMode(false)
+        forceWakeJob?.cancel()
+        forceWakeJob = null
         reconnectJob?.cancel()
         serviceRetryJob?.cancel()
         wakeCheckJob?.cancel()
@@ -424,6 +438,70 @@ class BleHeartRateManager(
             return
         }
         connectToDevice(addr, name)
+    }
+
+    fun forceWakeReconnect() {
+        if (!hasBlePermissions()) {
+            log("BLE", "缺少蓝牙权限，无法唤醒", isError = true)
+            return
+        }
+        if (!isBluetoothEnabled()) {
+            updateSnapshot { it.copy(bleState = BleConnectionState.BLUETOOTH_OFF) }
+            log("BLE", "请先打开手机蓝牙", isError = true)
+            return
+        }
+        val cur = _snapshot.value
+        val addr = cur.deviceAddress ?: _boundDeviceAddress.value
+        val name = cur.deviceName ?: _boundDeviceName.value
+        if (addr.isNullOrBlank()) {
+            _diagnosticHint.value = "尚未绑定手环，正在扫描附近的 0x180D 心率广播..."
+            startScan()
+            return
+        }
+
+        manualDisconnect = false
+        setMockMode(false)
+        forceWakeJob?.cancel()
+        reconnectJob?.cancel()
+        serviceRetryJob?.cancel()
+        wakeCheckJob?.cancel()
+
+        forceWakeJob = scope.launch {
+            val gatt = activeGatt
+            val curEpoch = connectEpoch.get()
+            if (gatt != null && cur.connected && wakeRecoveryStage == 0) {
+                wakeRecoveryStage = 1
+                _diagnosticHint.value = "正在手动执行 0x2A37 软唤醒，若 3 秒无数据将自动重连..."
+                val beforeMs = lastPacketMs
+                val cycled = cycleCccdNotification(gatt, curEpoch, "手动强制唤醒")
+                if (cycled) {
+                    delay(3_200L)
+                    if (!isActive || manualDisconnect || connectEpoch.get() != curEpoch) return@launch
+                    val afterSnap = _snapshot.value
+                    if (lastPacketMs > beforeMs && !afterSnap.stale && afterSnap.bpm > 0) {
+                        return@launch
+                    }
+                }
+            }
+
+            _diagnosticHint.value = "正在断开旧链路、刷新缓存并重新扫描 0x180D..."
+            log("BLE", "执行强制硬唤醒：断开旧连接并重新扫描手环心率广播...")
+            val nextEpoch = connectEpoch.incrementAndGet()
+            closeGattOnly()
+            updateSnapshot {
+                it.copy(
+                    bleState = BleConnectionState.RECONNECTING,
+                    connected = false,
+                    stale = true
+                )
+            }
+            delay(350L)
+            if (!isActive || manualDisconnect || connectEpoch.get() != nextEpoch || !isBluetoothEnabled()) {
+                return@launch
+            }
+            val foundAddr = scanOnceForMatchingDevice(addr, name.orEmpty()) ?: addr
+            connectByAddressOnReconnect(foundAddr, name ?: foundAddr)
+        }
     }
 
     fun disconnect() {
@@ -486,15 +564,16 @@ class BleHeartRateManager(
                     return
                 }
                 if (newState == BluetoothProfile.STATE_CONNECTED && status == BluetoothGatt.GATT_SUCCESS) {
-                    log("BLE", "GATT 已连接，刷新服务缓存并发现心率服务 (0x180D)...")
+                    serviceMissingAttempts = 0
+                    pendingDisableCccd = false
+                    log("BLE", "GATT 已连接，发现心率服务 (0x180D)...")
                     runCatching { gatt.requestConnectionPriority(BluetoothGatt.CONNECTION_PRIORITY_HIGH) }
-                    refreshGattCache(gatt)
                     serviceRetryJob?.cancel()
                     serviceRetryJob = scope.launch {
-                        delay(350L)
+                        delay(300L)
                         if (connectEpoch.get() != epoch || manualDisconnect) return@launch
                         if (!gatt.discoverServices()) {
-                            log("BLE", "discoverServices() 调用返回 false，将重试", isError = true)
+                            log("BLE", "discoverServices() 调用返回 false，刷新缓存重试", isError = true)
                             scheduleServiceRediscovery(gatt, epoch)
                         }
                     }
@@ -525,20 +604,37 @@ class BleHeartRateManager(
                 }
                 val hrs = gatt.getService(BleHeartRateUuids.HEART_RATE_SERVICE)
                 if (hrs == null) {
-                    log("BLE", "暂未检测到 0x180D（保持连接并持续探测，支持提前或连接后再开心率广播）")
+                    serviceMissingAttempts++
+                    if (BleRecoveryPolicy.shouldReconnectForMissingHrs(serviceMissingAttempts)) {
+                        _diagnosticHint.value = "暂未发现手环 0x180D 心率广播，正在断开旧链路并重新扫描..."
+                        log("BLE", "连续 $serviceMissingAttempts 次未检测到 0x180D，主动断开旧连接并重扫心率广播...", isError = true)
+                        closeGattOnly()
+                        scheduleReconnect(targetAddress, targetName)
+                        return
+                    }
+                    log("BLE", "暂未检测到 0x180D（第 $serviceMissingAttempts/${BleRecoveryPolicy.MAX_MISSING_HRS_RETRIES} 次刷新 GATT 缓存探测）...")
                     updateSnapshot {
                         it.copy(bleState = BleConnectionState.CONNECTING, connected = false, stale = true)
                     }
                     scheduleServiceRediscovery(gatt, epoch)
                     return
                 }
-                serviceRetryJob?.cancel()
                 val hrm = hrs.getCharacteristic(BleHeartRateUuids.HEART_RATE_MEASUREMENT)
                 if (hrm == null) {
-                    log("BLE", "未发现心率测量特征 0x2A37，继续探测...", isError = true)
+                    serviceMissingAttempts++
+                    if (BleRecoveryPolicy.shouldReconnectForMissingHrs(serviceMissingAttempts)) {
+                        _diagnosticHint.value = "未发现 0x2A37 心率特征，正在断开并重连手环..."
+                        log("BLE", "连续 $serviceMissingAttempts 次未发现 0x2A37，断开重扫唤醒...", isError = true)
+                        closeGattOnly()
+                        scheduleReconnect(targetAddress, targetName)
+                        return
+                    }
+                    log("BLE", "未发现心率测量特征 0x2A37，刷新缓存探测...", isError = true)
                     scheduleServiceRediscovery(gatt, epoch)
                     return
                 }
+                serviceMissingAttempts = 0
+                serviceRetryJob?.cancel()
                 val notifyOk = gatt.setCharacteristicNotification(hrm, true)
                 val cccd = hrm.getDescriptor(BleHeartRateUuids.CLIENT_CHARACTERISTIC_CONFIG)
                 if (cccd == null) {
@@ -554,12 +650,14 @@ class BleHeartRateManager(
                 } else {
                     BluetoothGattDescriptor.ENABLE_INDICATION_VALUE
                 }
+                pendingDisableCccd = false
                 val writeStarted = writeEnableNotifications(gatt, cccd, cccdValue)
                 log("BLE", "已请求开启 0x2A37 通知 (notify=$notifyOk, cccd=$writeStarted)")
             }
 
             override fun onServiceChanged(gatt: BluetoothGatt) {
                 if (connectEpoch.get() != epoch) return
+                serviceMissingAttempts = 0
                 log("BLE", "检测到手环 GATT 服务变化，重新刷新并订阅 0x180D...")
                 refreshGattCache(gatt)
                 scope.launch {
@@ -572,6 +670,10 @@ class BleHeartRateManager(
 
             override fun onDescriptorWrite(gatt: BluetoothGatt, descriptor: BluetoothGattDescriptor, status: Int) {
                 if (connectEpoch.get() != epoch) return
+                if (pendingDisableCccd) {
+                    pendingDisableCccd = false
+                    return
+                }
                 if (status == BluetoothGatt.GATT_SUCCESS) {
                     lastPacketMs = System.currentTimeMillis()
                     updateSnapshot {
@@ -584,7 +686,7 @@ class BleHeartRateManager(
                         )
                     }
                     log("BLE", "订阅 0x2A37 成功！等待手环发送实时心率...")
-                    scheduleNotificationWakeup(gatt, epoch)
+                    scheduleNotificationWakeup(gatt, epoch, targetAddress, targetName)
                 } else {
                     log("BLE", "写入 CCCD 失败 status=$status (若提示加密/认证，请先在系统蓝牙配对)", isError = true)
                     scheduleReconnect(targetAddress, targetName)
@@ -621,6 +723,12 @@ class BleHeartRateManager(
         hasReceivedSampleInEpoch = true
         wakeCheckJob?.cancel()
         val sample = HeartRateParser.parse(value) ?: return
+        if (sample.bpm > 0) {
+            wakeRecoveryStage = 0
+            consecutiveSilentCycles = 0
+            serviceMissingAttempts = 0
+            _diagnosticHint.value = null
+        }
         val devName = runCatching { gatt.device?.name }.getOrNull() ?: _snapshot.value.deviceName
         val devAddr = gatt.device?.address ?: _snapshot.value.deviceAddress
         recordSample(
@@ -654,24 +762,59 @@ class BleHeartRateManager(
         }
     }
 
-    private fun scheduleNotificationWakeup(gatt: BluetoothGatt, epoch: Long) {
+    private suspend fun cycleCccdNotification(gatt: BluetoothGatt, epoch: Long, reason: String): Boolean {
+        if (connectEpoch.get() != epoch || manualDisconnect || activeGatt !== gatt) return false
+        val hrs = gatt.getService(BleHeartRateUuids.HEART_RATE_SERVICE) ?: return false
+        val hrm = hrs.getCharacteristic(BleHeartRateUuids.HEART_RATE_MEASUREMENT) ?: return false
+        val cccd = hrm.getDescriptor(BleHeartRateUuids.CLIENT_CHARACTERISTIC_CONFIG) ?: return false
+
+        pendingDisableCccd = true
+        gatt.setCharacteristicNotification(hrm, false)
+        writeEnableNotifications(gatt, cccd, BluetoothGattDescriptor.DISABLE_NOTIFICATION_VALUE)
+        delay(380L)
+
+        if (connectEpoch.get() != epoch || manualDisconnect || activeGatt !== gatt) {
+            pendingDisableCccd = false
+            return false
+        }
+        pendingDisableCccd = false
+        val cccdValue = if ((hrm.properties and BluetoothGattCharacteristic.PROPERTY_NOTIFY) != 0) {
+            BluetoothGattDescriptor.ENABLE_NOTIFICATION_VALUE
+        } else {
+            BluetoothGattDescriptor.ENABLE_INDICATION_VALUE
+        }
+        gatt.setCharacteristicNotification(hrm, true)
+        writeEnableNotifications(gatt, cccd, cccdValue)
+        log("BLE", "$reason：已执行 0x2A37 退订→重订软唤醒")
+        return true
+    }
+
+    private fun scheduleNotificationWakeup(
+        gatt: BluetoothGatt,
+        epoch: Long,
+        targetAddress: String,
+        targetName: String
+    ) {
         wakeCheckJob?.cancel()
         wakeCheckJob = scope.launch {
-            delay(5_000L)
-            if (!isActive || connectEpoch.get() != epoch || manualDisconnect || hasReceivedSampleInEpoch) {
+            delay(4_500L)
+            if (!isActive || connectEpoch.get() != epoch || manualDisconnect || hasReceivedSampleInEpoch || activeGatt !== gatt) {
                 return@launch
             }
-            val hrs = gatt.getService(BleHeartRateUuids.HEART_RATE_SERVICE) ?: return@launch
-            val hrm = hrs.getCharacteristic(BleHeartRateUuids.HEART_RATE_MEASUREMENT) ?: return@launch
-            val cccd = hrm.getDescriptor(BleHeartRateUuids.CLIENT_CHARACTERISTIC_CONFIG) ?: return@launch
-            val cccdValue = if ((hrm.properties and BluetoothGattCharacteristic.PROPERTY_NOTIFY) != 0) {
-                BluetoothGattDescriptor.ENABLE_NOTIFICATION_VALUE
-            } else {
-                BluetoothGattDescriptor.ENABLE_INDICATION_VALUE
+            wakeRecoveryStage = 1
+            _diagnosticHint.value = "已订阅 0x2A37 但暂未收到首包，正在执行 CCCD 软唤醒..."
+            cycleCccdNotification(gatt, epoch, "首包 4.5s 超时")
+
+            delay(5_500L)
+            if (!isActive || connectEpoch.get() != epoch || manualDisconnect || hasReceivedSampleInEpoch || activeGatt !== gatt) {
+                return@launch
             }
-            log("BLE", "5s 未收到首包，重新激活 0x2A37 通知订阅...")
-            gatt.setCharacteristicNotification(hrm, true)
-            writeEnableNotifications(gatt, cccd, cccdValue)
+            wakeRecoveryStage = 2
+            consecutiveSilentCycles++
+            _diagnosticHint.value = BleRecoveryPolicy.buildSilentDiagnosticHint(consecutiveSilentCycles, BleWakeAction.HARD_RECONNECT)
+            log("BLE", "首包 10s 仍无数据，主动断开并重扫唤醒 (第 $consecutiveSilentCycles 轮)...", isError = true)
+            closeGattOnly()
+            scheduleReconnect(targetAddress, targetName)
         }
     }
 
@@ -747,6 +890,10 @@ class BleHeartRateManager(
     private fun connectByAddressOnReconnect(address: String, name: String) {
         if (manualDisconnect || !isBluetoothEnabled()) return
         val adapter = bluetoothAdapter ?: return
+        hasReceivedSampleInEpoch = false
+        serviceMissingAttempts = 0
+        wakeRecoveryStage = 0
+        pendingDisableCccd = false
         val epoch = connectEpoch.incrementAndGet()
         closeGattOnly()
         val device = runCatching { adapter.getRemoteDevice(address) }.getOrNull() ?: return
@@ -771,11 +918,41 @@ class BleHeartRateManager(
             while (isActive) {
                 delay(2_000L)
                 val snap = _snapshot.value
-                if (snap.connected && !snap.mockMode && !snap.stale) {
+                if (snap.connected && !snap.mockMode && lastPacketMs > 0L && hasReceivedSampleInEpoch) {
                     val elapsed = System.currentTimeMillis() - lastPacketMs
-                    if (lastPacketMs > 0L && elapsed > STALE_TIMEOUT_MS) {
-                        updateSnapshot { it.copy(stale = true) }
-                        log("BLE", "超过 12s 未收到新心率包，界面降级为 --（保持连接等待恢复）")
+                    when (BleRecoveryPolicy.evaluateSilentStream(elapsed, wakeRecoveryStage)) {
+                        BleWakeAction.SOFT_CCCD_WAKE -> {
+                            wakeRecoveryStage = 1
+                            if (!snap.stale) {
+                                updateSnapshot { it.copy(stale = true) }
+                            }
+                            _diagnosticHint.value = BleRecoveryPolicy.buildSilentDiagnosticHint(
+                                consecutiveSilentCycles,
+                                BleWakeAction.SOFT_CCCD_WAKE
+                            )
+                            log("BLE", "超过 12s 未收到新心率包，界面降级为 -- 并执行 0x2A37 软唤醒...")
+                            val gatt = activeGatt
+                            val epoch = connectEpoch.get()
+                            if (gatt != null) {
+                                scope.launch { cycleCccdNotification(gatt, epoch, "12s 断流自愈") }
+                            }
+                        }
+                        BleWakeAction.HARD_RECONNECT -> {
+                            wakeRecoveryStage = 2
+                            consecutiveSilentCycles++
+                            _diagnosticHint.value = BleRecoveryPolicy.buildSilentDiagnosticHint(
+                                consecutiveSilentCycles,
+                                BleWakeAction.HARD_RECONNECT
+                            )
+                            log("BLE", "超过 22s 断流，主动断开并重连唤醒手环 (第 $consecutiveSilentCycles 轮)...", isError = true)
+                            val addr = snap.deviceAddress ?: _boundDeviceAddress.value.orEmpty()
+                            val name = snap.deviceName ?: _boundDeviceName.value.orEmpty()
+                            closeGattOnly()
+                            if (addr.isNotBlank()) {
+                                scheduleReconnect(addr, name)
+                            }
+                        }
+                        BleWakeAction.NONE -> Unit
                     }
                 }
             }
@@ -840,12 +1017,19 @@ class BleHeartRateManager(
 
     private fun stopBleInternal(targetState: BleConnectionState) {
         connectEpoch.incrementAndGet()
+        forceWakeJob?.cancel()
+        forceWakeJob = null
         reconnectJob?.cancel()
         reconnectJob = null
         serviceRetryJob?.cancel()
         serviceRetryJob = null
         wakeCheckJob?.cancel()
         wakeCheckJob = null
+        serviceMissingAttempts = 0
+        wakeRecoveryStage = 0
+        consecutiveSilentCycles = 0
+        pendingDisableCccd = false
+        _diagnosticHint.value = null
         stopScan()
         closeGattOnly()
         mockJob?.cancel()

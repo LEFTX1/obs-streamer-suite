@@ -1,12 +1,17 @@
 {
-  "versionCode": 7,
-  "versionName": "1.3.2",
+  "versionCode": 8,
+  "versionName": "1.3.3",
   "forceUpdate": false,
-  "sha256": "ebcf40bf1f7dd1b6679f6de8adbe66efacacd0d3f93688b83da8d90364e3a3cc",
-  "sizeBytes": 8339096,
+  "sha256": "bb5dff75042e70b90d542637a070b2b075fa9e0b1c96558e91f61ced1e5b6b78",
+  "sizeBytes": 8356384,
   "repoUrl": "https://github.com/LEFTX1/miband-obs-live",
-  "changelog": "1. 重绘 155+ 高心率「激萌大眼惊吓」暮蝶立绘，三态立绘统一按爱心底端对齐，切换心率档位时卡通与爱心坐标完全固定、仅向右延伸推展\n2. 全面修复网页端与手机端时间线 Bug：10分钟/30分钟/1小时/6小时固定时间轴缩放+更早/回到最新翻页、防止自动刷新擦除锁定节点、断开间隙自动断线、高能防抖去噪、曲线点击/触屏拖动与事件类型筛选",
+  "changelog": "1. 新增小米手环 9 Pro 心率广播卡 -- 次/分三级自动唤醒：首次直连不盲刷缓存、缺失 0x180D 自动断链重扫、首包 4.5s/中途 12s 断流自动 0x2A37 退订重订软唤醒，持续无包自动硬重连\n2. 连接卡片新增「强制唤醒心率广播」一键按钮与实时诊断提示（自动区分蓝牙断流与手环端 PPG 假死）\n3. 同步更新三挡心率区间阈值至 92 / 105 BPM，与电脑端叠加层完全一致",
   "releaseHistory": [
+    {
+      "versionCode": 8,
+      "versionName": "1.3.3",
+      "notes": "1. 新增小米手环 9 Pro 心率广播卡 -- 次/分三级自动唤醒：首次直连不盲刷缓存、缺失 0x180D 自动断链重扫、首包 4.5s/中途 12s 断流自动 0x2A37 退订重订软唤醒，持续无包自动硬重连\n2. 连接卡片新增「强制唤醒心率广播」一键按钮与实时诊断提示（自动区分蓝牙断流与手环端 PPG 假死）\n3. 同步更新三挡心率区间阈值至 92 / 105 BPM，与电脑端叠加层完全一致"
+    },
     {
       "versionCode": 7,
       "versionName": "1.3.2",
@@ -39,9 +44,9 @@
     }
   ],
   "apkMirrors": [
-    "https://gh-proxy.com/https://github.com/LEFTX1/miband-obs-live/releases/download/v1.3.2/MiBandPulse-v1.3.2-release.apk",
-    "https://ghfast.top/https://github.com/LEFTX1/miband-obs-live/releases/download/v1.3.2/MiBandPulse-v1.3.2-release.apk",
-    "https://github.com/LEFTX1/miband-obs-live/releases/download/v1.3.2/MiBandPulse-v1.3.2-release.apk"
+    "https://gh-proxy.com/https://github.com/LEFTX1/miband-obs-live/releases/download/v1.3.3/MiBandPulse-v1.3.3-release.apk",
+    "https://ghfast.top/https://github.com/LEFTX1/miband-obs-live/releases/download/v1.3.3/MiBandPulse-v1.3.3-release.apk",
+    "https://github.com/LEFTX1/miband-obs-live/releases/download/v1.3.3/MiBandPulse-v1.3.3-release.apk"
   ],
   "fallbackPageUrl": "https://github.com/LEFTX1/miband-obs-live/releases"
 }
