@@ -118,7 +118,7 @@
   var pulseStyle = window.__PULSE_STYLE__ || { midBpm: 92, highBpm: 105, zoneColor: true, customColor: '#ff3b6b' };
   var liveBpm = Number(window.__PULSE_SNAPSHOT__?.bpm || 0), liveStale = window.__PULSE_SNAPSHOT__?.stale !== false || liveBpm <= 0;
   var activeSet = new Set(), excitedUntil = new Map(), idleTimers = new Map(), codeElsMap = new Map(), allCodeEls = [], codeCenters = new Map();
-  var wheelTimers = {}, moveResetTimer = null, saveTimer = null, toastTimer = null, staticClearRaf = 0;
+  var wheelTimers = {}, moveResetTimer = null, saveTimer = null, toastTimer = null, staticClearRaf = 0, lastAgentCmd = '';
   var currentEffAccent = cfg.accent, lastBpmThemeKey = '', previewSolid100 = false, scaleMul = 0.9, mouseCanvas = { x: 0, y: 0, scale: 1 };
 
   var hudWrapEl = document.getElementById('hud-wrap'), hudSvgEl = document.getElementById('hud-svg');
@@ -235,8 +235,10 @@
     if (typeof st.kps === 'number') kpsEl.textContent = String(st.kps);
     if (typeof st.apm === 'number') apmEl.textContent = String(st.apm);
     if (isObs) return;
-    var dot = document.getElementById('agent-dot'), txt = document.getElementById('agent-status-text');
+    if (st.agentBinaryPath) lastAgentCmd = '"' + st.agentBinaryPath + '" --hide-console';
+    var dot = document.getElementById('agent-dot'), txt = document.getElementById('agent-status-text'), copyCmdBtn = document.getElementById('btn-copy-agent-cmd');
     dot.className = 'status-dot' + (st.desktopWarning ? ' warn' : (st.agentConnected ? ' live' : ''));
+    if (copyCmdBtn) copyCmdBtn.style.display = st.desktopWarning ? 'inline-flex' : 'none';
     txt.textContent = st.desktopWarning || (st.agentConnected ? ('🟢 Raw Input 在线 (' + (st.desktop || 'Default') + ') · 事件 ' + (st.eventCount || 0)) : '⚠ 桌面采集代理未启动');
   }
 
@@ -250,14 +252,16 @@
       } else setCodeActive(d.code, !!d.down);
       if (typeof d.kps === 'number') kpsEl.textContent = String(d.kps);
       if (typeof d.apm === 'number') apmEl.textContent = String(d.apm);
-    } else if (d.type === 'input_move' && cfg.showMove) {
+    } else if (d.type === 'input_move') {
       exciteTransient('MOUSE_BODY', 140);
-      var dot = document.getElementById('mouse-vector-dot'), sens = 0.4 * ((cfg.moveSensitivity ?? 100) / 100);
-      var dx = C.clamp((d.dx || 0) * sens, -11, 11), dy = C.clamp((d.dy || 0) * sens, -11, 11);
-      if (dot) { dot.setAttribute('cx', (56 + dx).toFixed(1)); dot.setAttribute('cy', (114 + dy).toFixed(1)); dot.classList.add('moving'); }
-      fxCtrl.pushTrail(mouseCanvas.x + dx * mouseCanvas.scale, mouseCanvas.y + dy * mouseCanvas.scale);
-      clearTimeout(moveResetTimer);
-      moveResetTimer = setTimeout(function () { if (dot) { dot.setAttribute('cx', '56'); dot.setAttribute('cy', '114'); dot.classList.remove('moving'); } }, 160);
+      if (cfg.showMove) {
+        var dot = document.getElementById('mouse-vector-dot'), sens = 0.4 * ((cfg.moveSensitivity ?? 100) / 100);
+        var dx = C.clamp((d.dx || 0) * sens, -11, 11), dy = C.clamp((d.dy || 0) * sens, -11, 11);
+        if (dot) { dot.setAttribute('cx', (56 + dx).toFixed(1)); dot.setAttribute('cy', (114 + dy).toFixed(1)); dot.classList.add('moving'); }
+        fxCtrl.pushTrail(mouseCanvas.x + dx * mouseCanvas.scale, mouseCanvas.y + dy * mouseCanvas.scale);
+        clearTimeout(moveResetTimer);
+        moveResetTimer = setTimeout(function () { if (dot) { dot.setAttribute('cx', '56'); dot.setAttribute('cy', '114'); dot.classList.remove('moving'); } }, 160);
+      }
     } else if (d.type === 'input_clear') {
       activeSet.clear(); allCodeEls.forEach(function (el) { el.classList.remove('active'); });
     } else if (d.type === 'input_config' && d.config) {
@@ -302,9 +306,13 @@
     previewSolid100 = !previewSolid100; this.classList.toggle('active', previewSolid100); this.textContent = previewSolid100 ? '👁 100% 预览: 开' : '👁 100% 预览: 关'; applyThemeVars();
   });
   document.getElementById('btn-test-burst').addEventListener('click', function () {
-    ['W', 'A', 'SPACE', 'MOUSE1', 'D', 'MOUSE2'].forEach(function (code, i) {
-      setTimeout(function () { setCodeActive(code, true); setTimeout(function () { setCodeActive(code, false); }, 110); }, i * 85);
+    [['W','key',true,0],['LSHIFT','key',true,40],['SPACE','key',true,85],['MOUSE1','mouse',true,120],['W','key',false,260],['LSHIFT','key',false,280],['SPACE','key',false,320],['MOUSE1','mouse',false,340]].forEach(function (step) {
+      setTimeout(function () {
+        var ev = { type: 'input_event', code: step[0], kind: step[1], down: step[2] };
+        if (!ws.send(ev)) setCodeActive(step[0], step[2]);
+      }, step[3]);
     });
+    toastTimer = C.showToast(toastEl, '正在回放技能连招测试序列（OBS 源同步亮灯）', toastTimer);
   });
   document.getElementById('btn-stealth-preset').addEventListener('click', function () {
     Object.assign(cfg, { theme: 'cyber-outline', idleFill: 0, idleOpacity: 14, overallOpacity: 85, borderWidth: 1.5, glow: 55 }); applyThemeVars(); renderHudSvg(); syncUi(); pushConfig(true);
@@ -312,6 +320,29 @@
   document.getElementById('btn-copy-obs').addEventListener('click', function () {
     C.copyText(location.origin + '/input?' + (partMode !== 'all' ? 'part=' + partMode + '&' : '') + 'obs=1', function (m) { toastTimer = C.showToast(toastEl, m, toastTimer); });
   });
+  var copyCmdBtn = document.getElementById('btn-copy-agent-cmd');
+  if (copyCmdBtn) copyCmdBtn.addEventListener('click', function () {
+    if (lastAgentCmd) C.copyText(lastAgentCmd, function (m) { toastTimer = C.showToast(toastEl, m + '（按 Win+R 粘贴运行即可开启主桌面采集）', toastTimer); });
+  });
+
+  if (!isObs) {
+    var mapKey = function (e) {
+      if (e.code && e.code.indexOf('Key') === 0) return e.code.slice(3);
+      if (e.code && e.code.indexOf('Digit') === 0) return e.code.slice(5);
+      return { ShiftLeft: 'LSHIFT', ControlLeft: 'LCTRL', AltLeft: 'LALT', Space: 'SPACE', Tab: 'TAB' }[e.code] || null;
+    };
+    window.addEventListener('keydown', function (e) { var c = mapKey(e); if (c) setCodeActive(c, true); });
+    window.addEventListener('keyup', function (e) { var c = mapKey(e); if (c) setCodeActive(c, false); });
+    var stageEl = document.getElementById('stage'), mapMouse = function (b) { return ({ 0: 'MOUSE1', 1: 'MOUSE3', 2: 'MOUSE2', 3: 'MOUSE4', 4: 'MOUSE5' })[b] || null; };
+    stageEl.addEventListener('mousedown', function (e) { if (e.target.closest && e.target.closest('#stage-banner')) return; var mc = mapMouse(e.button); if (mc) setCodeActive(mc, true); });
+    window.addEventListener('mouseup', function (e) { var mc = mapMouse(e.button); if (mc) setCodeActive(mc, false); });
+    stageEl.addEventListener('wheel', function (e) {
+      var code = e.deltaY < 0 ? 'WHEEL_UP' : 'WHEEL_DOWN', tri = document.getElementById(code === 'WHEEL_UP' ? 'wheel-up-tri' : 'wheel-down-tri');
+      if (tri) { tri.classList.add('active'); clearTimeout(wheelTimers[code]); wheelTimers[code] = setTimeout(function () { tri.classList.remove('active'); }, 150); }
+      exciteTransient('MOUSE3', 120); exciteTransient('MOUSE_BODY', 85);
+    }, { passive: true });
+    stageEl.addEventListener('contextmenu', function (e) { if (!e.target.closest || !e.target.closest('#stage-banner')) e.preventDefault(); });
+  }
 
   if (window.__INPUT_STATUS__) applyStatus(window.__INPUT_STATUS__);
   applyThemeVars(); renderHudSvg(); syncUi();

@@ -366,6 +366,7 @@ test("unified overlay server integrates /, /cam, /input, /ws-input, and /api/inp
     assert.ok(rootHtml.includes('id="ecg-canvas"'));
     assert.ok(rootHtml.includes('Float32Array'));
     assert.ok(rootHtml.includes('backdrop-filter: none !important'));
+    assert.ok(!rootHtml.includes('-webkit-text-fill-color: transparent'));
     assert.ok(camHtml.includes('lastCamRenderKey'));
     assert.ok(camHtml.includes('window.__PULSE_SNAPSHOT__='));
     assert.ok(camHtml.includes('window.__PULSE_STYLE__='));

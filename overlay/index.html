@@ -15,7 +15,7 @@
 <script src="/shared/pulse-history.js"></script>
 <style>
   :root { --accent: #ff3b6b; --accent-glow: rgba(255,59,107,0.55); --fg: #fff; --muted: rgba(255,255,255,0.68); --card-bg: rgba(12,16,24,0); --card-border: rgba(255,255,255,0); --u: 68px; --radius: calc(var(--u)*0.26); }
-  html, body { margin: 0; padding: 0; width: 100%; height: 100%; overflow: hidden; background: transparent !important; font-family: var(--font-ui); user-select: none; display: flex; align-items: center; justify-content: center; }
+  html, body { margin: 0; padding: 0; width: 100%; height: 100%; overflow: hidden; background: transparent !important; font-family: var(--font-ui); -webkit-font-smoothing: antialiased; text-rendering: geometricPrecision; user-select: none; display: flex; align-items: center; justify-content: center; }
   body:not(.obs-clean) { background: radial-gradient(640px 360px at 50% 44%, rgba(56,189,248,0.12), transparent 68%), radial-gradient(rgba(148,163,184,0.14) 1px, transparent 1px), #080c14 !important; background-size: 100% 100%, 22px 22px !important; color: #f8fafc; }
   body:not(.obs-clean)[data-preview-bg="checker"] { background-color: #0f1522 !important; background-image: linear-gradient(45deg, rgba(255,255,255,0.055) 25%, transparent 25%), linear-gradient(-45deg, rgba(255,255,255,0.055) 25%, transparent 25%), linear-gradient(45deg, transparent 75%, rgba(255,255,255,0.055) 75%), linear-gradient(-45deg, transparent 75%, rgba(255,255,255,0.055) 75%) !important; background-size: 24px 24px !important; background-position: 0 0, 0 12px, 12px -12px, -12px 0 !important; }
   body:not(.obs-clean)[data-preview-bg="light"] { background-color: #cbd5e1 !important; background-image: radial-gradient(560px 320px at 50% 45%, rgba(255,255,255,0.55), transparent 70%) !important; }
@@ -44,10 +44,13 @@
   .readout { display: flex; flex-direction: column; justify-content: center; min-width: calc(var(--u)*1.82); z-index: 2; }
   .bpm-line { display: flex; align-items: baseline; gap: calc(var(--u)*0.11); line-height: 1; }
   .bpm-value {
-    font-size: var(--u); font-weight: 900; line-height: 0.92; letter-spacing: -0.02em; font-variant-numeric: tabular-nums;
-    background: linear-gradient(180deg, #ffffff 10%, #dbeafe 88%);
-    -webkit-background-clip: text; background-clip: text; color: #f8fafc; -webkit-text-fill-color: transparent;
-    text-shadow: 0 3px 6px rgba(4,3,12,0.85), 0 0 18px var(--accent-glow);
+    display: inline-block; font-size: var(--u); font-weight: 900; line-height: 0.92;
+    letter-spacing: -0.02em; font-variant-numeric: tabular-nums; text-align: left; color: var(--fg);
+    text-shadow: 0 calc(var(--u)*0.03) calc(var(--u)*0.06) rgba(10,8,22,0.92), 0 0 calc(var(--u)*0.28) var(--accent-glow);
+  }
+  body[data-theme="pixel"] .bpm-value {
+    letter-spacing: calc(var(--u)*0.03);
+    text-shadow: calc(var(--u)*0.044) calc(var(--u)*0.044) 0 rgba(0,0,0,0.85);
   }
   .bpm-unit { font-size: calc(var(--u)*0.24); font-weight: 800; letter-spacing: 0.14em; color: var(--accent); display: inline-flex; align-items: center; gap: calc(var(--u)*0.07); text-shadow: 0 1px 4px rgba(4,3,12,0.9); }
   .unit-pip { display: inline-block; width: calc(var(--u)*0.10); height: calc(var(--u)*0.10); background: var(--accent); transform: rotate(45deg); box-shadow: 0 0 8px var(--accent); }
