@@ -983,6 +983,7 @@
             </radialGradient>
           </defs>
           <circle id="clove-glow-disc" cx="92" cy="92" r="76" fill="url(#clove-glow-grad)" />
+          <circle id="clove-shockwave" cx="92" cy="92" r="62" fill="none" stroke="var(--accent)" stroke-width="2" stroke-opacity="0" />
           <polygon id="clove-aura-ring" points="92,14 170,92 92,170 14,92" fill="none" stroke="var(--accent)" stroke-width="1.6" stroke-opacity="0.28" stroke-dasharray="10 6" />
         </svg>
         <div id="clove-sprite-stage">
@@ -1277,6 +1278,7 @@
   var cloveStageEl = document.getElementById('clove-sprite-stage');
   var cloveAuraSvgEl = document.getElementById('clove-aura-svg');
   var cloveAuraRingEl = document.getElementById('clove-aura-ring');
+  var cloveShockEl = document.getElementById('clove-shockwave');
   var cloveGlowStopEl = document.getElementById('clove-glow-stop');
   var ringArcEl = document.getElementById('ring-arc');
   var waveWrapEl = document.getElementById('wave-wrap');
@@ -1301,6 +1303,7 @@
   var ecgDashArr = [3, 5];
   var ecgEmptyDash = [];
   var ecgAccentGlowCss = 'rgba(56,189,248,0.38)';
+  var ecgOuterGlowCss = 'rgba(56,189,248,0.16)';
   var ecgFlatFrames = 0;
   var lastWatchdogCheckMs = 0;
 
@@ -1592,6 +1595,7 @@
 
   var lastCloveTf = '';
   var lastAuraTf = '';
+  var lastShockKey = '';
 
   function renderLoop(now) {
     renderRafId = 0;
@@ -1644,6 +1648,27 @@
         if (cloveAuraRingEl && lastAuraTier !== tier) {
           lastAuraTier = tier;
           cloveAuraRingEl.setAttribute('stroke-opacity', tier === 'high' ? '0.62' : (tier === 'mid' ? '0.38' : '0.18'));
+        }
+        if (cloveShockEl) {
+          var shockKey = '0';
+          var swR = '62';
+          var swW = '2.0';
+          if (!state.stale && state.bpm > 0 && state.phase >= 0.20 && state.phase < 0.72) {
+            var swT = (state.phase - 0.20) / 0.52;
+            var swE = 1.0 - (1.0 - swT) * (1.0 - swT);
+            swR = (60 + 28 * swE).toFixed(1);
+            swW = (2.2 * (1.0 - 0.45 * swT)).toFixed(2);
+            shockKey = (0.58 * (1.0 - swT) * (1.0 - swT)).toFixed(2);
+          }
+          var shockFull = shockKey + '|' + swR;
+          if (shockFull !== lastShockKey) {
+            lastShockKey = shockFull;
+            if (shockKey !== '0') {
+              cloveShockEl.setAttribute('r', swR);
+              cloveShockEl.setAttribute('stroke-width', swW);
+            }
+            cloveShockEl.setAttribute('stroke-opacity', shockKey);
+          }
         }
         var auraTf = 'scale(' + auraScale.toFixed(3) + ') rotate(' + ((now * 0.012) % 360).toFixed(1) + 'deg)';
         if (auraTf !== lastAuraTf) {
@@ -1699,7 +1724,8 @@
       g.addColorStop(1, '#ffffff');
       ecgStrokeGrad = g;
       ecgDashArr = [3 * scale, 5 * scale];
-      ecgAccentGlowCss = 'rgba(' + rgb + ',0.38)';
+      ecgAccentGlowCss = 'rgba(' + rgb + ',0.42)';
+      ecgOuterGlowCss = 'rgba(' + rgb + ',0.18)';
       ecgCtx.lineCap = 'round';
       ecgCtx.lineJoin = 'round';
     }
@@ -1728,21 +1754,30 @@
       else ecgCtx.lineTo(px, py);
     }
 
-    // Soft outer trace glow + crisp core trace
-    ecgCtx.globalAlpha = 0.34;
+    // 3-layer volumetric laser trace glow + crisp core trace
     ecgCtx.strokeStyle = ecgStrokeGrad;
-    ecgCtx.lineWidth = 6.2 * scale;
+    ecgCtx.globalAlpha = 0.14;
+    ecgCtx.lineWidth = 10.5 * scale;
+    ecgCtx.stroke();
+
+    ecgCtx.globalAlpha = 0.34;
+    ecgCtx.lineWidth = 4.8 * scale;
     ecgCtx.stroke();
 
     ecgCtx.globalAlpha = 1;
-    ecgCtx.lineWidth = 2.5 * scale;
+    ecgCtx.lineWidth = 2.3 * scale;
     ecgCtx.stroke();
 
     var lastVal = ecgRing[(ecgHead + ECG_LEN - 1) % ECG_LEN];
     var headY = mid - lastVal * amp;
+    ecgCtx.fillStyle = ecgOuterGlowCss;
+    ecgCtx.beginPath();
+    ecgCtx.arc(rightX, headY, 9.5 * scale, 0, Math.PI * 2);
+    ecgCtx.fill();
+
     ecgCtx.fillStyle = ecgAccentGlowCss;
     ecgCtx.beginPath();
-    ecgCtx.arc(rightX, headY, 6.2 * scale, 0, Math.PI * 2);
+    ecgCtx.arc(rightX, headY, 5.8 * scale, 0, Math.PI * 2);
     ecgCtx.fill();
 
     var rDot = 4.0 * scale;

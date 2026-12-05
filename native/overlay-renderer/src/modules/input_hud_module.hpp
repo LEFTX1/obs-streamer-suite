@@ -111,7 +111,7 @@ class InputHudModule : public IOverlayModule {
     }
 
     EnsureResources(ctx.d2d, ctx.dwrite);
-    EnsureGeometryCache(ctx.d2dFactory, g, cfg);
+    EnsureGeometryCache(ctx.d2dFactory, ctx.dwrite, g, cfg);
     EnsureBloomBrush(ctx.d2d, accent);
     ID2D1SolidColorBrush* brush = solidBrush_.Get();
     if (!brush) return;
@@ -131,10 +131,17 @@ class InputHudModule : public IOverlayModule {
       ctx.d2d->FillEllipse(D2D1::Ellipse(D2D1::Point2F(cx, cy), rx, ry), bloomBrush_.Get());
     };
 
-    auto effectiveElementOpacity = [&](std::string_view code) -> float {
+    static const std::string kCodeBody = "MOUSE_BODY";
+    static const std::string kCodeMouse1 = "MOUSE1";
+    static const std::string kCodeMouse2 = "MOUSE2";
+    static const std::string kCodeMouse3 = "MOUSE3";
+    static const std::string kCodeMouse4 = "MOUSE4";
+    static const std::string kCodeMouse5 = "MOUSE5";
+
+    auto effectiveElementOpacity = [&](const std::string& code) -> float {
       float elemOp = model_.ComputeElementOpacity(code, ctx.nowSec);
       if (ctx.editMode && cfg.idleOpacity == 0) {
-        float floor = (code == "MOUSE_BODY")
+        float floor = (code == kCodeBody)
                           ? std::min(0.28f, static_cast<float>(cfg.mouseBodyOpacity) / 100.0f)
                           : 0.42f;
         elemOp = std::max(elemOp, floor * (static_cast<float>(cfg.overallOpacity) / 100.0f));
@@ -144,16 +151,52 @@ class InputHudModule : public IOverlayModule {
 
     auto drawCachedPolygon = [&](ID2D1PathGeometry* geo,
                                  const std::string& code,
-                                 float bloomCx,
-                                 float bloomCy,
+                                 const D2D1_MATRIX_3X2_F& groupMat,
+                                 float centerX,
+                                 float centerY,
                                  float bloomRx,
-                                 float bloomRy) {
+                                 float bloomRy,
+                                 bool allowPressFx,
+                                 D2D1_MATRIX_3X2_F* outItemMat = nullptr,
+                                 float* outElemOp = nullptr,
+                                 float* outFlash = nullptr) {
       if (!geo) return;
       float elemOp = effectiveElementOpacity(code);
+      if (outElemOp) *outElemOp = elemOp;
       if (elemOp <= 0.005f) return;
-      float flash = (code == "MOUSE_BODY") ? 0.0f : model_.PressFlash(code, ctx.nowSec);
+
+      bool isBody = (code == kCodeBody);
+      float flash = isBody ? 0.0f : model_.PressFlash(code, ctx.nowSec);
+      if (outFlash) *outFlash = flash;
+
+      float impact = (allowPressFx && !isBody) ? model_.PressImpact(code, ctx.nowSec) : -1.0f;
+      if (impact >= 0.0f && impact < 1.0f && glowStrength > 0.0f) {
+        float e = 1.0f - (1.0f - impact) * (1.0f - impact);
+        float swScale = 1.0f + 0.24f * e;
+        float swAlpha = 0.78f * (1.0f - impact) * (1.0f - impact) * elemOp;
+        ctx.d2d->SetTransform(
+            D2D1::Matrix3x2F::Scale(swScale, swScale, D2D1::Point2F(centerX, centerY)) * groupMat);
+        brush->SetColor(ToD2D(MixColor(accent, Rgba{1.0f, 1.0f, 1.0f, 1.0f}, 0.35f), swAlpha));
+        ctx.d2d->DrawGeometry(geo, brush, 2.4f * (1.0f - 0.45f * impact));
+      }
+
+      D2D1_MATRIX_3X2_F itemMat = groupMat;
+      if (allowPressFx) {
+        float pressDown = model_.IsActive(code) ? 1.0f : flash * 0.75f;
+        float rebound = model_.ReleaseRebound(code, ctx.nowSec);
+        float reboundBump = (rebound >= 0.0f && rebound < 1.0f)
+                                ? (std::sin(rebound * 3.14159265f) * (1.0f - rebound))
+                                : 0.0f;
+        float keyScale = 1.0f - 0.052f * pressDown + 0.030f * reboundBump;
+        float pressDy = 1.4f * pressDown;
+        itemMat = D2D1::Matrix3x2F::Scale(keyScale, keyScale, D2D1::Point2F(centerX, centerY)) *
+                  D2D1::Matrix3x2F::Translation(0.0f, pressDy) * groupMat;
+      }
+      if (outItemMat) *outItemMat = itemMat;
+      ctx.d2d->SetTransform(itemMat);
+
       float localBloom = elemOp * ((flash > 0.05f ? bloomOp : bloomOp * 0.22f) * beatMult);
-      drawBloom(bloomCx, bloomCy, bloomRx, bloomRy, localBloom);
+      drawBloom(centerX, centerY, bloomRx, bloomRy, localBloom);
 
       if (glowStrength > 0.0f) {
         float haloFactor = flash > 0.05f ? (0.4f + 0.6f * flash) : 0.28f;
@@ -183,34 +226,36 @@ class InputHudModule : public IOverlayModule {
           D2D1::Matrix3x2F::Scale(g.ks, g.ks) *
           D2D1::Matrix3x2F::Translation(g.kbdCx, g.midY) *
           totalMat;
-      ctx.d2d->SetTransform(kbdMat);
 
       float slantDeg = -static_cast<float>(cfg.slant);
       for (const auto& k : cachedKeys_) {
-        drawCachedPolygon(k.geo.Get(), k.code, k.cx, k.cy, k.bloomRx, k.bloomRy);
-        float elemOp = effectiveElementOpacity(k.code);
+        D2D1_MATRIX_3X2_F itemMat = kbdMat;
+        float elemOp = 0.0f;
+        float flash = 0.0f;
+        drawCachedPolygon(k.geo.Get(), k.code, kbdMat, k.cx, k.cy, k.bloomRx, k.bloomRy,
+                          true, &itemMat, &elemOp, &flash);
         if (elemOp > 0.005f) {
-          float flash = model_.PressFlash(k.code, ctx.nowSec);
+          if (flash > 0.08f) {
+            ctx.d2d->SetTransform(itemMat);
+            brush->SetColor(D2D1::ColorF(1.0f, 1.0f, 1.0f, 0.68f * flash * elemOp));
+            ctx.d2d->DrawLine(
+                D2D1::Point2F(k.x + g.halfSkew + 4.0f, k.y + 1.4f),
+                D2D1::Point2F(k.x + k.w + g.halfSkew - 4.0f, k.y + 1.4f),
+                brush, 1.25f);
+          }
+
           Rgba fgCol = MixColor(idleFg, pressFg, flash);
           brush->SetColor(ToD2D(fgCol, elemOp));
+          D2D1_MATRIX_3X2_F skewText = D2D1::Matrix3x2F::Skew(slantDeg, 0.0f, D2D1::Point2F(k.cx, k.cy)) * itemMat;
+          ctx.d2d->SetTransform(skewText);
           if (k.isSpace) {
-            D2D1_MATRIX_3X2_F skewText = D2D1::Matrix3x2F::Skew(slantDeg, 0.0f, D2D1::Point2F(k.cx, k.cy)) * kbdMat;
-            ctx.d2d->SetTransform(skewText);
             ctx.d2d->FillRoundedRectangle(
                 D2D1::RoundedRect(D2D1::RectF(k.cx - 20.0f, k.cy - 1.1f, k.cx + 20.0f, k.cy + 1.1f), 1.1f, 1.1f),
                 brush);
-            ctx.d2d->SetTransform(kbdMat);
-          } else {
-            D2D1_MATRIX_3X2_F skewText = D2D1::Matrix3x2F::Skew(slantDeg, 0.0f, D2D1::Point2F(k.cx, k.cy)) * kbdMat;
-            ctx.d2d->SetTransform(skewText);
-            IDWriteTextFormat* fmt = k.isSmall ? keySmallFmt_.Get() : keyFmt_.Get();
-            if (fmt) {
-              ctx.d2d->DrawText(
-                  k.wlabel.c_str(), static_cast<UINT32>(k.wlabel.size()), fmt,
-                  D2D1::RectF(k.cx - k.w * 0.48f, k.cy - 12.0f, k.cx + k.w * 0.48f, k.cy + 12.0f),
-                  brush);
-            }
-            ctx.d2d->SetTransform(kbdMat);
+          } else if (k.layout) {
+            ctx.d2d->DrawTextLayout(
+                D2D1::Point2F(k.cx - k.w * 0.48f, k.cy - 12.0f),
+                k.layout.Get(), brush, D2D1_DRAW_TEXT_OPTIONS_NONE);
           }
         }
       }
@@ -223,20 +268,38 @@ class InputHudModule : public IOverlayModule {
           D2D1::Matrix3x2F::Scale(g.mouseScale, g.mouseScale) *
           D2D1::Matrix3x2F::Translation(g.mouseCx, g.midY) *
           totalMat;
-      ctx.d2d->SetTransform(mouseMat);
 
-      drawCachedPolygon(mouseGeos_[0].Get(), "MOUSE5", 12.5f, 69.0f, 18.0f, 22.0f);
-      drawCachedPolygon(mouseGeos_[1].Get(), "MOUSE4", 12.5f, 94.5f, 18.0f, 22.0f);
-      drawCachedPolygon(mouseGeos_[2].Get(), "MOUSE1", 35.5f, 32.0f, 30.0f, 38.0f);
-      drawCachedPolygon(mouseGeos_[3].Get(), "MOUSE2", 78.5f, 32.0f, 30.0f, 38.0f);
+      drawCachedPolygon(mouseGeos_[0].Get(), kCodeMouse5, mouseMat, 12.5f, 69.0f, 18.0f, 22.0f, true);
+      drawCachedPolygon(mouseGeos_[1].Get(), kCodeMouse4, mouseMat, 12.5f, 94.5f, 18.0f, 22.0f, true);
+      drawCachedPolygon(mouseGeos_[2].Get(), kCodeMouse1, mouseMat, 35.5f, 32.0f, 30.0f, 38.0f, true);
+      drawCachedPolygon(mouseGeos_[3].Get(), kCodeMouse2, mouseMat, 78.5f, 32.0f, 30.0f, 38.0f, true);
 
       // Middle click wheel capsule (MOUSE3)
       {
-        float m3Op = effectiveElementOpacity("MOUSE3");
+        float m3Op = effectiveElementOpacity(kCodeMouse3);
         if (m3Op > 0.005f) {
-          float flash = model_.PressFlash("MOUSE3", ctx.nowSec);
-          drawBloom(57.0f, 33.5f, 17.0f, 27.0f, m3Op * (flash > 0.05f ? bloomOp : bloomOp * 0.22f) * beatMult);
+          float flash = model_.PressFlash(kCodeMouse3, ctx.nowSec);
+          float impact = model_.PressImpact(kCodeMouse3, ctx.nowSec);
           D2D1_ROUNDED_RECT rr = D2D1::RoundedRect(D2D1::RectF(52.5f, 19.0f, 61.5f, 48.0f), 4.5f, 4.5f);
+          if (impact >= 0.0f && impact < 1.0f && glowStrength > 0.0f) {
+            float e = 1.0f - (1.0f - impact) * (1.0f - impact);
+            float swScale = 1.0f + 0.24f * e;
+            float swAlpha = 0.78f * (1.0f - impact) * (1.0f - impact) * m3Op;
+            ctx.d2d->SetTransform(
+                D2D1::Matrix3x2F::Scale(swScale, swScale, D2D1::Point2F(57.0f, 33.5f)) * mouseMat);
+            brush->SetColor(ToD2D(MixColor(accent, Rgba{1.0f, 1.0f, 1.0f, 1.0f}, 0.35f), swAlpha));
+            ctx.d2d->DrawRoundedRectangle(rr, brush, 2.2f * (1.0f - 0.45f * impact));
+          }
+          float pressDown = model_.IsActive(kCodeMouse3) ? 1.0f : flash * 0.75f;
+          float rebound = model_.ReleaseRebound(kCodeMouse3, ctx.nowSec);
+          float reboundBump = (rebound >= 0.0f && rebound < 1.0f)
+                                  ? (std::sin(rebound * 3.14159265f) * (1.0f - rebound))
+                                  : 0.0f;
+          float keyScale = 1.0f - 0.052f * pressDown + 0.030f * reboundBump;
+          ctx.d2d->SetTransform(
+              D2D1::Matrix3x2F::Scale(keyScale, keyScale, D2D1::Point2F(57.0f, 33.5f)) *
+              D2D1::Matrix3x2F::Translation(0.0f, 1.2f * pressDown) * mouseMat);
+          drawBloom(57.0f, 33.5f, 17.0f, 27.0f, m3Op * (flash > 0.05f ? bloomOp : bloomOp * 0.22f) * beatMult);
           if (glowStrength > 0.0f) {
             float hf = flash > 0.05f ? 0.9f : 0.25f;
             brush->SetColor(ToD2D(accent, glowOp * m3Op * hf));
@@ -250,6 +313,7 @@ class InputHudModule : public IOverlayModule {
         }
       }
 
+      ctx.d2d->SetTransform(mouseMat);
       if (model_.IsWheelUpActive(ctx.nowSec) && wheelUpGeo_) {
         brush->SetColor(ToD2D(accent, 0.96f));
         ctx.d2d->FillGeometry(wheelUpGeo_.Get(), brush);
@@ -260,8 +324,9 @@ class InputHudModule : public IOverlayModule {
       }
 
       // Mouse body (hard capped at mouseBodyOpacity <= 50%)
-      drawCachedPolygon(mouseGeos_[4].Get(), "MOUSE_BODY", 57.0f, 108.0f, 58.0f, 66.0f);
-      float bodyOp = effectiveElementOpacity("MOUSE_BODY");
+      drawCachedPolygon(mouseGeos_[4].Get(), kCodeBody, mouseMat, 57.0f, 108.0f, 58.0f, 66.0f, false);
+      ctx.d2d->SetTransform(mouseMat);
+      float bodyOp = effectiveElementOpacity(kCodeBody);
       if (bodyOp > 0.005f) {
         brush->SetColor(ToD2D(idleStroke, 0.45f * bodyOp));
         ctx.d2d->DrawLine(D2D1::Point2F(27, 78), D2D1::Point2F(57, 96), brush, 1.2f);
@@ -271,14 +336,24 @@ class InputHudModule : public IOverlayModule {
       if (cfg.showMove) {
         brush->SetColor(ToD2D(accent, 0.48f));
         ctx.d2d->DrawEllipse(D2D1::Ellipse(D2D1::Point2F(57.0f, 116.0f), 14.0f, 14.0f), brush, 1.2f);
-        brush->SetColor(D2D1::ColorF(1, 1, 1, 0.95f));
-        ctx.d2d->FillEllipse(
-            D2D1::Ellipse(D2D1::Point2F(57.0f + model_.MoveDotX(), 116.0f + model_.MoveDotY()), 4.0f, 4.0f),
-            brush);
+        size_t trailCnt = model_.MoveTrailCount();
+        for (size_t ti = 0; ti < trailCnt; ++ti) {
+          float frac = static_cast<float>(ti + 1) / static_cast<float>(trailCnt + 1);
+          float tx = 57.0f + model_.MoveTrailX(ti);
+          float ty = 116.0f + model_.MoveTrailY(ti);
+          brush->SetColor(ToD2D(accent, 0.14f + 0.42f * frac));
+          ctx.d2d->FillEllipse(D2D1::Ellipse(D2D1::Point2F(tx, ty), 1.5f + 1.5f * frac, 1.5f + 1.5f * frac), brush);
+        }
+        float mx = 57.0f + model_.MoveDotX();
+        float my = 116.0f + model_.MoveDotY();
+        brush->SetColor(ToD2D(accent, 0.45f));
+        ctx.d2d->FillEllipse(D2D1::Ellipse(D2D1::Point2F(mx, my), 6.2f, 6.2f), brush);
+        brush->SetColor(D2D1::ColorF(1, 1, 1, 0.96f));
+        ctx.d2d->FillEllipse(D2D1::Ellipse(D2D1::Point2F(mx, my), 3.6f, 3.6f), brush);
       }
     }
 
-    // 3. Optional KPS / APM pill
+    // 3. Optional KPS / APM pill (cached DirectWrite layout)
     if (cfg.showApm && part_ != InputHudPart::MouseOnly) {
       ctx.d2d->SetTransform(savedXform);
       float py = g.vh * g.totalScale + 4.0f;
@@ -287,13 +362,21 @@ class InputHudModule : public IOverlayModule {
       ctx.d2d->FillRoundedRectangle(pill, brush);
       brush->SetColor(ToD2D(accent, 0.55f));
       ctx.d2d->DrawRoundedRectangle(pill, brush, 1.2f);
-      char txt[64];
-      std::snprintf(txt, sizeof(txt), "KPS %d · APM %d", model_.Kps(), model_.Apm());
-      std::wstring wtxt = Utf8ToWide(txt);
-      brush->SetColor(D2D1::ColorF(0.95f, 0.97f, 1.0f, 1.0f));
-      if (apmFmt_) {
-        ctx.d2d->DrawText(wtxt.c_str(), static_cast<UINT32>(wtxt.size()), apmFmt_.Get(),
-                          D2D1::RectF(18.0f, py + 2.0f, 162.0f, py + 22.0f), brush);
+      if (ctx.dwrite && apmFmt_ &&
+          (!apmLayout_ || cachedApmKps_ != model_.Kps() || cachedApmApm_ != model_.Apm())) {
+        apmLayout_.Reset();
+        char txt[64];
+        std::snprintf(txt, sizeof(txt), "KPS %d · APM %d", model_.Kps(), model_.Apm());
+        std::wstring wtxt = Utf8ToWide(txt);
+        ctx.dwrite->CreateTextLayout(wtxt.c_str(), static_cast<UINT32>(wtxt.size()),
+                                     apmFmt_.Get(), 144.0f, 20.0f, &apmLayout_);
+        cachedApmKps_ = model_.Kps();
+        cachedApmApm_ = model_.Apm();
+      }
+      if (apmLayout_) {
+        brush->SetColor(D2D1::ColorF(0.95f, 0.97f, 1.0f, 1.0f));
+        ctx.d2d->DrawTextLayout(D2D1::Point2F(18.0f, py + 2.0f), apmLayout_.Get(), brush,
+                                D2D1_DRAW_TEXT_OPTIONS_NONE);
       }
     }
 
@@ -310,6 +393,9 @@ class InputHudModule : public IOverlayModule {
     for (auto& g : mouseGeos_) g.Reset();
     wheelUpGeo_.Reset();
     wheelDownGeo_.Reset();
+    apmLayout_.Reset();
+    cachedApmKps_ = -1;
+    cachedApmApm_ = -1;
     mouseCached_ = false;
     cachedBloomRgb_ = 0;
     keyFmt_.Reset();
@@ -321,6 +407,8 @@ class InputHudModule : public IOverlayModule {
   struct CachedKeyGeo {
     std::string code;
     std::wstring wlabel;
+    float x = 0.0f;
+    float y = 0.0f;
     float w = 42.0f;
     float cx = 0.0f;
     float cy = 0.0f;
@@ -329,6 +417,7 @@ class InputHudModule : public IOverlayModule {
     bool isSpace = false;
     bool isSmall = false;
     Microsoft::WRL::ComPtr<ID2D1PathGeometry> geo;
+    Microsoft::WRL::ComPtr<IDWriteTextLayout> layout;
   };
 
   static uint32_t PackRgb(const Rgba& c) {
@@ -341,10 +430,11 @@ class InputHudModule : public IOverlayModule {
     if (bloomBrush_ && key == cachedBloomRgb_) return;
     cachedBloomRgb_ = key;
     bloomBrush_.Reset();
+    Rgba hotCore = MixColor(accent, Rgba{1.0f, 1.0f, 1.0f, 1.0f}, 0.46f);
     D2D1_GRADIENT_STOP stops[4] = {
-        {0.00f, ToD2D(accent, 0.95f)},
-        {0.38f, ToD2D(accent, 0.52f)},
-        {0.72f, ToD2D(accent, 0.18f)},
+        {0.00f, ToD2D(hotCore, 0.96f)},
+        {0.26f, ToD2D(accent, 0.66f)},
+        {0.60f, ToD2D(accent, 0.22f)},
         {1.00f, ToD2D(accent, 0.00f)},
     };
     Microsoft::WRL::ComPtr<ID2D1GradientStopCollection> stopCol;
@@ -355,11 +445,12 @@ class InputHudModule : public IOverlayModule {
     }
   }
 
-  void EnsureGeometryCache(ID2D1Factory* factory, const HudGeometry& g, const InputHudConfig& cfg) {
+  void EnsureGeometryCache(ID2D1Factory* factory, IDWriteFactory* dw, const HudGeometry& g, const InputHudConfig& cfg) {
     if (!factory) return;
     if (g.showKeyboard) {
       std::string kKey = cfg.layout + "|" + std::to_string(cfg.slant);
-      if (kKey != cachedKbdKey_) {
+      bool needLayouts = (dw && !cachedKeys_.empty() && !cachedKeys_[0].isSpace && !cachedKeys_[0].layout);
+      if (kKey != cachedKbdKey_ || needLayouts) {
         cachedKbdKey_ = kKey;
         cachedKeys_.clear();
         const auto& rows = GetHudLayoutRows(cfg.layout);
@@ -374,11 +465,13 @@ class InputHudModule : public IOverlayModule {
             CachedKeyGeo ck;
             ck.code = cell.code;
             ck.wlabel = Utf8ToWide(cell.label);
+            ck.x = x;
+            ck.y = y;
             ck.w = cell.w;
             ck.cx = x + cell.w * 0.5f;
             ck.cy = y + InputHudModel::kKeyH * 0.5f;
-            ck.bloomRx = cell.w * 0.78f + 16.0f;
-            ck.bloomRy = InputHudModel::kKeyH * 0.88f + 16.0f;
+            ck.bloomRx = cell.w * 0.82f + 18.0f;
+            ck.bloomRy = InputHudModel::kKeyH * 0.94f + 18.0f;
             ck.isSpace = cell.isSpace;
             ck.isSmall = (cell.fontSize < 12.5f);
             std::vector<D2D1_POINT_2F> pts = {
@@ -388,6 +481,13 @@ class InputHudModule : public IOverlayModule {
                 {x - g.halfSkew, y + InputHudModel::kKeyH},
             };
             CreatePolygonGeometry(factory, pts, true, ck.geo);
+            if (!ck.isSpace && dw) {
+              IDWriteTextFormat* fmt = ck.isSmall ? keySmallFmt_.Get() : keyFmt_.Get();
+              if (fmt) {
+                dw->CreateTextLayout(ck.wlabel.c_str(), static_cast<UINT32>(ck.wlabel.size()),
+                                     fmt, ck.w * 0.96f, 24.0f, &ck.layout);
+              }
+            }
             cachedKeys_.push_back(std::move(ck));
             x += cell.w + InputHudModel::kKeyGap;
           }
@@ -443,11 +543,14 @@ class InputHudModule : public IOverlayModule {
   std::vector<CachedKeyGeo> cachedKeys_;
   bool mouseCached_ = false;
   uint32_t cachedBloomRgb_ = 0;
+  int cachedApmKps_ = -1;
+  int cachedApmApm_ = -1;
   Microsoft::WRL::ComPtr<ID2D1SolidColorBrush> solidBrush_;
   Microsoft::WRL::ComPtr<ID2D1RadialGradientBrush> bloomBrush_;
   Microsoft::WRL::ComPtr<ID2D1PathGeometry> mouseGeos_[5];
   Microsoft::WRL::ComPtr<ID2D1PathGeometry> wheelUpGeo_;
   Microsoft::WRL::ComPtr<ID2D1PathGeometry> wheelDownGeo_;
+  Microsoft::WRL::ComPtr<IDWriteTextLayout> apmLayout_;
   Microsoft::WRL::ComPtr<IDWriteTextFormat> keyFmt_;
   Microsoft::WRL::ComPtr<IDWriteTextFormat> keySmallFmt_;
   Microsoft::WRL::ComPtr<IDWriteTextFormat> apmFmt_;

@@ -122,6 +122,8 @@ struct CamLayoutGeometry {
   Rgba effC1;
   Rgba effC2;
   float effGlow = 0.7f;
+  float hrBeat = 0.0f;
+  float pulseBoost = 0.0f;
   std::vector<Pt2> outerPoly;
   std::vector<Pt2> innerPoly;
   std::vector<std::vector<Pt2>> cornerBrackets;  // 4 L-shaped polylines
@@ -186,6 +188,7 @@ class CamModel {
   }
 
   bool Tick(double nowSec) const {
+    if (cfg_.glow > 0) return true;
     if (cfg_.showLive) return true;
     if (cfg_.bpmSync) return true;
     return pulseStrength(nowSec) > 0.01f;
@@ -198,7 +201,8 @@ class CamModel {
       int highBpm,
       bool liveStale,
       bool zoneColor,
-      std::string_view customColor) const {
+      std::string_view customColor,
+      bool buildPolys = true) const {
     CamLayoutGeometry g;
     g.W = static_cast<float>(std::clamp(cfg_.w, 120, 1920));
     g.H = static_cast<float>(std::clamp(cfg_.h, 80, 1080));
@@ -231,6 +235,8 @@ class CamModel {
     }
 
     float pBoost = pulseStrength(nowSec);
+    g.hrBeat = hrBeat;
+    g.pulseBoost = pBoost;
     float baseGlow = static_cast<float>(cfg_.glow) / 100.0f;
     float hrGlowAdd = g.hrActive ? (hrBeat * (g.hrGlowBonus / 100.0f) * 0.85f) : 0.0f;
     g.effGlow = std::clamp(baseGlow + pBoost * 0.35f + hrGlowAdd, 0.0f, 1.0f);
@@ -238,21 +244,23 @@ class CamModel {
       g.effC1 = MixColor(g.effC1, Rgba{1.0f, 1.0f, 1.0f, 1.0f}, std::clamp(pBoost * 0.28f + hrBeat * 0.14f, 0.0f, 0.36f));
     }
 
-    g.outerPoly = BuildChamferPolygon(
-        g.pad, g.pad, g.fw, g.fh, cfg_.corner == "sharp" ? 0.0f : g.cs);
-    float innerInset = g.T * 0.52f + 2.5f;
-    g.innerPoly = BuildChamferPolygon(
-        g.pad + innerInset,
-        g.pad + innerInset,
-        std::max(20.0f, g.fw - innerInset * 2.0f),
-        std::max(20.0f, g.fh - innerInset * 2.0f),
-        cfg_.corner == "sharp" ? 0.0f : std::max(2.0f, g.cs - 3.0f));
+    if (buildPolys) {
+      g.outerPoly = BuildChamferPolygon(
+          g.pad, g.pad, g.fw, g.fh, cfg_.corner == "sharp" ? 0.0f : g.cs);
+      float innerInset = g.T * 0.52f + 2.5f;
+      g.innerPoly = BuildChamferPolygon(
+          g.pad + innerInset,
+          g.pad + innerInset,
+          std::max(20.0f, g.fw - innerInset * 2.0f),
+          std::max(20.0f, g.fh - innerInset * 2.0f),
+          cfg_.corner == "sharp" ? 0.0f : std::max(2.0f, g.cs - 3.0f));
+    }
 
     g.sheenW = std::clamp(std::max(1.8f, g.T * 0.34f), 1.8f, 6.0f);
     g.sheenHalf = std::min(g.fw * 0.24f, std::max(48.0f, g.fw * 0.16f));
 
     g.showBrackets = cfg_.showBrackets;
-    if (cfg_.showBrackets) {
+    if (cfg_.showBrackets && buildPolys) {
       float arm = std::round(std::clamp(std::min(g.fw, g.fh) * 0.14f, 18.0f, 44.0f));
       float bw = g.W - bOff * 2.0f;
       float bh = g.H - bOff * 2.0f;

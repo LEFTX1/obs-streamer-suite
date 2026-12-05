@@ -147,7 +147,7 @@ class PulseHeartModule : public IOverlayModule {
         ctx.d2d->FillEllipse(D2D1::Ellipse(D2D1::Point2F(cx, cy), auraRad, auraRad), auraRadBrush_.Get());
       }
 
-      // Rotating dashed diamond aura ring (#clove-aura-ring)
+      // Rotating dashed diamond aura ring (#clove-aura-ring) + systolic shockwave ring
       float tierOpacity = (hr.tier == HrTier::High && !isStale)
                               ? 0.62f
                               : ((hr.tier == HrTier::Mid && !isStale) ? 0.38f : 0.18f);
@@ -164,7 +164,23 @@ class PulseHeartModule : public IOverlayModule {
         cachedAuraDiaCy_ = cy;
         cachedAuraDiaR_ = baseDiaR;
       }
-      float rotAngle = static_cast<float>(std::fmod(ctx.nowSec * 12.0, 360.0));
+
+      if (!isStale) {
+        double bp = model_.BeatPhase();
+        if (bp >= 0.20 && bp < 0.72) {
+          float swT = static_cast<float>((bp - 0.20) / 0.52);
+          float swE = 1.0f - (1.0f - swT) * (1.0f - swT);
+          float swR = slotW * (0.34f + 0.34f * swE);
+          float swFade = (1.0f - swT) * (1.0f - swT);
+          brush->SetColor(ToD2D(accent, 0.22f * swFade));
+          ctx.d2d->DrawEllipse(D2D1::Ellipse(D2D1::Point2F(cx, cy), swR, swR), brush, 5.2f);
+          brush->SetColor(ToD2D(MixColor(accent, Rgba{1.0f, 1.0f, 1.0f, 1.0f}, 0.38f), 0.64f * swFade));
+          ctx.d2d->DrawEllipse(D2D1::Ellipse(D2D1::Point2F(cx, cy), swR, swR), brush, 2.0f * (1.0f - 0.45f * swT));
+        }
+      }
+
+      double rotSpeed = (hr.tier == HrTier::High && !isStale) ? 24.0 : 14.0;
+      float rotAngle = static_cast<float>(std::fmod(ctx.nowSec * rotSpeed, 360.0));
       D2D1_MATRIX_3X2_F auraMat =
           D2D1::Matrix3x2F::Rotation(rotAngle, D2D1::Point2F(cx, cy)) *
           D2D1::Matrix3x2F::Scale(s, s) * saved;
@@ -172,9 +188,14 @@ class PulseHeartModule : public IOverlayModule {
       brush->SetColor(ToD2D(accent, tierOpacity));
       ctx.d2d->DrawEllipse(D2D1::Ellipse(D2D1::Point2F(cx, cy), ringR, ringR), brush, 1.6f, dashStroke_.Get());
       if (auraDiaGeo_) {
-        ctx.d2d->SetTransform(D2D1::Matrix3x2F::Scale(auraScale, auraScale, D2D1::Point2F(cx, cy)) * auraMat);
-        brush->SetColor(ToD2D(accent, tierOpacity * 0.55f));
-        ctx.d2d->DrawGeometry(auraDiaGeo_.Get(), brush, 1.1f);
+        float counterAngle = -static_cast<float>(std::fmod(ctx.nowSec * (rotSpeed * 0.72), 360.0));
+        D2D1_MATRIX_3X2_F diaMat =
+            D2D1::Matrix3x2F::Scale(auraScale, auraScale, D2D1::Point2F(cx, cy)) *
+            D2D1::Matrix3x2F::Rotation(counterAngle, D2D1::Point2F(cx, cy)) *
+            D2D1::Matrix3x2F::Scale(s, s) * saved;
+        ctx.d2d->SetTransform(diaMat);
+        brush->SetColor(ToD2D(accent, tierOpacity * 0.62f));
+        ctx.d2d->DrawGeometry(auraDiaGeo_.Get(), brush, 1.2f);
       }
 
       if (st.theme == "ring") {
@@ -182,20 +203,32 @@ class PulseHeartModule : public IOverlayModule {
         brush->SetColor(D2D1::ColorF(1, 1, 1, 0.16f));
         ctx.d2d->SetTransform(D2D1::Matrix3x2F::Scale(s, s) * saved);
         ctx.d2d->DrawEllipse(D2D1::Ellipse(D2D1::Point2F(cx, cy), arcR, arcR), brush, 4.2f);
-        float pct = isStale ? 0.22f : std::clamp((static_cast<float>(model_.Bpm()) - 40.0f) / 160.0f, 0.06f, 1.0f);
-        float sweepDeg = pct * 359.0f;
-        float a0 = -90.0f * 3.14159265f / 180.0f;
-        float a1 = (-90.0f + sweepDeg) * 3.14159265f / 180.0f;
-        std::vector<D2D1_POINT_2F> arcPts;
-        int segs = std::max(8, static_cast<int>(std::round(pct * 40.0f)));
-        for (int k = 0; k <= segs; ++k) {
-          float ang = a0 + (a1 - a0) * (static_cast<float>(k) / static_cast<float>(segs));
-          arcPts.push_back(D2D1::Point2F(cx + std::cos(ang) * arcR, cy + std::sin(ang) * arcR));
+        if (ctx.d2dFactory &&
+            (!arcGeo_ || cachedArcBpm_ != model_.Bpm() || cachedArcStale_ != isStale ||
+             std::abs(cachedArcCx_ - cx) > 0.1f || std::abs(cachedArcCy_ - cy) > 0.1f ||
+             std::abs(cachedArcR_ - arcR) > 0.1f)) {
+          arcGeo_.Reset();
+          float pct = isStale ? 0.22f : std::clamp((static_cast<float>(model_.Bpm()) - 40.0f) / 160.0f, 0.06f, 1.0f);
+          float sweepDeg = pct * 359.0f;
+          float a0 = -90.0f * 3.14159265f / 180.0f;
+          float a1 = (-90.0f + sweepDeg) * 3.14159265f / 180.0f;
+          std::vector<D2D1_POINT_2F> arcPts;
+          int segs = std::max(8, static_cast<int>(std::round(pct * 40.0f)));
+          arcPts.reserve(static_cast<size_t>(segs + 1));
+          for (int k = 0; k <= segs; ++k) {
+            float ang = a0 + (a1 - a0) * (static_cast<float>(k) / static_cast<float>(segs));
+            arcPts.push_back(D2D1::Point2F(cx + std::cos(ang) * arcR, cy + std::sin(ang) * arcR));
+          }
+          CreatePolygonGeometry(ctx.d2dFactory, arcPts, false, arcGeo_);
+          cachedArcBpm_ = model_.Bpm();
+          cachedArcStale_ = isStale;
+          cachedArcCx_ = cx;
+          cachedArcCy_ = cy;
+          cachedArcR_ = arcR;
         }
-        Microsoft::WRL::ComPtr<ID2D1PathGeometry> arcGeo;
-        if (SUCCEEDED(CreatePolygonGeometry(ctx.d2dFactory, arcPts, false, arcGeo))) {
+        if (arcGeo_) {
           brush->SetColor(ToD2D(accent, 0.96f));
-          ctx.d2d->DrawGeometry(arcGeo.Get(), brush, 4.2f, roundStroke_.Get());
+          ctx.d2d->DrawGeometry(arcGeo_.Get(), brush, 4.2f, roundStroke_.Get());
         }
       }
 
@@ -249,8 +282,9 @@ class PulseHeartModule : public IOverlayModule {
     std::wstring bpmStr = !isStale ? std::to_wstring(model_.Bpm()) : L"--";
 
     if (ctx.dwrite && bpmFmt_) {
-      std::string bpmKey = std::to_string(cachedFontSize_) + "|" + (isStale ? "--" : std::to_string(model_.Bpm()));
-      if (!bpmLayout_ || cachedBpmKey_ != bpmKey) {
+      int targetFs = std::clamp(model_.Style().fontSize, 36, 110);
+      int keyBpmVal = isStale ? -1 : model_.Bpm();
+      if (!bpmLayout_ || cachedBpmLayoutFs_ != targetFs || cachedBpmLayoutVal_ != keyBpmVal) {
         bpmLayout_.Reset();
         pipGeo_.Reset();
         if (SUCCEEDED(ctx.dwrite->CreateTextLayout(
@@ -263,7 +297,8 @@ class PulseHeartModule : public IOverlayModule {
             cachedBpmNumW_ = std::max(u * 0.72f, tm.width);
             cachedBpmNumH_ = std::max(u * 0.80f, tm.height);
           }
-          cachedBpmKey_ = bpmKey;
+          cachedBpmLayoutFs_ = targetFs;
+          cachedBpmLayoutVal_ = keyBpmVal;
         }
       }
       if (bpmLayout_) {
@@ -289,7 +324,7 @@ class PulseHeartModule : public IOverlayModule {
                                 D2D1_DRAW_TEXT_OPTIONS_NONE);
 
         readoutEndX = curX + numW;
-        if (st.showUnit && unitFmt_) {
+        if (st.showUnit && unitLayout_) {
           float ux = curX + numW + u * 0.09f;
           float uy = readoutTop + numH - u * 0.28f;
           float pipS = std::max(2.6f, u * 0.055f);
@@ -310,13 +345,11 @@ class PulseHeartModule : public IOverlayModule {
             ctx.d2d->FillGeometry(pipGeo_.Get(), brush);
           }
           brush->SetColor(D2D1::ColorF(10.0f / 255.0f, 8.0f / 255.0f, 22.0f / 255.0f, 0.88f));
-          ctx.d2d->DrawText(L"BPM", 3, unitFmt_.Get(),
-                            D2D1::RectF(ux + pipS * 2.5f + 1.0f, uy + 1.5f, ux + u * 0.9f + 1.0f, uy + u * 0.34f + 1.5f),
-                            brush);
+          ctx.d2d->DrawTextLayout(D2D1::Point2F(ux + pipS * 2.5f + 1.0f, uy + 1.5f), unitLayout_.Get(),
+                                  brush, D2D1_DRAW_TEXT_OPTIONS_NONE);
           brush->SetColor(ToD2D(accent, 0.98f));
-          ctx.d2d->DrawText(L"BPM", 3, unitFmt_.Get(),
-                            D2D1::RectF(ux + pipS * 2.5f, uy, ux + u * 0.9f, uy + u * 0.34f),
-                            brush);
+          ctx.d2d->DrawTextLayout(D2D1::Point2F(ux + pipS * 2.5f, uy), unitLayout_.Get(),
+                                  brush, D2D1_DRAW_TEXT_OPTIONS_NONE);
           readoutEndX = std::max(readoutEndX, ux + u * 0.66f);
         }
       }
@@ -368,8 +401,15 @@ class PulseHeartModule : public IOverlayModule {
       }
 
       if (heartGeo_) {
+        if (!isStale && beatPulse > 0.01f) {
+          float hs = 1.0f + 0.14f * beatPulse;
+          ctx.d2d->SetTransform(
+              D2D1::Matrix3x2F::Scale(hs, hs, D2D1::Point2F(hCx, hCy)) *
+              D2D1::Matrix3x2F::Scale(s, s) * saved);
+        }
         brush->SetColor(ToD2D(accent, metaAlpha));
         ctx.d2d->FillGeometry(heartGeo_.Get(), brush);
+        ctx.d2d->SetTransform(D2D1::Matrix3x2F::Scale(s, s) * saved);
       }
 
       int litBars = isStale ? 1 : (hr.tier == HrTier::High ? 3 : (hr.tier == HrTier::Mid ? 2 : 1));
@@ -415,6 +455,8 @@ class PulseHeartModule : public IOverlayModule {
         if (!tierBarGeos_[bi]) continue;
         float bx = bx0 + static_cast<float>(bi) * (barW + barGap);
         if (bi < litBars) {
+          brush->SetColor(ToD2D(barC1, 0.24f * metaAlpha));
+          ctx.d2d->DrawGeometry(tierBarGeos_[bi].Get(), brush, 3.6f, roundStroke_.Get());
           if (tierBarGradBrush_) {
             tierBarGradBrush_->SetStartPoint(D2D1::Point2F(bx, barTop));
             tierBarGradBrush_->SetEndPoint(D2D1::Point2F(bx + barW, barTop));
@@ -448,24 +490,42 @@ class PulseHeartModule : public IOverlayModule {
       ctx.d2d->DrawLine(D2D1::Point2F(ecgX, ecgMidY), D2D1::Point2F(ecgX + ecgW, ecgMidY),
                         brush, 1.0f, dashStroke_.Get());
 
-      ecgPts_.resize(PulseModel::kEcgSamples);
-      for (size_t i = 0; i < PulseModel::kEcgSamples; ++i) {
-        float t = static_cast<float>(i) / static_cast<float>(PulseModel::kEcgSamples - 1);
-        float px = ecgX + t * (ecgW - 6.0f);
-        float py = ecgMidY - model_.EcgSampleAt(i) * ecgAmp;
-        ecgPts_[i] = D2D1::Point2F(px, py);
+      uint64_t ecgRev = model_.EcgRevision();
+      bool needEcgGeo = (!ecgGeo_ ||
+                         cachedEcgRev_ != ecgRev ||
+                         std::abs(cachedEcgX_ - ecgX) > 0.1f ||
+                         std::abs(cachedEcgW_ - ecgW) > 0.1f ||
+                         std::abs(cachedEcgMidY_ - ecgMidY) > 0.1f ||
+                         std::abs(cachedEcgAmp_ - ecgAmp) > 0.1f);
+      if (needEcgGeo && ctx.d2dFactory) {
+        ecgGeo_.Reset();
+        ecgPts_.resize(PulseModel::kEcgSamples);
+        for (size_t i = 0; i < PulseModel::kEcgSamples; ++i) {
+          float t = static_cast<float>(i) / static_cast<float>(PulseModel::kEcgSamples - 1);
+          float px = ecgX + t * (ecgW - 6.0f);
+          float py = ecgMidY - model_.EcgSampleAt(i) * ecgAmp;
+          ecgPts_[i] = D2D1::Point2F(px, py);
+        }
+        CreatePolygonGeometry(ctx.d2dFactory, ecgPts_, false, ecgGeo_);
+        cachedEcgHead_ = ecgPts_.empty() ? D2D1::Point2F(ecgX, ecgMidY) : ecgPts_.back();
+        cachedEcgRev_ = ecgRev;
+        cachedEcgX_ = ecgX;
+        cachedEcgW_ = ecgW;
+        cachedEcgMidY_ = ecgMidY;
+        cachedEcgAmp_ = ecgAmp;
       }
 
       uint32_t ecgRgb = PackRgb(accent);
       if (ctx.d2d && (!ecgGradBrush_ || cachedEcgRgb_ != ecgRgb)) {
         ecgGradBrush_.Reset();
-        D2D1_GRADIENT_STOP ecgStops[3] = {
-            {0.0f, ToD2D(accent, 0.08f)},
-            {0.72f, ToD2D(accent, 0.95f)},
-            {1.0f, D2D1::ColorF(1.0f, 1.0f, 1.0f, 1.0f)},
+        D2D1_GRADIENT_STOP ecgStops[4] = {
+            {0.00f, ToD2D(accent, 0.04f)},
+            {0.55f, ToD2D(accent, 0.70f)},
+            {0.88f, ToD2D(accent, 1.00f)},
+            {1.00f, D2D1::ColorF(1.0f, 1.0f, 1.0f, 1.0f)},
         };
         Microsoft::WRL::ComPtr<ID2D1GradientStopCollection> egsc;
-        if (SUCCEEDED(ctx.d2d->CreateGradientStopCollection(ecgStops, 3, &egsc))) {
+        if (SUCCEEDED(ctx.d2d->CreateGradientStopCollection(ecgStops, 4, &egsc))) {
           ctx.d2d->CreateLinearGradientBrush(
               D2D1::LinearGradientBrushProperties(D2D1::Point2F(ecgX, ecgMidY), D2D1::Point2F(ecgX + ecgW, ecgMidY)),
               egsc.Get(), &ecgGradBrush_);
@@ -477,24 +537,50 @@ class PulseHeartModule : public IOverlayModule {
         ecgGradBrush_->SetEndPoint(D2D1::Point2F(ecgX + ecgW, ecgMidY));
       }
 
-      Microsoft::WRL::ComPtr<ID2D1PathGeometry> ecgGeo;
-      if (SUCCEEDED(CreatePolygonGeometry(ctx.d2dFactory, ecgPts_, false, ecgGeo))) {
+      if (ecgGeo_) {
         if (ecgGradBrush_) {
-          brush->SetColor(ToD2D(accent, 0.26f));
-          ctx.d2d->DrawGeometry(ecgGeo.Get(), brush, 5.2f, roundStroke_.Get());
-          ctx.d2d->DrawGeometry(ecgGeo.Get(), ecgGradBrush_.Get(), 2.2f, roundStroke_.Get());
+          brush->SetColor(ToD2D(accent, 0.13f));
+          ctx.d2d->DrawGeometry(ecgGeo_.Get(), brush, 11.0f, roundStroke_.Get());
+          brush->SetColor(ToD2D(accent, 0.34f));
+          ctx.d2d->DrawGeometry(ecgGeo_.Get(), brush, 4.8f, roundStroke_.Get());
+          ctx.d2d->DrawGeometry(ecgGeo_.Get(), ecgGradBrush_.Get(), 2.3f, roundStroke_.Get());
         } else {
           brush->SetColor(ToD2D(accent, 0.96f));
-          ctx.d2d->DrawGeometry(ecgGeo.Get(), brush, 2.2f, roundStroke_.Get());
+          ctx.d2d->DrawGeometry(ecgGeo_.Get(), brush, 2.3f, roundStroke_.Get());
         }
       }
 
-      if (!ecgPts_.empty()) {
-        D2D1_POINT_2F head = ecgPts_.back();
-        brush->SetColor(ToD2D(accent, 0.42f));
-        ctx.d2d->FillEllipse(D2D1::Ellipse(head, 6.0f, 6.0f), brush);
+      {
+        D2D1_POINT_2F head = cachedEcgHead_;
+        if (ctx.d2d && (!sparkGlowBrush_ || cachedSparkRgb_ != ecgRgb)) {
+          sparkGlowBrush_.Reset();
+          D2D1_GRADIENT_STOP sStops[3] = {
+              {0.00f, D2D1::ColorF(1.0f, 1.0f, 1.0f, 0.95f)},
+              {0.40f, ToD2D(accent, 0.65f)},
+              {1.00f, ToD2D(accent, 0.00f)},
+          };
+          Microsoft::WRL::ComPtr<ID2D1GradientStopCollection> sgsc;
+          if (SUCCEEDED(ctx.d2d->CreateGradientStopCollection(sStops, 3, &sgsc))) {
+            ctx.d2d->CreateRadialGradientBrush(
+                D2D1::RadialGradientBrushProperties(head, D2D1::Point2F(0, 0), 10.5f, 10.5f),
+                sgsc.Get(), &sparkGlowBrush_);
+          }
+          cachedSparkRgb_ = ecgRgb;
+        }
+        float sparkR = 10.5f * (1.0f + 0.28f * beatPulse);
+        if (sparkGlowBrush_) {
+          sparkGlowBrush_->SetCenter(head);
+          sparkGlowBrush_->SetRadiusX(sparkR);
+          sparkGlowBrush_->SetRadiusY(sparkR);
+          ctx.d2d->FillEllipse(D2D1::Ellipse(head, sparkR, sparkR), sparkGlowBrush_.Get());
+        } else {
+          brush->SetColor(ToD2D(accent, 0.42f));
+          ctx.d2d->FillEllipse(D2D1::Ellipse(head, 6.0f, 6.0f), brush);
+        }
         if (unitSparkGeo_) {
+          float spScale = 1.0f + 0.25f * beatPulse;
           ctx.d2d->SetTransform(
+              D2D1::Matrix3x2F::Scale(spScale, spScale) *
               D2D1::Matrix3x2F::Translation(head.x, head.y) *
               D2D1::Matrix3x2F::Scale(s, s) * saved);
           brush->SetColor(D2D1::ColorF(1, 1, 1, 0.98f));
@@ -513,22 +599,30 @@ class PulseHeartModule : public IOverlayModule {
     for (auto& bGeo : tierBarGeos_) bGeo.Reset();
     solidBrush_.Reset();
     auraRadBrush_.Reset();
+    sparkGlowBrush_.Reset();
     tierBarGradBrush_.Reset();
     ecgGradBrush_.Reset();
     auraDiaGeo_.Reset();
+    arcGeo_.Reset();
+    ecgGeo_.Reset();
     pipGeo_.Reset();
     heartGeo_.Reset();
     unitSparkGeo_.Reset();
     bpmLayout_.Reset();
+    unitLayout_.Reset();
     dashStroke_.Reset();
     roundStroke_.Reset();
     bpmFmt_.Reset();
     unitFmt_.Reset();
     cachedFontSize_ = -1;
+    cachedBpmLayoutFs_ = -1;
+    cachedBpmLayoutVal_ = -999;
     cachedAuraRgb_ = 0xFFFFFFFFu;
+    cachedSparkRgb_ = 0xFFFFFFFFu;
     cachedBarGradKey_ = 0xFFFFFFFFFFFFFFFFull;
     cachedEcgRgb_ = 0xFFFFFFFFu;
-    cachedBpmKey_.clear();
+    cachedEcgRev_ = 0;
+    cachedArcBpm_ = -999;
     cachedAuraDiaR_ = -1.0f;
     cachedPipS_ = -1.0f;
     cachedMetaU_ = -1.0f;
@@ -567,9 +661,10 @@ class PulseHeartModule : public IOverlayModule {
           true, unitSparkGeo_);
     }
     int targetFs = std::clamp(model_.Style().fontSize, 36, 110);
-    if (ctx.dwrite && (!bpmFmt_ || cachedFontSize_ != targetFs)) {
+    if (ctx.dwrite && (!bpmFmt_ || !unitLayout_ || cachedFontSize_ != targetFs)) {
       bpmFmt_.Reset();
       unitFmt_.Reset();
+      unitLayout_.Reset();
       float fz = static_cast<float>(targetFs);
       ctx.dwrite->CreateTextFormat(L"Bahnschrift", nullptr, DWRITE_FONT_WEIGHT_BLACK, DWRITE_FONT_STYLE_NORMAL,
                                    DWRITE_FONT_STRETCH_NORMAL, fz, L"zh-CN", &bpmFmt_);
@@ -578,6 +673,9 @@ class PulseHeartModule : public IOverlayModule {
       }
       ctx.dwrite->CreateTextFormat(L"Bahnschrift", nullptr, DWRITE_FONT_WEIGHT_BLACK, DWRITE_FONT_STYLE_NORMAL,
                                    DWRITE_FONT_STRETCH_NORMAL, std::max(10.0f, fz * 0.24f), L"zh-CN", &unitFmt_);
+      if (unitFmt_) {
+        ctx.dwrite->CreateTextLayout(L"BPM", 3, unitFmt_.Get(), fz * 0.9f, fz * 0.34f, &unitLayout_);
+      }
       cachedFontSize_ = targetFs;
     }
     if (ctx.d2dFactory && !dashStroke_) {
@@ -628,10 +726,23 @@ class PulseHeartModule : public IOverlayModule {
   PulseModel model_;
   bool assetsLoaded_ = false;
   int cachedFontSize_ = -1;
+  int cachedBpmLayoutFs_ = -1;
+  int cachedBpmLayoutVal_ = -999;
   uint32_t cachedAuraRgb_ = 0xFFFFFFFFu;
+  uint32_t cachedSparkRgb_ = 0xFFFFFFFFu;
   uint64_t cachedBarGradKey_ = 0xFFFFFFFFFFFFFFFFull;
   uint32_t cachedEcgRgb_ = 0xFFFFFFFFu;
-  std::string cachedBpmKey_;
+  uint64_t cachedEcgRev_ = 0;
+  float cachedEcgX_ = -1.0f;
+  float cachedEcgW_ = -1.0f;
+  float cachedEcgMidY_ = -1.0f;
+  float cachedEcgAmp_ = -1.0f;
+  D2D1_POINT_2F cachedEcgHead_{};
+  int cachedArcBpm_ = -999;
+  bool cachedArcStale_ = true;
+  float cachedArcCx_ = -1.0f;
+  float cachedArcCy_ = -1.0f;
+  float cachedArcR_ = -1.0f;
   float cachedBpmNumW_ = 0.0f;
   float cachedBpmNumH_ = 0.0f;
   float cachedAuraDiaCx_ = -1.0f;
@@ -646,14 +757,18 @@ class PulseHeartModule : public IOverlayModule {
   std::vector<D2D1_POINT_2F> ecgPts_;
   Microsoft::WRL::ComPtr<ID2D1SolidColorBrush> solidBrush_;
   Microsoft::WRL::ComPtr<ID2D1RadialGradientBrush> auraRadBrush_;
+  Microsoft::WRL::ComPtr<ID2D1RadialGradientBrush> sparkGlowBrush_;
   Microsoft::WRL::ComPtr<ID2D1LinearGradientBrush> tierBarGradBrush_;
   Microsoft::WRL::ComPtr<ID2D1LinearGradientBrush> ecgGradBrush_;
   Microsoft::WRL::ComPtr<ID2D1PathGeometry> auraDiaGeo_;
+  Microsoft::WRL::ComPtr<ID2D1PathGeometry> arcGeo_;
+  Microsoft::WRL::ComPtr<ID2D1PathGeometry> ecgGeo_;
   Microsoft::WRL::ComPtr<ID2D1PathGeometry> pipGeo_;
   Microsoft::WRL::ComPtr<ID2D1PathGeometry> heartGeo_;
   Microsoft::WRL::ComPtr<ID2D1PathGeometry> tierBarGeos_[3];
   Microsoft::WRL::ComPtr<ID2D1PathGeometry> unitSparkGeo_;
   Microsoft::WRL::ComPtr<IDWriteTextLayout> bpmLayout_;
+  Microsoft::WRL::ComPtr<IDWriteTextLayout> unitLayout_;
   Microsoft::WRL::ComPtr<ID2D1Bitmap> cloveBitmaps_[3];
   Microsoft::WRL::ComPtr<ID2D1StrokeStyle> dashStroke_;
   Microsoft::WRL::ComPtr<ID2D1StrokeStyle> roundStroke_;

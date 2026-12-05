@@ -33,6 +33,9 @@ class GearCarouselModule : public IOverlayModule {
 
   bool Tick(double nowSec) override {
     bool anim = model_.Tick(nowSec);
+    if (model_.Config().displayMode != "card") {
+      anim = true;
+    }
     if (model_.Config().bpmSync && !lastStale_ && lastBpm_ > 0) {
       anim = true;
     }
@@ -216,7 +219,11 @@ class GearCarouselModule : public IOverlayModule {
     cachedBladeRgb_ = 0xFFFFFFFFu;
     cachedBareRgb_ = 0xFFFFFFFFu;
     cachedBladeGradKey_ = 0xFFFFFFFFFFFFFFFFull;
-    cachedTickerKey_.clear();
+    cachedTickerW_ = -1;
+    cachedTickerBare_ = false;
+    cachedTickerTag_.clear();
+    cachedTickerText_.clear();
+    cachedTickerSub_.clear();
   }
 
  private:
@@ -266,12 +273,11 @@ class GearCarouselModule : public IOverlayModule {
     solidBrush->SetColor(D2D1::ColorF(2.0f / 255.0f, 5.0f / 255.0f, 12.0f / 255.0f, 0.52f * alpha));
     d2d->DrawTextLayout(D2D1::Point2F(originX + 1.5f, originY + 2.4f), layout, solidBrush, D2D1_DRAW_TEXT_OPTIONS_NONE);
 
-    // Crisp 8-direction dark contour for universal bright/dark scene legibility
-    float d = contourRadius * 0.707f;
-    const float cx[8] = {-contourRadius, contourRadius, 0.0f, 0.0f, -d, d, -d, d};
-    const float cy[8] = {0.0f, 0.0f, -contourRadius, contourRadius, -d, -d, d, d};
+    // Crisp 4-direction cardinal dark contour for bright/dark gameplay legibility
+    const float cx[4] = {-contourRadius, contourRadius, 0.0f, 0.0f};
+    const float cy[4] = {0.0f, 0.0f, -contourRadius, contourRadius};
     solidBrush->SetColor(D2D1::ColorF(3.0f / 255.0f, 7.0f / 255.0f, 18.0f / 255.0f, 0.90f * alpha));
-    for (int i = 0; i < 8; ++i) {
+    for (int i = 0; i < 4; ++i) {
       d2d->DrawTextLayout(D2D1::Point2F(originX + cx[i], originY + cy[i]), layout, solidBrush,
                           D2D1_DRAW_TEXT_OPTIONS_NONE);
     }
@@ -298,19 +304,20 @@ class GearCarouselModule : public IOverlayModule {
     }
 
     float t = model_.TransitionProgress();
-    float slideY = (1.0f - t) * 14.0f;
+    float slideY = (1.0f - t) * 12.0f;
+    float slideX = (1.0f - t) * 6.0f;
     float contentAlpha = op * t;
 
-    GearTickerLine line = model_.CurrentTickerLine(ctx.pulse.bpm, ctx.pulse.stale);
+    const GearTickerLine& line = model_.CurrentTickerLine(ctx.pulse.bpm, ctx.pulse.stale);
     uint32_t accentRgb = PackRgb(accent);
     uint64_t gradKey = (static_cast<uint64_t>(accentRgb) << 32) | static_cast<uint64_t>(PackRgb(accent2));
 
     float beatPulse = (cfg.bpmSync && hr.active) ? ComputeBeatPulse(ctx.nowSec, hr.beatSec) : 0.0f;
     float tagStartX = isBare ? 23.0f : 27.0f;
     if (!isBare) {
-      // 1. Left Slanted Neon Blade (-14 deg) with cached bloom + gradient + geometry
-      float bloomRx = 16.0f * (1.0f + beatPulse * 0.16f);
-      float bloomRy = 22.0f * (1.0f + beatPulse * 0.16f);
+      // 1. Left Slanted Neon Blade (-14 deg) with cached bloom + gradient + travelling laser glint
+      float bloomRx = 16.5f * (1.0f + beatPulse * 0.18f);
+      float bloomRy = 22.5f * (1.0f + beatPulse * 0.18f);
       if (ctx.d2d && (!bladeBloomBrush_ || cachedBladeRgb_ != accentRgb)) {
         bladeBloomBrush_.Reset();
         D2D1_GRADIENT_STOP bloomStops[3] = {
@@ -329,7 +336,7 @@ class GearCarouselModule : public IOverlayModule {
       if (bladeBloomBrush_) {
         bladeBloomBrush_->SetRadiusX(bloomRx);
         bladeBloomBrush_->SetRadiusY(bloomRy);
-        bladeBloomBrush_->SetOpacity(std::min(1.0f, 0.40f + beatPulse * 0.26f) * op);
+        bladeBloomBrush_->SetOpacity(std::min(1.0f, 0.42f + beatPulse * 0.28f) * op);
         ctx.d2d->FillEllipse(D2D1::Ellipse(D2D1::Point2F(15.2f, 22.5f), bloomRx, bloomRy), bladeBloomBrush_.Get());
       }
 
@@ -359,9 +366,22 @@ class GearCarouselModule : public IOverlayModule {
           ctx.d2d->FillGeometry(bladeGeo_.Get(), brush);
         }
 
-        brush->SetColor(D2D1::ColorF(1.0f, 1.0f, 1.0f, 0.85f * op));
+        brush->SetColor(D2D1::ColorF(1.0f, 1.0f, 1.0f, 0.78f * op));
         ctx.d2d->DrawLine(D2D1::Point2F(17.7f, 12.0f), D2D1::Point2F(13.2f, 33.0f),
-                          brush, 1.1f, roundCapStroke_.Get());
+                          brush, 1.05f, roundCapStroke_.Get());
+
+        // Travelling specular laser glint gliding smoothly along the blade spine
+        float uGlint = 0.5f + 0.36f * std::sin(static_cast<float>(ctx.nowSec * 2.4));
+        float gx = 17.7f + (13.2f - 17.7f) * uGlint;
+        float gy = 12.0f + (33.0f - 12.0f) * uGlint;
+        float dx = -0.68f, dy = 3.2f;
+        brush->SetColor(ToD2D(accent2, 0.55f * op));
+        ctx.d2d->DrawLine(D2D1::Point2F(gx - dx, gy - dy), D2D1::Point2F(gx + dx, gy + dy),
+                          brush, 3.2f, roundCapStroke_.Get());
+        brush->SetColor(D2D1::ColorF(1.0f, 1.0f, 1.0f, 0.98f * op));
+        ctx.d2d->DrawLine(D2D1::Point2F(gx - dx * 0.65f, gy - dy * 0.65f),
+                          D2D1::Point2F(gx + dx * 0.65f, gy + dy * 0.65f),
+                          brush, 1.6f, roundCapStroke_.Get());
       }
     } else {
       // Bare mode: cached glowing neon diamond anchor
@@ -395,9 +415,9 @@ class GearCarouselModule : public IOverlayModule {
     }
 
     // Rebuild cached ticker DirectWrite layouts only when card width, mode, or line text changes
-    std::string layoutKey = std::to_string(static_cast<int>(std::round(cardW))) + "|" +
-                            (isBare ? "1|" : "0|") + line.tag + "\n" + line.text + "\n" + line.sub;
-    if (layoutKey != cachedTickerKey_) {
+    int wInt = static_cast<int>(std::round(cardW));
+    if (wInt != cachedTickerW_ || isBare != cachedTickerBare_ ||
+        line.tag != cachedTickerTag_ || line.text != cachedTickerText_ || line.sub != cachedTickerSub_) {
       tagLayout_.Reset();
       valLayout_.Reset();
       subLayout_.Reset();
@@ -441,49 +461,55 @@ class GearCarouselModule : public IOverlayModule {
       cachedSlashX_ = slashX;
       cachedValX_ = valX;
       cachedSubX_ = subX;
-      cachedTickerKey_ = std::move(layoutKey);
+      cachedTickerW_ = wInt;
+      cachedTickerBare_ = isBare;
+      cachedTickerTag_ = line.tag;
+      cachedTickerText_ = line.text;
+      cachedTickerSub_ = line.sub;
     }
 
-    // 2. Clipped silky slide-up text band
+    // 2. Clipped silky slide-up + diagonal entrance text band
     ctx.d2d->PushAxisAlignedClip(D2D1::RectF(0.0f, 0.0f, cardW, 44.0f), D2D1_ANTIALIAS_MODE_PER_PRIMITIVE);
 
     if (tagLayout_ && solidBrush2_) {
       solidBrush2_->SetColor(ToD2D(MixColor(accent, Rgba{1, 1, 1, 1}, 0.28f), contentAlpha));
-      DrawOutlinedLayout(ctx.d2d, brush, tagLayout_.Get(), tagStartX, 2.0f + slideY,
+      DrawOutlinedLayout(ctx.d2d, brush, tagLayout_.Get(), tagStartX + slideX, 2.0f + slideY,
                          solidBrush2_.Get(), 1.25f, contentAlpha, &accent);
     }
 
     if (!isBare) {
+      float sx = cachedSlashX_ + slideX;
       float syTop = 15.5f + slideY;
       float syBot = 28.0f + slideY;
       // Double slanted neon // separator with crisp dark backing
       brush->SetColor(D2D1::ColorF(3.0f / 255.0f, 7.0f / 255.0f, 18.0f / 255.0f, 0.76f * contentAlpha));
-      ctx.d2d->DrawLine(D2D1::Point2F(cachedSlashX_ + 3.4f, syTop), D2D1::Point2F(cachedSlashX_, syBot),
+      ctx.d2d->DrawLine(D2D1::Point2F(sx + 3.4f, syTop), D2D1::Point2F(sx, syBot),
                         brush, 3.2f, roundCapStroke_.Get());
-      ctx.d2d->DrawLine(D2D1::Point2F(cachedSlashX_ + 8.2f, syTop), D2D1::Point2F(cachedSlashX_ + 4.8f, syBot),
+      ctx.d2d->DrawLine(D2D1::Point2F(sx + 8.2f, syTop), D2D1::Point2F(sx + 4.8f, syBot),
                         brush, 3.2f, roundCapStroke_.Get());
       brush->SetColor(ToD2D(accent, 0.94f * contentAlpha));
-      ctx.d2d->DrawLine(D2D1::Point2F(cachedSlashX_ + 3.4f, syTop), D2D1::Point2F(cachedSlashX_, syBot),
+      ctx.d2d->DrawLine(D2D1::Point2F(sx + 3.4f, syTop), D2D1::Point2F(sx, syBot),
                         brush, 1.75f, roundCapStroke_.Get());
       brush->SetColor(ToD2D(accent2, 0.72f * contentAlpha));
-      ctx.d2d->DrawLine(D2D1::Point2F(cachedSlashX_ + 8.2f, syTop), D2D1::Point2F(cachedSlashX_ + 4.8f, syBot),
+      ctx.d2d->DrawLine(D2D1::Point2F(sx + 8.2f, syTop), D2D1::Point2F(sx + 4.8f, syBot),
                         brush, 1.75f, roundCapStroke_.Get());
     } else {
+      float sx = cachedSlashX_ + slideX;
       float syTop = 16.5f + slideY;
       float syBot = 27.5f + slideY;
       brush->SetColor(D2D1::ColorF(3.0f / 255.0f, 7.0f / 255.0f, 18.0f / 255.0f, 0.78f * contentAlpha));
-      ctx.d2d->DrawLine(D2D1::Point2F(cachedSlashX_ + 2.8f, syTop), D2D1::Point2F(cachedSlashX_, syBot),
+      ctx.d2d->DrawLine(D2D1::Point2F(sx + 2.8f, syTop), D2D1::Point2F(sx, syBot),
                         brush, 2.8f, roundCapStroke_.Get());
       brush->SetColor(ToD2D(accent, 0.85f * contentAlpha));
-      ctx.d2d->DrawLine(D2D1::Point2F(cachedSlashX_ + 2.8f, syTop), D2D1::Point2F(cachedSlashX_, syBot),
+      ctx.d2d->DrawLine(D2D1::Point2F(sx + 2.8f, syTop), D2D1::Point2F(sx, syBot),
                         brush, 1.5f, roundCapStroke_.Get());
     }
 
     if (valLayout_) {
       ID2D1Brush* fillPtr = nullptr;
       if (valGradBrush_) {
-        valGradBrush_->SetStartPoint(D2D1::Point2F(cachedValX_, 11.0f + slideY));
-        valGradBrush_->SetEndPoint(D2D1::Point2F(cachedValX_, 31.0f + slideY));
+        valGradBrush_->SetStartPoint(D2D1::Point2F(cachedValX_ + slideX, 11.0f + slideY));
+        valGradBrush_->SetEndPoint(D2D1::Point2F(cachedValX_ + slideX, 31.0f + slideY));
         valGradBrush_->SetOpacity(contentAlpha);
         fillPtr = valGradBrush_.Get();
       } else if (solidBrush2_) {
@@ -491,15 +517,25 @@ class GearCarouselModule : public IOverlayModule {
         fillPtr = solidBrush2_.Get();
       }
       if (fillPtr) {
-        DrawOutlinedLayout(ctx.d2d, brush, valLayout_.Get(), cachedValX_, 2.0f + slideY,
+        DrawOutlinedLayout(ctx.d2d, brush, valLayout_.Get(), cachedValX_ + slideX, 2.0f + slideY,
                            fillPtr, 1.45f, contentAlpha, nullptr);
       }
     }
 
     if (subLayout_ && solidBrush2_) {
       solidBrush2_->SetColor(ToD2D(MixColor(accent2, Rgba{1, 1, 1, 1}, 0.54f), contentAlpha));
-      DrawOutlinedLayout(ctx.d2d, brush, subLayout_.Get(), cachedSubX_, 3.2f + slideY,
+      DrawOutlinedLayout(ctx.d2d, brush, subLayout_.Get(), cachedSubX_ + slideX, 3.2f + slideY,
                          solidBrush2_.Get(), 1.15f, contentAlpha, nullptr);
+    }
+
+    // Brief swap-transition laser flash underline (only during active line switch; never a static progress bar)
+    if (t < 0.99f) {
+      float flashSpan = std::max(40.0f, (cardW - tagStartX - 18.0f) * t);
+      brush->SetColor(ToD2D(accent2, 0.62f * (1.0f - t) * op));
+      ctx.d2d->DrawLine(
+          D2D1::Point2F(tagStartX, 39.0f),
+          D2D1::Point2F(tagStartX + flashSpan, 39.0f),
+          brush, 1.6f, roundCapStroke_.Get());
     }
 
     ctx.d2d->PopAxisAlignedClip();
@@ -611,7 +647,11 @@ class GearCarouselModule : public IOverlayModule {
   uint32_t cachedBladeRgb_ = 0xFFFFFFFFu;
   uint32_t cachedBareRgb_ = 0xFFFFFFFFu;
   uint64_t cachedBladeGradKey_ = 0xFFFFFFFFFFFFFFFFull;
-  std::string cachedTickerKey_;
+  int cachedTickerW_ = -1;
+  bool cachedTickerBare_ = false;
+  std::string cachedTickerTag_;
+  std::string cachedTickerText_;
+  std::string cachedTickerSub_;
   float cachedSlashX_ = 55.0f;
   float cachedValX_ = 71.0f;
   float cachedSubX_ = 160.0f;

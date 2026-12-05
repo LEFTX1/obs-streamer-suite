@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <cstdint>
 #include <string>
 
 #include "suite/json_lite.hpp"
@@ -117,6 +118,7 @@ class PulseModel {
         if (liveActive || ecgFlatFrames_ <= static_cast<int>(kEcgSamples) + 2) {
           ecgHead_ = (ecgHead_ + 1) % kEcgSamples;
           ecg_[ecgHead_] = v;
+          ++ecgRevision_;
         }
       }
     }
@@ -141,6 +143,7 @@ class PulseModel {
   double SmoothBpm() const { return smoothBpm_; }
   const PulseStyleConfig& Style() const { return style_; }
   const std::string& Device() const { return device_; }
+  uint64_t EcgRevision() const { return ecgRevision_; }
 
  private:
   PulseStyleConfig style_;
@@ -157,6 +160,7 @@ class PulseModel {
   int ecgFlatFrames_ = 0;
   std::array<float, kEcgSamples> ecg_{};
   size_t ecgHead_ = 0;
+  uint64_t ecgRevision_ = 1;
 };
 
 }  // namespace suite

@@ -95,6 +95,14 @@ int main() {
     assert(hud.IsActive("W"));
     assert(hud.Kps() == 5 && hud.Apm() == 90);
     assert(hud.ComputeElementOpacity("W", 20.0) > 0.99f);
+    assert(hud.PressImpact("W", 20.06) > 0.2f && hud.PressImpact("W", 20.06) < 0.3f);
+    assert(hud.PressImpact("W", 20.30) < 0.0f);
+
+    JsonValue wireKeyUp;
+    assert(ParseJson("{\"type\":\"input_event\",\"kind\":\"key\",\"code\":\"W\",\"down\":false}", wireKeyUp));
+    hud.ApplyInputEventJson(wireKeyUp, 20.10);
+    assert(hud.ReleaseRebound("W", 20.15) > 0.2f && hud.ReleaseRebound("W", 20.15) < 0.4f);
+    assert(hud.ReleaseRebound("W", 20.35) < 0.0f);
 
     JsonValue wireMouseDown;
     assert(ParseJson("{\"type\":\"input_event\",\"kind\":\"mouse\",\"code\":\"MOUSE1\",\"down\":true}", wireMouseDown));
@@ -111,6 +119,7 @@ int main() {
     assert(ParseJson("{\"type\":\"input_move\",\"dx\":20,\"dy\":-10}", wireMove));
     hud.ApplyInputEventJson(wireMove, 20.15);
     assert(hud.MoveDotX() > 0.0f && hud.MoveDotY() < 0.0f);
+    assert(hud.MoveTrailCount() >= 1);
 
     JsonValue wireClear;
     assert(ParseJson("{\"type\":\"input_clear\"}", wireClear));
@@ -175,6 +184,10 @@ int main() {
     assert(!flushLow.cornerBrackets.empty());
     float leftOuterEdge = flushLow.cornerBrackets[0][0].x - flushLow.bracketThick * 0.5f;
     assert(leftOuterEdge <= 1.01f);
+
+    auto fastGeom = mainFlush.ComputeGeometry(1.0, 126, 92, 105, false, true, "#ff3b6b", false);
+    assert(fastGeom.outerPoly.empty() && fastGeom.innerPoly.empty() && fastGeom.cornerBrackets.empty());
+    assert(fastGeom.hrActive && fastGeom.effGlow > 0.6f && fastGeom.livePill.w > 40.0f);
   }
 
   // 5. GearModel defaults & eDPI / cm360 calculation
@@ -201,18 +214,30 @@ int main() {
     gear.Tick(10.0);
     assert(gear.CurrentPageId() == "gear");
     assert(gear.TickerStep() == 1);
+
+    const auto& cachedRef1 = gear.CurrentTickerLine();
+    const auto& cachedRef2 = gear.CurrentTickerLine();
+    assert(&cachedRef1 == &cachedRef2);
+    JsonValue updGear;
+    assert(ParseJson("{\"games\":[{\"id\":\"valorant\",\"name\":\"VALORANT\",\"dpi\":1600,\"sens\":0.25,\"yaw\":0.07}]}", updGear));
+    gear.ApplyConfigJson(updGear);
+    assert(gear.CurrentTickerLine().tag != "DPI" || gear.CurrentTickerLine().text.find("1600") != std::string::npos);
   }
 
-  // 6. PulseModel ECG wave generation & continuous gentle breathing when stale
+  // 6. PulseModel ECG wave generation, EcgRevision tracking & continuous gentle breathing when stale
   {
     PulseModel pulse;
+    uint64_t r0 = pulse.EcgRevision();
     assert(pulse.Tick(1.0));
     assert(pulse.Tick(1.5));
+    assert(pulse.EcgRevision() >= r0 + 1);
     assert(std::fabs(pulse.SmoothBpm() - 64.0) < 0.5);
     pulse.SetDemo(98, false);
+    uint64_t r1 = pulse.EcgRevision();
     for (int i = 0; i < 30; ++i) {
       assert(pulse.Tick(1.6 + i * 0.02));
     }
+    assert(pulse.EcgRevision() > r1);
     assert(pulse.Visuals().tier == HrTier::Mid);
     assert(pulse.SmoothBpm() > 68.0);
   }

@@ -1,6 +1,7 @@
 #pragma once
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <string>
 #include <string_view>
@@ -212,6 +213,10 @@ class InputHudModel {
       float targetY = std::clamp(static_cast<float>(dy * 0.45 * sens), -13.0f, 13.0f);
       moveDotX_ = targetX;
       moveDotY_ = targetY;
+      moveTrailX_[moveTrailHead_] = targetX;
+      moveTrailY_[moveTrailHead_] = targetY;
+      moveTrailHead_ = (moveTrailHead_ + 1) % kMoveTrailCap;
+      if (moveTrailCount_ < kMoveTrailCap) ++moveTrailCount_;
       moveHoldUntil_ = nowSec + 0.16;
       if (cfg_.showMove) {
         double speed = std::hypot(dx, dy) * sens;
@@ -290,8 +295,18 @@ class InputHudModel {
     if (nowSec >= moveHoldUntil_ && (std::fabs(moveDotX_) > 0.15f || std::fabs(moveDotY_) > 0.15f)) {
       moveDotX_ *= 0.80f;
       moveDotY_ *= 0.80f;
-      if (std::fabs(moveDotX_) <= 0.15f) moveDotX_ = 0.0f;
-      if (std::fabs(moveDotY_) <= 0.15f) moveDotY_ = 0.0f;
+      for (size_t i = 0; i < kMoveTrailCap; ++i) {
+        moveTrailX_[i] *= 0.80f;
+        moveTrailY_[i] *= 0.80f;
+      }
+      if (std::fabs(moveDotX_) <= 0.15f && std::fabs(moveDotY_) <= 0.15f) {
+        moveDotX_ = 0.0f;
+        moveDotY_ = 0.0f;
+        moveTrailCount_ = 0;
+        moveTrailHead_ = 0;
+        moveTrailX_.fill(0.0f);
+        moveTrailY_.fill(0.0f);
+      }
       animating = true;
     } else if (nowSec < moveHoldUntil_) {
       animating = true;
@@ -304,9 +319,20 @@ class InputHudModel {
         break;
       }
     }
-    if (!animating && fadeSec > 0.0) {
+    if (!animating) {
+      for (const auto& kv : pressedAt_) {
+        double dt = nowSec - kv.second;
+        if (dt >= 0.0 && dt <= 0.26) {
+          animating = true;
+          break;
+        }
+      }
+    }
+    if (!animating) {
+      double relWindow = std::max(0.20, fadeSec + 0.05);
       for (const auto& kv : releasedAt_) {
-        if (nowSec <= kv.second + fadeSec + 0.05) {
+        double dt = nowSec - kv.second;
+        if (dt >= 0.0 && dt <= relWindow) {
           animating = true;
           break;
         }
@@ -395,14 +421,14 @@ class InputHudModel {
     return g;
   }
 
-  bool IsActive(std::string_view code) const {
-    return activeCodes_.find(std::string(code)) != activeCodes_.end();
+  bool IsActive(const std::string& code) const {
+    return activeCodes_.find(code) != activeCodes_.end();
   }
 
-  float PressFlash(std::string_view code, double nowSec) const {
+  float PressFlash(const std::string& code, double nowSec) const {
     if (IsActive(code)) return 1.0f;
     if (cfg_.fadeMs <= 0) return 0.0f;
-    auto it = releasedAt_.find(std::string(code));
+    auto it = releasedAt_.find(code);
     if (it == releasedAt_.end()) return 0.0f;
     double elapsed = std::max(0.0, nowSec - it->second);
     double fadeSec = static_cast<double>(cfg_.fadeMs) / 1000.0;
@@ -410,7 +436,24 @@ class InputHudModel {
     return static_cast<float>(1.0 - (elapsed / fadeSec));
   }
 
-  float ComputeElementOpacity(std::string_view code, double nowSec) const {
+  float PressImpact(const std::string& code, double nowSec) const {
+    auto it = pressedAt_.find(code);
+    if (it == pressedAt_.end()) return -1.0f;
+    double dt = nowSec - it->second;
+    if (dt < 0.0 || dt >= 0.24) return -1.0f;
+    return static_cast<float>(dt / 0.24);
+  }
+
+  float ReleaseRebound(const std::string& code, double nowSec) const {
+    if (IsActive(code)) return -1.0f;
+    auto it = releasedAt_.find(code);
+    if (it == releasedAt_.end()) return -1.0f;
+    double dt = nowSec - it->second;
+    if (dt < 0.0 || dt >= 0.18) return -1.0f;
+    return static_cast<float>(dt / 0.18);
+  }
+
+  float ComputeElementOpacity(const std::string& code, double nowSec) const {
     float master = static_cast<float>(cfg_.overallOpacity) / 100.0f;
     float idleFloor = static_cast<float>(cfg_.idleOpacity) / 100.0f;
     float bodyCap = static_cast<float>(cfg_.mouseBodyOpacity) / 100.0f;
@@ -423,7 +466,7 @@ class InputHudModel {
     if (!isBody && IsActive(code)) {
       local = excitedLevel;
     } else {
-      auto it = excitedUntil_.find(std::string(code));
+      auto it = excitedUntil_.find(code);
       if (it != excitedUntil_.end()) {
         if (nowSec <= it->second) {
           local = excitedLevel;
@@ -446,6 +489,17 @@ class InputHudModel {
   bool IsWheelDownActive(double nowSec) const { return nowSec < wheelDownUntil_; }
   float MoveDotX() const { return moveDotX_; }
   float MoveDotY() const { return moveDotY_; }
+  size_t MoveTrailCount() const { return moveTrailCount_; }
+  float MoveTrailX(size_t oldestIdx) const {
+    if (moveTrailCount_ == 0 || oldestIdx >= moveTrailCount_) return 0.0f;
+    size_t start = (moveTrailHead_ + kMoveTrailCap - moveTrailCount_) % kMoveTrailCap;
+    return moveTrailX_[(start + oldestIdx) % kMoveTrailCap];
+  }
+  float MoveTrailY(size_t oldestIdx) const {
+    if (moveTrailCount_ == 0 || oldestIdx >= moveTrailCount_) return 0.0f;
+    size_t start = (moveTrailHead_ + kMoveTrailCap - moveTrailCount_) % kMoveTrailCap;
+    return moveTrailY_[(start + oldestIdx) % kMoveTrailCap];
+  }
   int Kps() const { return kps_; }
   int Apm() const { return apm_; }
   const InputHudConfig& Config() const { return cfg_; }
@@ -464,6 +518,11 @@ class InputHudModel {
   double moveHoldUntil_ = 0.0;
   float moveDotX_ = 0.0f;
   float moveDotY_ = 0.0f;
+  static constexpr size_t kMoveTrailCap = 6;
+  std::array<float, kMoveTrailCap> moveTrailX_{};
+  std::array<float, kMoveTrailCap> moveTrailY_{};
+  size_t moveTrailHead_ = 0;
+  size_t moveTrailCount_ = 0;
   int kps_ = 0;
   int apm_ = 0;
 };

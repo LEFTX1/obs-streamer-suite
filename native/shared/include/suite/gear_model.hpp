@@ -151,10 +151,14 @@ class GearModel {
     cfg_.solidBg = src->GetBool("solidBg", cfg_.solidBg);
     cfg_.width = std::clamp(src->GetInt("width", cfg_.width), 220, 560);
     cfg_.scale = std::clamp(src->GetInt("scale", cfg_.scale), 50, 200);
+    linesDirty_ = true;
   }
 
   void ObservePeaks(int bpm, bool stale, int kps) {
-    if (!stale && bpm > peakBpm_) peakBpm_ = bpm;
+    if (!stale && bpm > peakBpm_) {
+      peakBpm_ = bpm;
+      linesDirty_ = true;
+    }
     if (kps > peakKps_) peakKps_ = kps;
   }
 
@@ -189,9 +193,10 @@ class GearModel {
     }
     if (transitionT_ < 1.0f) {
       double dt = nowSec - transitionStartSec_;
-      float raw = std::clamp(static_cast<float>(dt / 0.42), 0.0f, 1.0f);
+      float raw = std::clamp(static_cast<float>(dt / 0.48), 0.0f, 1.0f);
       float inv = 1.0f - raw;
-      transitionT_ = 1.0f - inv * inv * inv;
+      float inv2 = inv * inv;
+      transitionT_ = 1.0f - inv2 * inv2;
       return raw < 1.0f;
     }
     return false;
@@ -244,9 +249,12 @@ class GearModel {
     return std::clamp(static_cast<float>((lastNowSec_ - lastSwitchSec_) / interval), 0.0f, 1.0f);
   }
 
-  GearTickerLine CurrentTickerLine(int liveBpm = 0, bool liveStale = true) const {
-    auto lines = BuildTickerLines(liveBpm, liveStale);
-    return lines[tickerStep_ % lines.size()];
+  const GearTickerLine& CurrentTickerLine(int liveBpm = 0, bool liveStale = true) const {
+    if (linesDirty_ || cachedLines_.empty()) {
+      cachedLines_ = BuildTickerLines(liveBpm, liveStale);
+      linesDirty_ = false;
+    }
+    return cachedLines_[tickerStep_ % cachedLines_.size()];
   }
 
   size_t TickerStep() const { return tickerStep_; }
@@ -287,6 +295,8 @@ class GearModel {
   float transitionT_ = 1.0f;
   int peakBpm_ = 0;
   int peakKps_ = 0;
+  mutable std::vector<GearTickerLine> cachedLines_;
+  mutable bool linesDirty_ = true;
 };
 
 }  // namespace suite
