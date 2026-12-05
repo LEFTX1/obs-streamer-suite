@@ -12,6 +12,7 @@
 <script src="/shared/design-tokens.js"></script>
 <script src="/shared/core.js"></script>
 <script src="/shared/widgets.js"></script>
+<script src="/shared/obs-sync-ui.js"></script>
 <style>
   :root { --accent: #38bdf8; --accent-2: #c084fc; --card-op: 0.92; --card-bg: rgba(10,15,28,0.84); --card-border: rgba(56,189,248,0.45); }
   html, body { margin: 0; padding: 0; width: 100%; height: 100%; background: #090b10; color: #f8fafc; font-family: var(--font-ui); overflow: hidden; user-select: none; }
@@ -215,6 +216,7 @@
 
   window.addEventListener('resize', function () { if (isObs) renderCard(); });
   syncSidebar(); renderCard(); resetRotationTimer();
+  if (!isObs && window.SuiteObsSync) window.SuiteObsSync.mount('.top-actions');
 })();
 </script>
 </body>

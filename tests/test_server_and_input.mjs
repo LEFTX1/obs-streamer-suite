@@ -14,6 +14,11 @@ import {
   sanitizeInputConfig,
 } from "../overlay/lib/input-hub.mjs";
 import {
+  classifyObsBrowserUrl,
+  computeWidgetObsSize,
+} from "../overlay/lib/obs-sync.mjs";
+import { createWsReader, encodeWsFrame, encodeWsText } from "../overlay/lib/ws-codec.mjs";
+import {
   DEFAULT_GEAR_CONFIG,
   DEFAULT_STAGE_CONFIG,
   MAX_STAGE_PRESETS,
@@ -257,6 +262,7 @@ test("unified overlay server integrates /, /cam, /input, /ws-input, and /api/inp
       DISABLE_UDP_DISCOVERY: "1",
       AUTO_SPAWN_INPUT_AGENT: "0",
       DISABLE_NATIVE_OVERLAY: "1",
+      DISABLE_OBS_SYNC: "1",
     },
     stdio: ["ignore", "pipe", "pipe"],
   });
@@ -653,6 +659,7 @@ test("server loads persisted cam-config.json on startup", async () => {
       DISABLE_UDP_DISCOVERY: "1",
       AUTO_SPAWN_INPUT_AGENT: "0",
       DISABLE_NATIVE_OVERLAY: "1",
+      DISABLE_OBS_SYNC: "1",
     },
     stdio: ["ignore", "pipe", "pipe"],
   });
@@ -707,6 +714,7 @@ test("server exits gracefully (code 0) on EADDRINUSE without crash loop", async 
         DISABLE_UDP_DISCOVERY: "1",
         AUTO_SPAWN_INPUT_AGENT: "0",
         HISTORY_DIR: tmpDir,
+        DISABLE_OBS_SYNC: "1",
       },
       stdio: ["ignore", "pipe", "pipe"],
     });
@@ -768,6 +776,7 @@ test("stage-presets save, apply, rename, delete persist across server restart", 
         DISABLE_UDP_DISCOVERY: "1",
         AUTO_SPAWN_INPUT_AGENT: "0",
         DISABLE_NATIVE_OVERLAY: "1",
+        DISABLE_OBS_SYNC: "1",
       },
       stdio: ["ignore", "pipe", "pipe"],
     });
@@ -897,6 +906,251 @@ test("stage-presets save, apply, rename, delete persist across server restart", 
   } finally {
     await killServer(s1?.proc);
     await killServer(s2?.proc);
+    fs.rmSync(tmpDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
+  }
+});
+
+test("classifyObsBrowserUrl and computeWidgetObsSize match OBS suite sources accurately", () => {
+  assert.deepEqual(classifyObsBrowserUrl("http://127.0.0.1:3030/input?obs=1", 3030), { widget: "input", part: "all" });
+  assert.deepEqual(classifyObsBrowserUrl("http://192.168.1.50:3030/input?part=kbd&obs=1", 3030), { widget: "input", part: "kbd" });
+  assert.deepEqual(classifyObsBrowserUrl("http://localhost:3030/?obs=1", 3030), { widget: "pulse", part: "all" });
+  assert.deepEqual(classifyObsBrowserUrl("http://127.0.0.1:3030/cam?slot=hand&obs=1", 3030), { widget: "cam-hand", part: "all" });
+  assert.deepEqual(classifyObsBrowserUrl("http://127.0.0.1:3030/gear?obs=1", 3030), { widget: "gear", part: "all" });
+  assert.equal(classifyObsBrowserUrl("https://example.com/alerts?token=123", 3030), null);
+  assert.equal(classifyObsBrowserUrl("http://127.0.0.1:9999/input?obs=1", 3030), null);
+
+  const inpSize = computeWidgetObsSize("input", { getInput: () => ({ ...DEFAULT_INPUT_CONFIG, scale: 85, slant: 11, mouseGap: 160 }) });
+  assert.ok(inpSize.width >= 400 && inpSize.width <= 460);
+  assert.ok(inpSize.height >= 140 && inpSize.height <= 180);
+
+  const pulseSize = computeWidgetObsSize("pulse", { getStyle: () => ({ fontSize: 68, scale: 100, bgAlpha: -1, showHeart: true, showEcg: true, showUnit: true }) });
+  assert.ok(pulseSize.width >= 500 && pulseSize.width <= 600);
+  assert.equal(computeWidgetObsSize("cam-main", { getCam: () => ({ w: 640, h: 360, obsFit: "fill" }) }), null);
+  assert.deepEqual(computeWidgetObsSize("cam-main", { getCam: () => ({ w: 520, h: 390, obsFit: "ratio" }) }), { width: 520, height: 390 });
+});
+
+test("obs-sync connects to OBS WebSocket v5, syncs sizes, resets transforms, and ignores companion edits", async () => {
+  const { default: http } = await import("node:http");
+  const password = "secret-obs-pwd";
+  const salt = "mock-salt-123";
+  const challenge = "mock-challenge-456";
+  const expectedAuth = crypto
+    .createHash("sha256")
+    .update(
+      crypto.createHash("sha256").update(password + salt, "utf8").digest("base64") + challenge,
+      "utf8"
+    )
+    .digest("base64");
+
+  const mockSources = new Map([
+    ["键鼠源", { kind: "browser_source", settings: { url: "", width: 800, height: 600 } }],
+    ["心率源", { kind: "browser_source", settings: { url: "", width: 800, height: 600 } }],
+    ["主摄源", { kind: "browser_source", settings: { url: "", width: 800, height: 600 } }],
+    ["外设源", { kind: "browser_source", settings: { url: "", width: 800, height: 600 } }],
+    ["第三方源", { kind: "browser_source", settings: { url: "https://example.com/alerts", width: 800, height: 600 } }],
+  ]);
+  const setCalls = [];
+  const transformCalls = [];
+
+  const mockObs = http.createServer();
+  const mockSockets = new Set();
+  mockObs.on("upgrade", (req, socket) => {
+    const accept = crypto
+      .createHash("sha1")
+      .update(req.headers["sec-websocket-key"] + "258EAFA5-E914-47DA-95CA-C5AB0DC85B11")
+      .digest("base64");
+    socket.write(
+      `HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: ${accept}\r\n\r\n`
+    );
+    mockSockets.add(socket);
+    socket.write(
+      encodeWsText(
+        JSON.stringify({
+          op: 0,
+          d: { obsWebSocketVersion: "5.5.4", rpcVersion: 1, authentication: { challenge, salt } },
+        })
+      )
+    );
+    const reader = createWsReader(
+      (text) => {
+        const msg = JSON.parse(text);
+        if (msg.op === 1) {
+          if (msg.d?.authentication !== expectedAuth) {
+            const closePayload = Buffer.allocUnsafe(2);
+            closePayload.writeUInt16BE(4009, 0);
+            socket.write(encodeWsFrame(0x8, closePayload));
+            socket.end();
+            return;
+          }
+          socket.write(encodeWsText(JSON.stringify({ op: 2, d: { negotiatedRpcVersion: 1 } })));
+        } else if (msg.op === 6) {
+          const { requestType, requestId, requestData = {} } = msg.d;
+          let responseData = {};
+          if (requestType === "GetVersion") {
+            responseData = { obsVersion: "33.0.1", obsWebSocketVersion: "5.5.4" };
+          } else if (requestType === "GetInputList") {
+            responseData = {
+              inputs: Array.from(mockSources.entries()).map(([inputName, v]) => ({
+                inputName,
+                inputKind: v.kind,
+              })),
+            };
+          } else if (requestType === "GetInputSettings") {
+            responseData = { inputSettings: { ...mockSources.get(requestData.inputName).settings } };
+          } else if (requestType === "SetInputSettings") {
+            const entry = mockSources.get(requestData.inputName);
+            Object.assign(entry.settings, requestData.inputSettings);
+            setCalls.push({ inputName: requestData.inputName, ...requestData });
+          } else if (requestType === "GetSceneList") {
+            responseData = { scenes: [{ sceneName: "主场景" }] };
+          } else if (requestType === "GetSceneItemList") {
+            responseData = {
+              sceneItems: [
+                { sceneItemId: 11, sourceName: "键鼠源" },
+                { sceneItemId: 22, sourceName: "第三方源" },
+              ],
+            };
+          } else if (requestType === "SetSceneItemTransform") {
+            transformCalls.push(requestData);
+          }
+          socket.write(
+            encodeWsText(
+              JSON.stringify({
+                op: 7,
+                d: { requestType, requestId, requestStatus: { result: true, code: 100 }, responseData },
+              })
+            )
+          );
+        }
+      },
+      () => mockSockets.delete(socket)
+    );
+    socket.on("data", (c) => reader.push(c, socket));
+    socket.on("close", () => mockSockets.delete(socket));
+    socket.on("error", () => mockSockets.delete(socket));
+  });
+
+  await new Promise((resolve) => mockObs.listen(0, "127.0.0.1", resolve));
+  const obsPort = mockObs.address().port;
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "obs-suite-obssync-"));
+  let srvProc = null;
+
+  try {
+    srvProc = spawn(process.execPath, [path.join(REPO_ROOT, "overlay", "server.mjs")], {
+      cwd: REPO_ROOT,
+      env: {
+        ...process.env,
+        PORT: "0",
+        HISTORY_DIR: tmpDir,
+        DISABLE_UDP_DISCOVERY: "1",
+        AUTO_SPAWN_INPUT_AGENT: "0",
+        DISABLE_NATIVE_OVERLAY: "1",
+      },
+      stdio: ["ignore", "pipe", "pipe"],
+    });
+    const srvPort = await new Promise((resolve, reject) => {
+      let stdout = "";
+      const timer = setTimeout(() => reject(new Error(`Server boot timeout. out=${stdout}`)), 6000);
+      srvProc.stdout.setEncoding("utf8");
+      srvProc.stdout.on("data", (chunk) => {
+        stdout += chunk;
+        const m = stdout.match(/running on port (\d+)/);
+        if (m) {
+          clearTimeout(timer);
+          resolve(Number(m[1]));
+        }
+      });
+    });
+
+    mockSources.get("键鼠源").settings.url = `http://127.0.0.1:${srvPort}/input?obs=1`;
+    mockSources.get("心率源").settings.url = `http://127.0.0.1:${srvPort}/?obs=1`;
+    mockSources.get("主摄源").settings.url = `http://127.0.0.1:${srvPort}/cam?obs=1`;
+    mockSources.get("外设源").settings.url = `http://127.0.0.1:${srvPort}/gear?obs=1`;
+
+    const base = `http://127.0.0.1:${srvPort}`;
+    const uiRes = await fetch(`${base}/shared/obs-sync-ui.js`);
+    assert.equal(uiRes.status, 200);
+    const uiJs = await uiRes.text();
+    for (const banned of ["color-mix(", "<animate ", "<feDropShadow", "filter: drop-shadow"]) {
+      assert.ok(!uiJs.includes(banned), `Unexpected banned pattern ${banned} in obs-sync-ui.js`);
+    }
+
+    const badAuth = await (
+      await fetch(`${base}/api/obs-sync/config`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ enabled: true, host: "127.0.0.1", port: obsPort, password: "wrong", autoSync: true }),
+      })
+    ).json();
+    assert.equal(badAuth.ok, false);
+    assert.match(badAuth.error, /密码|认证/);
+
+    const goodAuth = await (
+      await fetch(`${base}/api/obs-sync/config`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ enabled: true, host: "127.0.0.1", port: obsPort, password, autoSync: true }),
+      })
+    ).json();
+    assert.equal(goodAuth.ok, true);
+    assert.equal(goodAuth.status.connected, true);
+    assert.equal(goodAuth.status.hasPassword, true);
+    assert.equal(goodAuth.status.password, undefined, "Raw password must never be exposed");
+    assert.equal(goodAuth.status.matchedSources.length, 4, "Should skip external alert URL");
+    assert.equal(mockSources.get("第三方源").settings.width, 800);
+    assert.notEqual(mockSources.get("键鼠源").settings.width, 800);
+    assert.notEqual(mockSources.get("心率源").settings.width, 800);
+
+    const statusJson = await (await fetch(`${base}/api/obs-sync/status`)).json();
+    assert.equal(statusJson.password, undefined);
+    assert.equal(statusJson.connected, true);
+
+    setCalls.length = 0;
+    await fetch(`${base}/api/input-config?profile=companion`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ scale: 55, mouseGap: 10 }),
+    });
+    await new Promise((r) => setTimeout(r, 320));
+    assert.equal(setCalls.length, 0, "Companion edits must NOT resize OBS sources");
+
+    await fetch(`${base}/api/input-config?profile=obs`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ scale: 60, mouseGap: 20 }),
+    });
+    await new Promise((r) => setTimeout(r, 360));
+    assert.ok(
+      setCalls.some((c) => c.inputName === "键鼠源" && c.overlay === true && c.inputSettings.width < 400),
+      "OBS profile edit should trigger automatic OBS resize"
+    );
+
+    const resetRes = await (
+      await fetch(`${base}/api/obs-sync/sync`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ resetTransform: true }),
+      })
+    ).json();
+    assert.equal(resetRes.ok, true);
+    assert.equal(resetRes.resetCount, 1);
+    assert.equal(transformCalls.length, 1);
+    assert.equal(transformCalls[0].sceneItemId, 11);
+    assert.equal(transformCalls[0].sceneItemTransform.cropLeft, 0);
+    assert.equal(transformCalls[0].sceneItemTransform.scaleX, 1);
+  } finally {
+    if (srvProc && srvProc.exitCode === null && srvProc.signalCode === null) {
+      srvProc.kill();
+      await new Promise((resolve) => {
+        const timer = setTimeout(resolve, 2000);
+        srvProc.once("exit", () => {
+          clearTimeout(timer);
+          resolve();
+        });
+      });
+    }
+    for (const s of mockSockets) s.destroy();
+    await new Promise((resolve) => mockObs.close(() => resolve()));
     fs.rmSync(tmpDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   }
 });

@@ -7,6 +7,7 @@ import dgram from "node:dgram";
 import { fileURLToPath } from "node:url";
 import { createInputHub, DEFAULT_INPUT_CONFIG, sanitizeInputConfig, sanitizeProfile } from "./lib/input-hub.mjs";
 import { createNativeOverlayManager } from "./lib/native-overlay-manager.mjs";
+import { createObsSyncManager } from "./lib/obs-sync.mjs";
 import { createHistoryStore } from "./lib/history-store.mjs";
 import { createWsReader, encodeWsText, writeWsFrame } from "./lib/ws-codec.mjs";
 import {
@@ -277,6 +278,15 @@ const inputHub = createInputHub({
   broadcastViewerJson,
   autoSpawnAgent: AUTO_SPAWN_INPUT_AGENT,
 });
+const obsSync = createObsSyncManager({
+  historyDir: HISTORY_DIR,
+  getServerPort: () => server.address()?.port || PORT,
+  getStyle: (p) => getStyleStore(p).get(),
+  getCam: (s, p) => getCamStore(s, p).get(),
+  getInput: (p) => inputHub.getConfig(p),
+  getGear: (p) => getGearStore(p).get(),
+  disableAutoConnect: process.env.DISABLE_OBS_SYNC === "1",
+});
 
 const PRESETS_FILE = path.join(HISTORY_DIR, "stage-presets.json");
 const presetSanitizers = {
@@ -487,7 +497,7 @@ const server = http.createServer(async (req, res) => {
     if (req.method === "POST") {
       const body = await readJsonBody(req);
       if (body && typeof body.profile === "string") prof = sanitizeProfile(body.profile);
-      if (getStyleStore(prof).update(body)) broadcastStyle(prof);
+      if (getStyleStore(prof).update(body)) { broadcastStyle(prof); if (prof === "obs") obsSync.scheduleSync("pulse"); }
     }
     sendJson(res, 200, getStyleStore(prof).get()); return;
   }
@@ -498,7 +508,7 @@ const server = http.createServer(async (req, res) => {
       const body = await readJsonBody(req);
       if (body && typeof body.slot === "string") slot = sanitizeCamSlot(body.slot);
       if (body && typeof body.profile === "string") prof = sanitizeProfile(body.profile);
-      if (getCamStore(slot, prof).update(body)) broadcastRole(new Set(["cam"]), { type: "cam_config", profile: prof, slot, config: getCamStore(slot, prof).get() }, null, prof);
+      if (getCamStore(slot, prof).update(body)) { broadcastRole(new Set(["cam"]), { type: "cam_config", profile: prof, slot, config: getCamStore(slot, prof).get() }, null, prof); if (prof === "obs") obsSync.scheduleSync(slot === "hand" ? "cam-hand" : "cam-main"); }
     }
     sendJson(res, 200, getCamStore(slot, prof).get()); return;
   }
@@ -507,7 +517,7 @@ const server = http.createServer(async (req, res) => {
     if (req.method === "POST") {
       const body = await readJsonBody(req);
       if (body && typeof body.profile === "string") prof = sanitizeProfile(body.profile);
-      if (getGearStore(prof).update(body)) broadcastRole(new Set(["gear"]), { type: "gear_config", profile: prof, config: getGearStore(prof).get() }, null, prof);
+      if (getGearStore(prof).update(body)) { broadcastRole(new Set(["gear"]), { type: "gear_config", profile: prof, config: getGearStore(prof).get() }, null, prof); if (prof === "obs") obsSync.scheduleSync("gear"); }
     }
     sendJson(res, 200, getGearStore(prof).get()); return;
   }
@@ -530,6 +540,7 @@ const server = http.createServer(async (req, res) => {
         broadcastRole(new Set(["gear"]), { type: "gear_config", profile: dst, config: getGearStore(dst).get() }, null, dst);
       }
       if (getStyleStore(dst).update({ ...getStyleStore(src).get(), editorId: "" })) broadcastStyle(dst);
+      if (dst === "obs") obsSync.scheduleSync(null);
     }
     sendJson(res, 200, { ok: true, from: src, to: dst, snapshot: capturePresetSnapshot(dst) }); return;
   }
@@ -619,8 +630,21 @@ const server = http.createServer(async (req, res) => {
       const body = await readJsonBody(req);
       if (body && typeof body.profile === "string") prof = sanitizeProfile(body.profile);
       inputHub.updateConfig(body, null, prof);
+      if (prof === "obs") obsSync.scheduleSync("input");
     }
     sendJson(res, 200, inputHub.getConfig(prof)); return;
+  }
+  if (p === "/api/obs-sync/status") { sendJson(res, 200, obsSync.getStatus()); return; }
+  if (p === "/api/obs-sync/config" && req.method === "POST") {
+    const body = await readJsonBody(req);
+    sendJson(res, 200, await obsSync.updateConfig(body)); return;
+  }
+  if (p === "/api/obs-sync/sync" && req.method === "POST") {
+    const body = (await readJsonBody(req)) || {};
+    sendJson(res, 200, await obsSync.syncNow(body)); return;
+  }
+  if (p === "/api/obs-sync/disconnect" && req.method === "POST") {
+    sendJson(res, 200, { ok: true, status: obsSync.disconnect() }); return;
   }
   if (p === "/api/input-status") { sendJson(res, 200, inputHub.getStatusSnapshot()); return; }
   if (p === "/api/input-event") {
@@ -652,6 +676,7 @@ const server = http.createServer(async (req, res) => {
       bpm: current.bpm, connected: current.connected, mock: current.mock,
       input: { agentConnected: snap.agentConnected, mode: snap.mode, desktop: snap.desktop, eventCount: snap.eventCount, kps: snap.kps, apm: snap.apm },
       nativeOverlay: nativeOverlayMgr.getStatus(),
+      obsSync: obsSync.getStatus(),
     });
     return;
   }
@@ -682,7 +707,7 @@ server.on("upgrade", (req, socket) => {
     const reader = createWsReader((text) => {
       try {
         const msg = JSON.parse(text);
-        if (msg.type === "style" && msg.style && getStyleStore("obs").update(msg.style)) broadcastStyle("obs", socket);
+        if (msg.type === "style" && msg.style && getStyleStore("obs").update(msg.style)) { broadcastStyle("obs", socket); obsSync.scheduleSync("pulse"); }
         else if (msg.type === "snapshot" && msg.data) { setMockEnabled(false); applyIncomingSnapshot(msg.data); }
         else if (typeof msg.bpm === "number" || typeof msg.heart_rate === "number") { setMockEnabled(false); applyIncomingSnapshot(msg); }
       } catch {}
@@ -726,12 +751,12 @@ server.on("upgrade", (req, socket) => {
     try {
       const m = JSON.parse(text);
       const targetProf = m.profile ? sanitizeProfile(m.profile) : wsProfile;
-      if (m.type === "style" && m.style && getStyleStore(targetProf).update(m.style, { asyncSave: true })) broadcastStyle(targetProf, socket);
+      if (m.type === "style" && m.style && getStyleStore(targetProf).update(m.style, { asyncSave: true })) { broadcastStyle(targetProf, socket); if (targetProf === "obs") obsSync.scheduleSync("pulse"); }
       else if (m.type === "cam_config" && m.config) {
         const slot = sanitizeCamSlot(m.slot || m.config.slot);
-        if (getCamStore(slot, targetProf).update(m.config, { asyncSave: true })) broadcastRole(new Set(["cam"]), { type: "cam_config", profile: targetProf, slot, config: getCamStore(slot, targetProf).get() }, socket, targetProf);
-      } else if (m.type === "input_config" && m.config) inputHub.updateConfig(m.config, socket, targetProf);
-      else if (m.type === "gear_config" && m.config && getGearStore(targetProf).update(m.config, { asyncSave: true })) broadcastRole(new Set(["gear"]), { type: "gear_config", profile: targetProf, config: getGearStore(targetProf).get() }, socket, targetProf);
+        if (getCamStore(slot, targetProf).update(m.config, { asyncSave: true })) { broadcastRole(new Set(["cam"]), { type: "cam_config", profile: targetProf, slot, config: getCamStore(slot, targetProf).get() }, socket, targetProf); if (targetProf === "obs") obsSync.scheduleSync(slot === "hand" ? "cam-hand" : "cam-main"); }
+      } else if (m.type === "input_config" && m.config) { inputHub.updateConfig(m.config, socket, targetProf); if (targetProf === "obs") obsSync.scheduleSync("input"); }
+      else if (m.type === "gear_config" && m.config && getGearStore(targetProf).update(m.config, { asyncSave: true })) { broadcastRole(new Set(["gear"]), { type: "gear_config", profile: targetProf, config: getGearStore(targetProf).get() }, socket, targetProf); if (targetProf === "obs") obsSync.scheduleSync("gear"); }
       else if (m.type === "stage_config" && m.config && stageStore.update(m.config, { asyncSave: true })) broadcastRole(null, { type: "stage_config", config: stageStore.get() }, socket, "companion");
       else if (m.type === "input_event" || m.type === "clear_all") inputHub.handleAgentPayload(m, "ws-test");
       else if (m.type === "music_state" || m.type === "danmaku_event" || m.type === "highlight_event") broadcastViewerJson(m, socket);
@@ -774,6 +799,7 @@ function shutdownGracefully(code = 0) {
   flushPendingAsyncSavesSync();
   historyStore.flushSync();
   inputHub?.stop();
+  obsSync?.stop();
   nativeOverlayMgr?.stop();
   process.exit(code);
 }

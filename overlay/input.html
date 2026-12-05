@@ -11,6 +11,7 @@
 <script src="/shared/design-tokens.js"></script>
 <script src="/shared/core.js"></script>
 <script src="/shared/widgets.js"></script>
+<script src="/shared/obs-sync-ui.js"></script>
 <script>
   if (/(?:^\?|&)(?:obs|clean)=1(?:&|$)/.test(location.search)) document.documentElement.classList.add('obs-clean');
 </script>
@@ -371,6 +372,7 @@
   window.addEventListener('resize', function () { if (isObs) renderHudSvg(); });
   if (window.__INPUT_STATUS__) applyStatus(window.__INPUT_STATUS__);
   applyThemeVars(); renderHudSvg(); syncUi();
+  if (!isObs && window.SuiteObsSync) window.SuiteObsSync.mount('.top-actions');
 })();
 </script>
 </body>

@@ -13,6 +13,7 @@
 <script src="/shared/core.js"></script>
 <script src="/shared/widgets.js"></script>
 <script src="/shared/pulse-history.js"></script>
+<script src="/shared/obs-sync-ui.js"></script>
 <style>
   :root { --accent: #ff3b6b; --accent-glow: rgba(255,59,107,0.55); --fg: #fff; --muted: rgba(255,255,255,0.68); --card-bg: rgba(12,16,24,0); --card-border: rgba(255,255,255,0); --u: 68px; --radius: calc(var(--u)*0.26); }
   html, body { margin: 0; padding: 0; width: 100%; height: 100%; overflow: hidden; background: transparent !important; font-family: var(--font-ui); -webkit-font-smoothing: antialiased; text-rendering: geometricPrecision; user-select: none; display: flex; align-items: center; justify-content: center; }
@@ -535,6 +536,7 @@
   window.addEventListener('resize', updateScale);
 
   syncPanelUi(); syncStyle(); updateScale(); startTransport(); requestAnimationFrame(renderLoop);
+  if (!isObs && window.SuiteObsSync) window.SuiteObsSync.mount('#top-controls');
 })();
 </script>
 </body>
