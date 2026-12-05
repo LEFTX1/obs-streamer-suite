@@ -499,14 +499,19 @@
     var pressFg = hrActive ? C.pickContrastText(pressBg) : (inputCfg.pressColor || '#07101d');
     var idleRgb = C.parseHexRgb(accent).join(',');
     var glow = clamp(Number(inputCfg.glow) || 0, 0, 100) / 100;
-    var idleOp = clamp((Number(inputCfg.idleOpacity) ?? 25) / 100, 0, 1);
+    var trueIdleOp = clamp((Number(inputCfg.idleOpacity) ?? 25) / 100, 0, 1);
     var mBodyMax = (DESIGN.input.mouseBodyMaxOpacity ?? 50) / 100;
     var mBodyOp = clamp((Number(inputCfg.mouseBodyOpacity) ?? 50) / 100, 0, mBodyMax);
+    var editorPreview = !isCleanObs && !frameEl.classList.contains('clean-preview');
+    var effIdleOp = (editorPreview && trueIdleOp < 0.22) ? 0.26 : trueIdleOp;
+    var effBodyIdleOp = (editorPreview && trueIdleOp < 0.22)
+      ? (mBodyOp > 0 ? Math.min(mBodyOp, Math.max(trueIdleOp, Math.min(0.32, mBodyOp))) : 0)
+      : Math.min(trueIdleOp, mBodyOp);
     var vars = {
       '--accent': accent, '--master-op': clamp((Number(inputCfg.overallOpacity) || 100) / 100, 0.15, 1),
       '--idle-rgb': idleRgb, '--idle-fill': (clamp(Number(inputCfg.idleFill) ?? 8, 0, 85) / 100).toFixed(2),
-      '--idle-stroke': C.mixHex(accent, '#ffffff', 0.18), '--idle-fg': '#f8fafc', '--idle-op': idleOp.toFixed(2),
-      '--mouse-body-op': mBodyOp.toFixed(2), '--mouse-body-idle-op': Math.min(idleOp, mBodyOp).toFixed(2),
+      '--idle-stroke': C.mixHex(accent, '#ffffff', 0.18), '--idle-fg': '#f8fafc', '--idle-op': effIdleOp.toFixed(2),
+      '--mouse-body-op': mBodyOp.toFixed(2), '--mouse-body-idle-op': effBodyIdleOp.toFixed(2),
       '--border-w': (Number(inputCfg.borderWidth) || 1.5) + 'px', '--glow-spread': (glow * 10).toFixed(1) + 'px',
       '--glow-op': (0.28 + 0.52 * glow).toFixed(2), '--glow-far-op': (0.10 + 0.24 * glow).toFixed(2),
       '--bloom-op': (0.45 + 0.45 * glow).toFixed(2), '--idle-bloom-op': (glow * 0.22).toFixed(2),
@@ -972,7 +977,7 @@
       else if (t.dataset.inpColor) { var ip = {}; ip[t.dataset.inpColor] = t.value; pushInputConfig(ip, false); renderWidgetPreview('input-kbd', true); renderWidgetPreview('input-mouse', true); }
       else if (ctrl && ctrl.indexOf('inp-') === 0) {
         var nv = parseFloat(t.value), imap = { 'inp-border': ['borderWidth',' px',0], 'inp-slant': ['slant','°',1], 'inp-scale': ['scale','%',1], 'inp-kbd-scale': ['keyboardScale','%',1], 'inp-mouse-scale': ['mouseScale','%',1], 'inp-glow': ['glow','%',0], 'inp-master-op': ['overallOpacity','%',0], 'inp-idle-op': ['idleOpacity','%',0], 'inp-idle-delay': ['idleDelayMs',' ms',0], 'inp-idle-fill': ['idleFill','%',0], 'inp-mouse-body-op': ['mouseBodyOpacity','%',0], 'inp-fade': ['fadeMs',' ms',0] }[ctrl];
-        if (imap) { setLbl(nv + imap[1]); var ipc = {}; ipc[imap[0]] = nv; pushInputConfig(ipc, false); if (imap[2]) { computeWidgetBaseSizes(); renderStageBoxes(); updateLayerRowCoords('input-kbd'); updateLayerRowCoords('input-mouse'); updateInspectorTransformFields(selectedId); } else { renderWidgetPreview('input-kbd', true); renderWidgetPreview('input-mouse', true); } }
+        if (imap) { setLbl(nv + imap[1]); if (ctrl === 'inp-mouse-body-op') excitedUntil.set('MOUSE_BODY', Date.now() + 2000); var ipc = {}; ipc[imap[0]] = nv; pushInputConfig(ipc, false); if (imap[2]) { computeWidgetBaseSizes(); renderStageBoxes(); updateLayerRowCoords('input-kbd'); updateLayerRowCoords('input-mouse'); updateInspectorTransformFields(selectedId); } else { renderWidgetPreview('input-kbd', true); renderWidgetPreview('input-mouse', true); } }
       } else if (ctrl && ctrl.indexOf('pulse-') === 0) {
         var pv = parseInt(t.value, 10), pp = {};
         if (ctrl === 'pulse-font') { pp.fontSize = pv; setLbl(pv + ' px'); } else if (ctrl === 'pulse-scale') { pp.scale = pv; setLbl(pv + '%'); } else if (ctrl === 'pulse-bg') { pp.bgAlpha = pv; setLbl(pv + '%'); }
@@ -1024,7 +1029,7 @@
         }).catch(function () {});
       }
     });
-    document.getElementById('btn-clean-preview').addEventListener('click', function () { this.classList.toggle('active', frameEl.classList.toggle('clean-preview')); });
+    document.getElementById('btn-clean-preview').addEventListener('click', function () { this.classList.toggle('active', frameEl.classList.toggle('clean-preview')); renderWidgetPreview('input-kbd', true); renderWidgetPreview('input-mouse', true); });
     document.getElementById('cfg-safe-zones').addEventListener('change', function () { cfg.showSafeZones = this.checked; renderStageBoxes(); pushConfig(true); });
     document.getElementById('cfg-auto-launch').addEventListener('change', function () { cfg.autoLaunchNative = this.checked; pushConfig(true); });
     document.getElementById('btn-sync-from-obs').addEventListener('click', function () {

@@ -701,7 +701,7 @@ class InputHudModule : public IOverlayModule {
         }
         brush->SetColor(D2D1::ColorF(3.0f / 255.0f, 6.0f / 255.0f, 14.0f / 255.0f, 0.70f * bodyOp));
         ctx.d2d->DrawGeometry(mouseGeos_[4].Get(), brush, cfg.borderWidth + 0.8f, strokeStyle);
-        brush->SetColor(ToD2D(idleStroke, 0.72f * bodyOp));
+        brush->SetColor(ToD2D(idleStroke, bodyOp));
         ctx.d2d->DrawGeometry(mouseGeos_[4].Get(), brush, cfg.borderWidth * 0.9f, strokeStyle);
         if (mouseSpineGeo_) {
           brush->SetColor(ToD2D(MixColor(idleStroke, accent, 0.35f), 0.58f * bodyOp));

@@ -219,11 +219,9 @@ class InputHudModel {
       moveTrailHead_ = (moveTrailHead_ + 1) % kMoveTrailCap;
       if (moveTrailCount_ < kMoveTrailCap) ++moveTrailCount_;
       moveHoldUntil_ = nowSec + 0.16;
-      if (cfg_.showMove) {
-        double speed = std::hypot(dx, dy) * sens;
-        if (speed >= 8.0) {
-          excitedUntil_["MOUSE_BODY"] = nowSec + HoldSeconds();
-        }
+      double speed = std::hypot(dx, dy) * sens;
+      if (speed >= 6.0) {
+        excitedUntil_["MOUSE_BODY"] = nowSec + HoldSeconds();
       }
       return;
     }

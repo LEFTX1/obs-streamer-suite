@@ -168,6 +168,17 @@ int main() {
       // Full decay to 0.0 after hold (0.65s) + delay (1.00s)
       assert(mHud.ComputeElementOpacity("MOUSE1", 32.0) < 0.001f);
       assert(mHud.ComputeElementOpacity("MOUSE_BODY", 32.0) < 0.001f);
+
+      // Move wakes MOUSE_BODY even when showMove == false, capped <= 0.50, then decays
+      JsonValue moveWakeCfg;
+      assert(ParseJson("{\"idleOpacity\":0,\"showMove\":false,\"mouseBodyOpacity\":50,\"idleDelayMs\":1000}", moveWakeCfg));
+      mHud.ApplyConfigJson(moveWakeCfg);
+      JsonValue mv;
+      assert(ParseJson("{\"type\":\"input_move\",\"dx\":18,\"dy\":0}", mv));
+      mHud.ApplyInputEventJson(mv, 40.0);
+      assert(mHud.ComputeElementOpacity("MOUSE_BODY", 40.1) > 0.49f);
+      assert(mHud.ComputeElementOpacity("MOUSE_BODY", 40.1) <= 0.501f);
+      assert(mHud.ComputeElementOpacity("MOUSE_BODY", 42.0) < 0.001f);
     }
 
     // Split KeyboardOnly & MouseOnly independent parts
