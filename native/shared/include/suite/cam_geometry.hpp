@@ -6,6 +6,7 @@
 #include <string_view>
 #include <vector>
 
+#include "suite/design_tokens.hpp"
 #include "suite/json_lite.hpp"
 #include "suite/theme_palette.hpp"
 
@@ -39,8 +40,8 @@ struct CamSlotConfig {
   float thick = 6.0f;
   int cornerSize = 18;
   int glow = 70;
-  std::string c1 = "#ff0033";
-  std::string c2 = "#ff4d6d";
+  std::string c1 = design::kCamMainC1;
+  std::string c2 = design::kCamMainC2;
   bool showLive = true;
   bool showBar = true;
   bool showBrackets = true;
@@ -61,8 +62,8 @@ inline CamSlotConfig DefaultCamConfig(std::string_view slot = "main") {
     c.thick = 4.5f;
     c.cornerSize = 14;
     c.glow = 60;
-    c.c1 = "#38bdf8";
-    c.c2 = "#e879f9";
+    c.c1 = design::kCamHandC1;
+    c.c2 = design::kCamHandC2;
     c.showLive = true;
     c.showBar = false;
     c.showBrackets = true;

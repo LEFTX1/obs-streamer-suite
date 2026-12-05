@@ -35,6 +35,15 @@ REQUIRED_FILES = (
     "overlay/input.html",
     "overlay/gear.html",
     "overlay/stage.html",
+    "shared/design-spec.json",
+    "scripts/sync_design.py",
+    "overlay/shared/design-tokens.js",
+    "overlay/shared/studio.css",
+    "overlay/shared/core.js",
+    "overlay/shared/widgets.js",
+    "overlay/shared/pulse-history.js",
+    "native/shared/include/suite/design_tokens.hpp",
+    "native/overlay-renderer/src/d2d_kit.hpp",
     "overlay/assets/clove_low.png",
     "overlay/assets/clove_mid.png",
     "overlay/assets/clove_high.png",
@@ -179,12 +188,28 @@ def _check_kotlin_cleanliness(errors: list[str]) -> None:
                     errors.append(f"[kotlin] Unused import {sym} in {rel}:{i}")
 
 
+def _check_design_sync(errors: list[str]) -> None:
+    sync_script = ROOT / "scripts" / "sync_design.py"
+    if not sync_script.is_file():
+        return
+    proc = subprocess.run(
+        [sys.executable, str(sync_script), "--check"],
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+    )
+    if proc.returncode != 0:
+        msg = (proc.stderr or proc.stdout).strip().splitlines()
+        errors.append(f"[design] Out of sync: {msg[0] if msg else 'sync_design --check failed'}")
+
+
 def run_all_checks() -> list[str]:
     errors: list[str] = []
     _check_required_files(errors)
     _check_git_hygiene(errors)
     _check_license_cleanliness(errors)
     _check_manifest_alignment(errors)
+    _check_design_sync(errors)
     _check_python_quality(errors)
     _check_kotlin_cleanliness(errors)
     return errors

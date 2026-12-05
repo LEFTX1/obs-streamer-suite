@@ -276,7 +276,7 @@ test("unified overlay server integrates /, /cam, /input, /ws-input, and /api/inp
     });
 
     const base = `http://127.0.0.1:${port}`;
-    const [rootRes, camRes, camHandRes, inputRes, inputKbdRes, inputMouseRes, gearRes, stageRes, assetRes, healthRes] = await Promise.all([
+    const [rootRes, camRes, camHandRes, inputRes, inputKbdRes, inputMouseRes, gearRes, stageRes, stageObsRes, assetRes, sharedTokensRes, sharedCoreRes, sharedWidgetsRes, sharedCssRes, sharedHistoryRes, healthRes] = await Promise.all([
       fetch(`${base}/`),
       fetch(`${base}/cam`),
       fetch(`${base}/cam?slot=hand`),
@@ -285,7 +285,13 @@ test("unified overlay server integrates /, /cam, /input, /ws-input, and /api/inp
       fetch(`${base}/input?part=mouse`),
       fetch(`${base}/gear`),
       fetch(`${base}/stage`),
+      fetch(`${base}/stage?obs=1`),
       fetch(`${base}/assets/clove_low.png`),
+      fetch(`${base}/shared/design-tokens.js`),
+      fetch(`${base}/shared/core.js`),
+      fetch(`${base}/shared/widgets.js`),
+      fetch(`${base}/shared/studio.css`),
+      fetch(`${base}/shared/pulse-history.js`),
       fetch(`${base}/api/health`),
     ]);
 
@@ -297,8 +303,19 @@ test("unified overlay server integrates /, /cam, /input, /ws-input, and /api/inp
     assert.equal(inputMouseRes.status, 200);
     assert.equal(gearRes.status, 200);
     assert.equal(stageRes.status, 200);
+    assert.equal(stageObsRes.status, 200);
     assert.equal(assetRes.status, 200);
     assert.equal(assetRes.headers.get("content-type"), "image/png");
+    assert.equal(sharedTokensRes.status, 200);
+    assert.match(sharedTokensRes.headers.get("content-type") || "", /javascript/);
+    assert.equal(sharedCoreRes.status, 200);
+    assert.match(sharedCoreRes.headers.get("content-type") || "", /javascript/);
+    assert.equal(sharedWidgetsRes.status, 200);
+    assert.match(sharedWidgetsRes.headers.get("content-type") || "", /javascript/);
+    assert.equal(sharedCssRes.status, 200);
+    assert.match(sharedCssRes.headers.get("content-type") || "", /css/);
+    assert.equal(sharedHistoryRes.status, 200);
+    assert.match(sharedHistoryRes.headers.get("content-type") || "", /javascript/);
     assert.equal(healthRes.status, 200);
 
     const rootHtml = await rootRes.text();
@@ -307,13 +324,29 @@ test("unified overlay server integrates /, /cam, /input, /ws-input, and /api/inp
     const inputHtml = await inputRes.text();
     const gearHtml = await gearRes.text();
     const stageHtml = await stageRes.text();
+    const stageObsHtml = await stageObsRes.text();
+    const designTokensJs = await sharedTokensRes.text();
+    const coreJs = await sharedCoreRes.text();
+    const widgetsJs = await sharedWidgetsRes.text();
+    const studioCss = await sharedCssRes.text();
+    const pulseHistoryJs = await sharedHistoryRes.text();
     const health = await healthRes.json();
+
+    const sharedBundle = designTokensJs + "\n" + coreJs + "\n" + widgetsJs + "\n" + studioCss + "\n" + pulseHistoryJs;
+    for (const src of [rootHtml, camHtml, inputHtml, gearHtml, stageHtml, sharedBundle]) {
+      assert.ok(!src.includes("color-mix("));
+      assert.ok(!src.includes("<animate "));
+      assert.ok(!src.includes("<feDropShadow"));
+    }
+    assert.ok(!inputHtml.includes("filter: drop-shadow"));
+    assert.ok(!studioCss.includes("filter: drop-shadow"));
+    assert.ok(!stageHtml.includes("filter: drop-shadow"));
 
     assert.ok(camHandHtml.includes('window.__CAM_SLOT__="hand"'));
     assert.ok(gearHtml.includes('window.__GEAR_CONFIG__='));
-    assert.ok(!gearHtml.includes('color-mix('));
-    assert.ok(!gearHtml.includes('<animate '));
     assert.ok(stageHtml.includes('window.__STAGE_CONFIG__='));
+    assert.ok(stageObsHtml.includes('window.__STAGE_CONFIG__='));
+    assert.ok(stageObsHtml.includes('obs-clean'));
     assert.ok(stageHtml.includes('id="stage-canvas-1920"'));
     assert.ok(stageHtml.includes('input-kbd'));
     assert.ok(stageHtml.includes('input-mouse'));
@@ -323,8 +356,6 @@ test("unified overlay server integrates /, /cam, /input, /ws-input, and /api/inp
     assert.ok(stageHtml.includes('data-act="cam-h"'));
     assert.ok(stageHtml.includes('data-act="wid-w"'));
     assert.ok(stageHtml.includes('data-act="bpm-sync"'));
-    assert.ok(!stageHtml.includes('color-mix('));
-    assert.ok(!stageHtml.includes('<animate '));
     assert.equal(typeof health.nativeOverlay, "object");
 
     assert.ok(rootHtml.includes('id="input-btn"'));
@@ -341,41 +372,39 @@ test("unified overlay server integrates /, /cam, /input, /ws-input, and /api/inp
     assert.ok(camHtml.includes('liveZoneColor'));
     assert.ok(camHtml.includes('scheduleRenderFrame'));
     assert.ok(camHtml.includes('id="cam-live-dot"'));
-    assert.ok(!camHtml.includes('<feDropShadow'));
-    assert.ok(!camHtml.includes('<animate '));
+
+    const inputBundle = inputHtml + "\n" + studioCss + "\n" + widgetsJs + "\n" + designTokensJs;
     assert.ok(inputHtml.includes("window.__INPUT_CONFIG__="));
     assert.ok(inputHtml.includes("window.__PULSE_SNAPSHOT__="));
     assert.ok(inputHtml.includes("window.__PULSE_STYLE__="));
     assert.ok(inputHtml.includes("/ws?role=input"));
     assert.ok(inputHtml.includes("lastBpmThemeKey"));
     assert.ok(inputHtml.includes("resolveHrVisuals"));
-    assert.ok(inputHtml.includes("hud-glow-grad"));
-    assert.ok(inputHtml.includes(".v-bloom"));
-    assert.ok(inputHtml.includes(".is-idle .v-bloom"));
-    assert.ok(inputHtml.includes(".v-halo-far"));
-    assert.ok(inputHtml.includes("bpm-beating"));
-    assert.ok(inputHtml.includes("--press-bg-eff"));
     assert.ok(inputHtml.includes("html.obs-clean"));
     assert.ok(!inputHtml.includes("body.obs-clean html"));
-    assert.ok(!inputHtml.includes("color-mix("));
     assert.ok(inputHtml.includes('id="hud-svg"'));
-    assert.ok(inputHtml.includes("{ spacerW: W_MOD }"));
     assert.ok(inputHtml.includes("cfg-idle-delay"));
-    assert.ok(inputHtml.includes(".v-key.is-idle"));
-    assert.ok(inputHtml.includes("--decay-ms"));
-    assert.ok(inputHtml.includes(".v-key.is-excited"));
-    assert.ok(inputHtml.includes('.m-item[data-code="MOUSE_BODY"].is-excited'));
-    assert.ok(inputHtml.includes("--mouse-body-op"));
     assert.ok(inputHtml.includes('id="cfg-mouse-body-op" min="0" max="50"'));
     assert.ok(inputHtml.includes('id="cfg-kbd-scale"'));
     assert.ok(inputHtml.includes('id="cfg-mouse-scale"'));
-    assert.ok(inputHtml.includes('id="kbd-group"'));
     assert.ok(inputHtml.includes('id="btn-preview-solid"'));
-    assert.ok(inputHtml.includes('#hud-wrap.preview-solid-100'));
     assert.ok(inputHtml.includes("exciteTransient"));
-    assert.ok(inputHtml.includes(".v-halo"));
-    assert.ok(inputHtml.includes("will-change: opacity"));
-    assert.ok(!inputHtml.includes("filter: drop-shadow"));
+    assert.ok(inputBundle.includes("hud-glow-grad"));
+    assert.ok(inputBundle.includes(".v-bloom"));
+    assert.ok(inputBundle.includes(".is-idle .v-bloom"));
+    assert.ok(inputBundle.includes(".v-halo-far"));
+    assert.ok(inputBundle.includes("bpm-beating"));
+    assert.ok(inputBundle.includes("--press-bg-eff"));
+    assert.ok(inputBundle.includes('"spacerW": 60'));
+    assert.ok(inputBundle.includes(".v-key.is-idle"));
+    assert.ok(inputBundle.includes("--decay-ms"));
+    assert.ok(inputBundle.includes(".v-key.is-excited"));
+    assert.ok(inputBundle.includes('.m-item[data-code="MOUSE_BODY"].is-excited'));
+    assert.ok(inputBundle.includes("--mouse-body-op"));
+    assert.ok(inputBundle.includes('id="kbd-group"'));
+    assert.ok(inputBundle.includes("#hud-wrap.preview-solid-100"));
+    assert.ok(inputBundle.includes(".v-halo"));
+    assert.ok(inputBundle.includes("will-change: opacity"));
     const statusJson = await (await fetch(`${base}/api/input-status`)).json();
     assert.equal(typeof statusJson.agentBinaryPath, "string");
     assert.equal(health.ok, true);

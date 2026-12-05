@@ -4,1771 +4,290 @@
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
 <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate" />
-<title>MiBand Studio · YouTube 游戏主播自适应摄像头框</title>
-<link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2064%2064%22%20width%3D%2264%22%20height%3D%2264%22%3E%3Cdefs%3E%3ClinearGradient%20id%3D%22camFrame%22%20x1%3D%2210%22%20y1%3D%2210%22%20x2%3D%2254%22%20y2%3D%2254%22%20gradientUnits%3D%22userSpaceOnUse%22%3E%3Cstop%20offset%3D%220%25%22%20stop-color%3D%22%23ff4d6d%22%2F%3E%3Cstop%20offset%3D%22100%25%22%20stop-color%3D%22%23ff0033%22%2F%3E%3C%2FlinearGradient%3E%3C%2Fdefs%3E%3Crect%20x%3D%222%22%20y%3D%222%22%20width%3D%2260%22%20height%3D%2260%22%20rx%3D%2215%22%20fill%3D%22%23110c12%22%20stroke%3D%22%23ff0033%22%20stroke-opacity%3D%220.45%22%20stroke-width%3D%222%22%2F%3E%3Cpath%20d%3D%22M13%2023V15.5L15.5%2013H23M41%2013H48.5L51%2015.5V23M51%2041V48.5L48.5%2051H41M23%2051H15.5L13%2048.5V41%22%20fill%3D%22none%22%20stroke%3D%22url%28%23camFrame%29%22%20stroke-width%3D%224%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%2F%3E%3Ccircle%20cx%3D%2232%22%20cy%3D%2232%22%20r%3D%2210.5%22%20fill%3D%22%231c1218%22%20stroke%3D%22%23f8fafc%22%20stroke-width%3D%223%22%2F%3E%3Ccircle%20cx%3D%2232%22%20cy%3D%2232%22%20r%3D%224.2%22%20fill%3D%22%23ff3b6b%22%2F%3E%3Ccircle%20cx%3D%2244%22%20cy%3D%2220%22%20r%3D%222.8%22%20fill%3D%22%23ff2e63%22%2F%3E%3C%2Fsvg%3E" />
+<title>YouTube Gaming Cam Frame · OBS Streamer Suite</title>
+<link rel="icon" type="image/svg+xml" href="/assets/logo-stage.svg" />
 <link rel="alternate icon" href="/favicon.ico" />
 <!--CAM_CONFIG-->
+<link rel="stylesheet" href="/shared/studio.css" />
+<script src="/shared/design-tokens.js"></script>
+<script src="/shared/core.js"></script>
+<script src="/shared/widgets.js"></script>
 <style>
-  :root {
-    --font-ui: "Bahnschrift", "DIN Next LT Pro", "Segoe UI", "PingFang SC", "Microsoft YaHei", system-ui, sans-serif;
-    --font-mono: "JetBrains Mono", "Cascadia Mono", Consolas, monospace;
-    --accent: #ff0033;
-    --accent2: #ff4d6d;
-    --glow: rgba(255, 0, 51, 0.52);
-  }
-
-  * { box-sizing: border-box; margin: 0; padding: 0; }
-
-  html, body {
-    width: 100%;
-    height: 100%;
-    overflow: hidden;
-    font-family: var(--font-ui);
-    user-select: none;
-    background: #0b0d12;
-    color: #f1f5f9;
-  }
-
-  body.obs-clean,
-  html:has(body.obs-clean) {
-    background: transparent !important;
-  }
-
-  body.chroma-green,
-  html:has(body.chroma-green),
-  body.chroma-green #studio-shell {
-    background: #00ff00 !important;
-  }
-
-  .slot-pill-bar {
-    display: inline-flex;
-    align-items: center;
-    gap: 4px;
-    padding: 3px;
-    border-radius: 9px;
-    background: rgba(255, 255, 255, 0.04);
-    border: 1px solid rgba(255, 255, 255, 0.1);
-  }
-
-  .slot-pill-btn {
-    padding: 4px 10px;
-    border-radius: 6px;
-    font-size: 11px;
-    font-weight: 800;
-    color: #94a3b8;
-    text-decoration: none;
-    transition: all 0.14s ease;
-  }
-
-  .slot-pill-btn:hover { color: #f8fafc; }
-  .slot-pill-btn.active {
-    background: rgba(56, 189, 248, 0.2);
-    color: #e0f2fe;
-    border: 1px solid rgba(56, 189, 248, 0.45);
-  }
-
-  .s-grid-4 {
-    display: grid;
-    grid-template-columns: repeat(4, minmax(0, 1fr));
-    gap: 5px;
-  }
-
-  /* Preview workbench stage (hidden completely in ?obs=1 clean mode) */
-  #studio-shell {
-    position: fixed;
-    inset: 0;
-    display: flex;
-    flex-direction: column;
-    background:
-      radial-gradient(circle at 18% 12%, rgba(255, 0, 51, 0.14), transparent 45%),
-      radial-gradient(circle at 86% 82%, rgba(56, 189, 248, 0.10), transparent 48%),
-      #090b10;
-  }
-
-  body.obs-clean #studio-shell {
-    position: fixed;
-    inset: 0;
-    background: transparent !important;
-  }
-
-  #studio-topbar {
-    height: 54px;
-    padding: 0 18px;
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 12px;
-    border-bottom: 1px solid rgba(255, 255, 255, 0.08);
-    background: rgba(13, 16, 23, 0.92);
-    backdrop-filter: blur(12px);
-    z-index: 40;
-    flex-shrink: 0;
-  }
-
-  body.obs-clean #studio-topbar,
-  body.obs-clean #studio-sidebar,
-  body.obs-clean .resize-handle,
-  body.obs-clean .dim-readout,
-  body.obs-clean #preview-cam-placeholder,
-  body.obs-clean #studio-toast {
-    display: none !important;
-  }
-
-  body.obs-clean * {
-    backdrop-filter: none !important;
-    -webkit-backdrop-filter: none !important;
-  }
-
-  .brand-row {
-    display: flex;
-    align-items: center;
-    gap: 10px;
-  }
-
-  .yt-badge-icon {
-    width: 28px;
-    height: 28px;
-    border-radius: 7px;
-    background: transparent;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    box-shadow: 0 0 16px rgba(255, 0, 51, 0.35);
-    flex-shrink: 0;
-  }
-
-  .brand-title {
-    font-size: 15px;
-    font-weight: 800;
-    letter-spacing: 0.02em;
-    color: #f8fafc;
-  }
-
-  .brand-sub {
-    font-size: 11px;
-    color: #94a3b8;
-  }
-
-  .topbar-actions {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    flex-wrap: wrap;
-  }
-
-  .tb-btn {
-    height: 32px;
-    padding: 0 12px;
-    border-radius: 8px;
-    border: 1px solid rgba(255, 255, 255, 0.14);
-    background: rgba(255, 255, 255, 0.06);
-    color: #e2e8f0;
-    font-size: 12px;
-    font-weight: 700;
-    font-family: var(--font-ui);
-    cursor: pointer;
-    display: inline-flex;
-    align-items: center;
-    gap: 6px;
-    text-decoration: none;
-    transition: border-color 0.16s ease, background 0.16s ease, transform 0.12s ease;
-  }
-
-  .tb-btn:hover {
-    border-color: rgba(255, 255, 255, 0.34);
-    background: rgba(255, 255, 255, 0.12);
-  }
-
-  .tb-btn.primary {
-    background: linear-gradient(135deg, #ff0033, #e11d48);
-    border-color: rgba(255, 255, 255, 0.25);
-    color: #ffffff;
-    box-shadow: 0 4px 16px rgba(255, 0, 51, 0.32);
-  }
-
-  .tb-btn.primary:hover {
-    filter: brightness(1.08);
-  }
-
-  #studio-workspace {
-    flex: 1;
-    min-height: 0;
-    display: flex;
-  }
-
-  body.obs-clean #studio-workspace {
-    display: flex;
-    width: 100vw;
-    height: 100vh;
-  }
-
-  #canvas-area {
-    flex: 1;
-    min-width: 0;
-    position: relative;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    padding: 28px;
-    overflow: auto;
-    background-image:
-      linear-gradient(45deg, rgba(255, 255, 255, 0.03) 25%, transparent 25%),
-      linear-gradient(-45deg, rgba(255, 255, 255, 0.03) 25%, transparent 25%),
-      linear-gradient(45deg, transparent 75%, rgba(255, 255, 255, 0.03) 75%),
-      linear-gradient(-45deg, transparent 75%, rgba(255, 255, 255, 0.03) 75%);
-    background-size: 28px 28px;
-    background-position: 0 0, 0 14px, 14px -14px, -14px 0;
-  }
-
-  body.obs-clean #canvas-area {
-    width: 100vw;
-    height: 100vh;
-    padding: 0;
-    margin: 0;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    background: transparent !important;
-    overflow: hidden;
-  }
-
-  #cam-box {
-    position: relative;
-    width: 640px;
-    height: 360px;
-    min-width: 120px;
-    min-height: 90px;
-    max-width: 100%;
-    max-height: 100%;
-    flex-shrink: 0;
-  }
-
-  body.obs-clean #cam-box {
-    min-width: 0 !important;
-    min-height: 0 !important;
-    max-width: none !important;
-    max-height: none !important;
-  }
-
-  #preview-cam-placeholder {
-    position: absolute;
-    inset: 14px;
-    border-radius: 10px;
-    background:
-      radial-gradient(circle at 50% 38%, rgba(30, 41, 59, 0.72), rgba(10, 14, 22, 0.85)),
-      repeating-linear-gradient(0deg, rgba(255, 255, 255, 0.02) 0px, rgba(255, 255, 255, 0.02) 1px, transparent 1px, transparent 16px);
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    justify-content: center;
-    gap: 8px;
-    color: rgba(226, 232, 240, 0.45);
-    pointer-events: none;
-    z-index: 1;
-    transition: opacity 0.2s ease;
-  }
-
-  #preview-cam-placeholder.hidden-bg {
-    opacity: 0;
-  }
-
-  .cam-silhouette {
-    width: 52px;
-    height: 52px;
-    border-radius: 50%;
-    border: 1.5px dashed rgba(255, 255, 255, 0.2);
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    font-size: 22px;
-  }
-
-  .cam-ph-txt {
-    font-size: 12px;
-    font-weight: 600;
-    letter-spacing: 0.04em;
-  }
-
-  .cam-ph-sub {
-    font-size: 10.5px;
-    font-family: var(--font-mono);
-    color: rgba(148, 163, 184, 0.65);
-  }
-
-  /* Pure vector responsive SVG frame */
-  #cam-frame-svg {
-    position: absolute;
-    inset: 0;
-    width: 100%;
-    height: 100%;
-    display: block;
-    overflow: visible;
-    pointer-events: none;
-    contain: layout style;
-    z-index: 5;
-  }
-
-  @keyframes cam-dot-pulse {
-    0%, 100% { opacity: 1; }
-    50% { opacity: 0.35; }
-  }
-
-  #cam-live-dot {
-    position: absolute;
-    border-radius: 50%;
-    background: #ffffff;
-    transform: translate(-50%, -50%);
-    pointer-events: none;
-    z-index: 6;
-    will-change: opacity;
-    animation: cam-dot-pulse 1.35s ease-in-out infinite;
-    display: none;
-  }
-
-  #cam-live-dot.active {
-    display: block;
-  }
-
-  /* Floating interactive resize handles in preview mode */
-  .resize-handle {
-    position: absolute;
-    z-index: 25;
-    background: rgba(15, 20, 30, 0.92);
-    border: 1.5px solid #38bdf8;
-    box-shadow: 0 0 10px rgba(56, 189, 248, 0.45);
-    transition: transform 0.12s ease, background 0.12s ease;
-  }
-
-  .resize-handle:hover {
-    background: #38bdf8;
-    transform: scale(1.18);
-  }
-
-  .rh-r {
-    right: -7px;
-    top: 50%;
-    width: 12px;
-    height: 36px;
-    margin-top: -18px;
-    border-radius: 999px;
-    cursor: ew-resize;
-  }
-
-  .rh-b {
-    bottom: -7px;
-    left: 50%;
-    width: 36px;
-    height: 12px;
-    margin-left: -18px;
-    border-radius: 999px;
-    cursor: ns-resize;
-  }
-
-  .rh-br {
-    right: -8px;
-    bottom: -8px;
-    width: 16px;
-    height: 16px;
-    border-radius: 4px;
-    cursor: nwse-resize;
-  }
-
-  .dim-readout {
-    position: absolute;
-    top: -30px;
-    left: 50%;
-    transform: translateX(-50%);
-    padding: 3px 10px;
-    border-radius: 999px;
-    background: rgba(15, 20, 30, 0.92);
-    border: 1px solid rgba(56, 189, 248, 0.35);
-    color: #bae6fd;
-    font-size: 11px;
-    font-family: var(--font-mono);
-    font-weight: 700;
-    white-space: nowrap;
-    z-index: 20;
-    pointer-events: none;
-  }
-
-  /* Studio right inspector */
-  #studio-sidebar {
-    width: 332px;
-    flex-shrink: 0;
-    background: rgba(14, 17, 24, 0.96);
-    border-left: 1px solid rgba(255, 255, 255, 0.08);
-    padding: 16px;
-    overflow-y: auto;
-    display: flex;
-    flex-direction: column;
-    gap: 14px;
-    z-index: 30;
-  }
-
-  .s-section {
-    display: flex;
-    flex-direction: column;
-    gap: 8px;
-    padding-bottom: 12px;
-    border-bottom: 1px solid rgba(255, 255, 255, 0.06);
-  }
-
-  .s-section:last-child { border-bottom: none; padding-bottom: 0; }
-
-  .s-head {
-    font-size: 11px;
-    font-weight: 800;
-    text-transform: uppercase;
-    letter-spacing: 0.08em;
-    color: #94a3b8;
-  }
-
-  .s-grid-2 {
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 6px;
-  }
-
-  .s-grid-3 {
-    display: grid;
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-    gap: 6px;
-  }
-
-  .s-grid-5 {
-    display: grid;
-    grid-template-columns: repeat(5, minmax(0, 1fr));
-    gap: 5px;
-  }
-
-  .chip-btn {
-    padding: 7px 6px;
-    border-radius: 8px;
-    border: 1px solid rgba(255, 255, 255, 0.11);
-    background: rgba(255, 255, 255, 0.04);
-    color: #cbd5e1;
-    font-size: 11px;
-    font-weight: 700;
-    font-family: var(--font-ui);
-    cursor: pointer;
-    text-align: center;
-    transition: all 0.14s ease;
-  }
-
-  .chip-btn:hover {
-    border-color: rgba(255, 255, 255, 0.28);
-    background: rgba(255, 255, 255, 0.08);
-  }
-
-  .chip-btn.active {
-    background: rgba(255, 0, 51, 0.18);
-    border-color: #ff0033;
-    color: #ffffff;
-    box-shadow: 0 0 12px rgba(255, 0, 51, 0.24);
-  }
-
-  .s-row {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 8px;
-    font-size: 12px;
-    color: #cbd5e1;
-  }
-
-  .s-row label {
-    display: inline-flex;
-    align-items: center;
-    gap: 7px;
-    cursor: pointer;
-  }
-
-  .s-val {
-    font-family: var(--font-mono);
-    font-size: 11px;
-    color: #94a3b8;
-  }
-
-  .lock-btn {
-    padding: 3px 9px;
-    border-radius: 999px;
-    border: 1px solid rgba(255, 255, 255, 0.14);
-    background: rgba(255, 255, 255, 0.05);
-    color: #94a3b8;
-    font-size: 10.5px;
-    font-weight: 700;
-    font-family: var(--font-ui);
-    text-transform: none;
-    letter-spacing: 0.01em;
-    cursor: pointer;
-    transition: all 0.15s ease;
-  }
-
-  .lock-btn:hover {
-    border-color: rgba(56, 189, 248, 0.45);
-    color: #e0f2fe;
-  }
-
-  .lock-btn.active {
-    background: rgba(56, 189, 248, 0.18);
-    border-color: #38bdf8;
-    color: #e0f2fe;
-    box-shadow: 0 0 10px rgba(56, 189, 248, 0.25);
-  }
-
-  #ratio-link-icon {
-    color: #64748b;
-    font-weight: 800;
-    font-size: 12px;
-    transition: color 0.15s ease;
-  }
-
-  #ratio-link-icon.locked {
-    color: #38bdf8;
-  }
-
-  .scale-bar {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-  }
-
-  .mini-step-btn {
-    width: 26px;
-    height: 24px;
-    border-radius: 6px;
-    border: 1px solid rgba(255, 255, 255, 0.14);
-    background: rgba(255, 255, 255, 0.05);
-    color: #e2e8f0;
-    font-size: 13px;
-    font-weight: 800;
-    cursor: pointer;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    flex-shrink: 0;
-  }
-
-  .mini-step-btn:hover {
-    border-color: rgba(255, 255, 255, 0.3);
-    background: rgba(255, 255, 255, 0.1);
-  }
-
-  .chip-btn.mini {
-    padding: 5px 4px;
-    font-size: 10.5px;
-    font-family: var(--font-mono);
-  }
-
-  input[type="range"] {
-    width: 100%;
-    accent-color: #ff0033;
-    cursor: pointer;
-  }
-
-  input[type="text"] {
-    width: 100%;
-    padding: 7px 10px;
-    border-radius: 8px;
-    border: 1px solid rgba(255, 255, 255, 0.14);
-    background: rgba(6, 9, 14, 0.9);
-    color: #f8fafc;
-    font-size: 12px;
-    font-family: var(--font-ui);
-    outline: none;
-  }
-
-  input[type="text"]:focus {
-    border-color: #ff0033;
-  }
-
-  input[type="number"] {
-    width: 78px;
-    padding: 5px 8px;
-    border-radius: 7px;
-    border: 1px solid rgba(255, 255, 255, 0.14);
-    background: rgba(6, 9, 14, 0.9);
-    color: #f8fafc;
-    font-size: 12px;
-    font-family: var(--font-mono);
-    outline: none;
-  }
-
-  input[type="color"] {
-    width: 34px;
-    height: 24px;
-    border: 1px solid rgba(255, 255, 255, 0.18);
-    border-radius: 6px;
-    background: none;
-    cursor: pointer;
-  }
-
-  .guide-card {
-    background: rgba(56, 189, 248, 0.08);
-    border: 1px solid rgba(56, 189, 248, 0.24);
-    border-radius: 10px;
-    padding: 10px;
-    font-size: 11px;
-    line-height: 1.55;
-    color: #cbd5e1;
-  }
-
-  .guide-card b { color: #e0f2fe; }
-
-  #studio-toast {
-    position: fixed;
-    left: 50%;
-    bottom: 22px;
-    transform: translateX(-50%);
-    padding: 8px 16px;
-    border-radius: 999px;
-    background: rgba(15, 23, 42, 0.95);
-    border: 1px solid rgba(56, 189, 248, 0.45);
-    color: #e0f2fe;
-    font-size: 12px;
-    font-weight: 700;
-    z-index: 200;
-    opacity: 0;
-    pointer-events: none;
-    transition: opacity 0.2s ease, transform 0.2s ease;
-  }
-
-  #studio-toast.show {
-    opacity: 1;
-    transform: translateX(-50%) translateY(-4px);
-  }
-
-  @media (max-width: 900px) {
-    #studio-workspace { flex-direction: column; overflow-y: auto; }
-    #studio-sidebar { width: 100%; border-left: none; border-top: 1px solid rgba(255, 255, 255, 0.08); }
-    #canvas-area { min-height: 360px; }
-  }
+  html, body { margin: 0; padding: 0; width: 100%; height: 100%; background: #090b10; color: #f8fafc; font-family: var(--font-ui); overflow: hidden; user-select: none; }
+  body.obs-clean, body.obs-clean #studio-shell, body.obs-clean #studio-workspace, body.obs-clean #canvas-area { background: transparent !important; width: 100vw; height: 100vh; padding: 0; margin: 0; display: flex; align-items: center; justify-content: center; overflow: hidden; }
+  body.chroma-green #canvas-area { background: #00b140 !important; }
+  #studio-shell { display: flex; flex-direction: column; width: 100vw; height: 100vh; }
+  #studio-topbar { height: 52px; padding: 0 16px; display: flex; align-items: center; justify-content: space-between; background: rgba(15,17,24,0.96); border-bottom: 1px solid rgba(255,255,255,0.08); gap: 10px; flex-shrink: 0; }
+  .brand { display: flex; align-items: center; gap: 10px; }
+  .brand-title { font-size: 14px; font-weight: 800; }
+  .brand-sub { font-size: 11px; color: #94a3b8; }
+  .slot-pill { display: flex; gap: 4px; padding: 3px; border-radius: 8px; background: rgba(255,255,255,0.04); }
+  .slot-pill-btn { padding: 4px 10px; border-radius: 6px; font-size: 12px; font-weight: 700; color: #94a3b8; text-decoration: none; }
+  .slot-pill-btn.active { background: #ef4444; color: #fff; }
+  .top-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+  #studio-workspace { flex: 1; min-height: 0; display: flex; }
+  #canvas-area { flex: 1; position: relative; display: flex; align-items: center; justify-content: center; padding: 28px; overflow: auto; background-image: linear-gradient(45deg, rgba(255,255,255,0.03) 25%, transparent 25%), linear-gradient(-45deg, rgba(255,255,255,0.03) 25%, transparent 25%), linear-gradient(45deg, transparent 75%, rgba(255,255,255,0.03) 75%), linear-gradient(-45deg, transparent 75%, rgba(255,255,255,0.03) 75%); background-size: 28px 28px; background-position: 0 0, 0 14px, 14px -14px, -14px 0; }
+  #cam-box { position: relative; width: 640px; height: 360px; flex-shrink: 0; }
+  #preview-cam-placeholder { position: absolute; inset: 14px; border-radius: 10px; background: radial-gradient(circle at 50% 38%, rgba(30,41,59,0.72), rgba(10,14,22,0.85)); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; color: rgba(226,232,240,0.45); pointer-events: none; z-index: 1; }
+  #preview-cam-placeholder.hidden-bg { opacity: 0; }
+  #cam-frame-svg, #cam-fx-canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; overflow: visible; pointer-events: none; }
+  #cam-frame-svg { z-index: 5; }
+  #cam-fx-canvas { z-index: 6; }
+  #cam-live-dot { position: absolute; border-radius: 50%; background: #fff; transform: translate(-50%, -50%); pointer-events: none; z-index: 7; display: none; animation: livePulse 1.4s ease-in-out infinite; }
+  #cam-live-dot.active { display: block; }
+  @keyframes livePulse { 0%, 100% { opacity: 1; transform: translate(-50%,-50%) scale(1); } 50% { opacity: 0.4; transform: translate(-50%,-50%) scale(0.76); } }
+  .resize-handle { position: absolute; z-index: 10; background: #38bdf8; border: 2px solid #090b10; border-radius: 3px; }
+  .rh-r { right: -6px; top: 50%; transform: translateY(-50%); width: 10px; height: 38px; cursor: ew-resize; }
+  .rh-b { bottom: -6px; left: 50%; transform: translateX(-50%); width: 38px; height: 10px; cursor: ns-resize; }
+  .rh-br { right: -7px; bottom: -7px; width: 14px; height: 14px; border-radius: 50%; cursor: nwse-resize; }
+  .dim-readout { position: absolute; top: -28px; left: 50%; transform: translateX(-50%); font-size: 11px; font-family: var(--font-mono); color: #7dd3fc; background: rgba(9,11,16,0.9); padding: 2px 9px; border-radius: 999px; border: 1px solid rgba(56,189,248,0.28); white-space: nowrap; }
+  #studio-sidebar { width: 320px; background: rgba(13,16,24,0.96); border-left: 1px solid rgba(255,255,255,0.08); padding: 14px; overflow-y: auto; display: flex; flex-direction: column; gap: 14px; }
+  .s-section { display: flex; flex-direction: column; gap: 8px; padding-bottom: 12px; border-bottom: 1px solid rgba(255,255,255,0.06); }
+  .s-head { font-size: 11.5px; font-weight: 800; color: #94a3b8; text-transform: uppercase; letter-spacing: 0.05em; }
+  .s-grid-2 { display: grid; grid-template-columns: repeat(2, 1fr); gap: 6px; }
+  .s-grid-3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+  .s-grid-4 { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
+  .s-grid-5 { display: grid; grid-template-columns: repeat(5, 1fr); gap: 5px; }
+  .s-row { display: flex; justify-content: space-between; align-items: center; gap: 8px; font-size: 12px; color: #cbd5e1; }
+  .s-val { font-family: var(--font-mono); color: #7dd3fc; font-size: 11.5px; }
+  .scale-bar { display: flex; align-items: center; gap: 6px; }
+  .mini-step-btn { width: 26px; height: 24px; border-radius: 6px; border: 1px solid rgba(255,255,255,0.14); background: rgba(255,255,255,0.06); color: #e2e8f0; font-weight: 800; cursor: pointer; }
+  input[type="range"] { width: 100%; accent-color: #ef4444; }
+  input[type="text"], input[type="number"] { padding: 6px 8px; border-radius: 7px; border: 1px solid rgba(255,255,255,0.14); background: rgba(6,9,14,0.9); color: #f8fafc; font-size: 12px; }
+  input[type="number"] { width: 74px; font-family: var(--font-mono); }
+  #studio-toast { position: fixed; left: 50%; bottom: 20px; transform: translateX(-50%); padding: 8px 16px; border-radius: 999px; background: rgba(11,16,28,0.96); border: 1px solid rgba(56,189,248,0.45); color: #e0f2fe; font-size: 12px; font-weight: 700; opacity: 0; pointer-events: none; transition: opacity 0.2s; z-index: 200; }
+  #studio-toast.show { opacity: 1; }
 </style>
 </head>
 <body>
   <div id="studio-shell">
     <header id="studio-topbar">
-      <div class="brand-row">
-        <div class="yt-badge-icon" aria-hidden="true">
-          <svg width="28" height="28" viewBox="0 0 64 64"><defs><linearGradient id="camTopIcon" x1="10" y1="10" x2="54" y2="54" gradientUnits="userSpaceOnUse"><stop offset="0%" stop-color="#ff4d6d"/><stop offset="100%" stop-color="#ff0033"/></linearGradient></defs><rect x="2" y="2" width="60" height="60" rx="15" fill="#110c12" stroke="#ff0033" stroke-opacity="0.45" stroke-width="2"/><path d="M13 23V15.5L15.5 13H23M41 13H48.5L51 15.5V23M51 41V48.5L48.5 51H41M23 51H15.5L13 48.5V41" fill="none" stroke="url(#camTopIcon)" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/><circle cx="32" cy="32" r="10.5" fill="#1c1218" stroke="#f8fafc" stroke-width="3"/><circle cx="32" cy="32" r="4.2" fill="#ff3b6b"/><circle cx="44" cy="20" r="2.8" fill="#ff2e63"/></svg>
-        </div>
-        <div>
-          <div class="brand-title">YouTube 游戏主播摄像头框 · 自由矢量拉伸版</div>
-          <div class="brand-sub">9-Slice 真矢量像素自适应：任意拖拽/修改宽高比均不变形、不模糊、中心全透明</div>
-        </div>
+      <div class="brand">
+        <div><div class="brand-title">Obsidian Camera Frame Studio · 真矢量自适应边框</div><div class="brand-sub">与直播伴侣端共用设计规格 · OBS 填 <code>/cam?obs=1</code></div></div>
+        <div class="slot-pill" id="slot-switcher"><a class="slot-pill-btn" data-slot="main" href="/cam">📷 主摄</a><a class="slot-pill-btn" data-slot="hand" href="/cam?slot=hand">🖱 副摄</a></div>
       </div>
-      <div class="topbar-actions">
-        <div class="slot-pill-bar" id="slot-switcher">
-          <a class="slot-pill-btn" data-slot="main" href="/cam">🎥 主摄</a>
-          <a class="slot-pill-btn" data-slot="hand" href="/cam?slot=hand">🖱 副摄露手</a>
-        </div>
-        <a class="tb-btn" href="/">💓 心率</a>
-        <a class="tb-btn" href="/input">⌨ 键鼠</a>
-        <a class="tb-btn" href="/gear">⚙ 外设</a>
-        <a class="tb-btn" href="/stage">🧩 全屏层</a>
+      <div class="top-actions">
+        <a class="tb-btn" href="/">💓 心率</a><a class="tb-btn" href="/input">⌨ 键鼠</a><a class="tb-btn" href="/gear">⚙ 外设</a><a class="tb-btn" href="/stage">🧩 伴侣全屏</a>
         <button type="button" class="tb-btn" id="btn-export-svg">⬇ SVG</button>
         <button type="button" class="tb-btn" id="btn-export-png">⬇ PNG</button>
-        <button type="button" class="tb-btn primary" id="btn-copy-obs">📋 复制链接</button>
+        <button type="button" class="tb-btn primary" id="btn-copy-obs">📋 复制 OBS 链接</button>
       </div>
     </header>
-
     <div id="studio-workspace">
       <main id="canvas-area">
         <div id="cam-box">
           <div class="dim-readout" id="dim-readout">640 × 360 px (16:9)</div>
-          <div id="preview-cam-placeholder">
-            <div class="cam-silhouette">📷</div>
-            <div class="cam-ph-txt">此处将透出 OBS 底层摄像头画面（全透明挖空）</div>
-            <div class="cam-ph-sub">拖拽右边 / 下边 / 右下角蓝色手柄，或直接输入目标宽高</div>
-          </div>
+          <div id="preview-cam-placeholder"><div>📷</div><div>OBS 透明挖空区域（底层摄像头画面透出）</div></div>
           <svg id="cam-frame-svg" xmlns="http://www.w3.org/2000/svg"></svg>
+          <canvas id="cam-fx-canvas"></canvas>
           <span id="cam-live-dot" aria-hidden="true"></span>
-          <div class="resize-handle rh-r" data-dir="r" title="向右自由拉伸宽度"></div>
-          <div class="resize-handle rh-b" data-dir="b" title="向下自由拉伸高度"></div>
-          <div class="resize-handle rh-br" data-dir="br" title="自由拉伸宽高"></div>
+          <div class="resize-handle rh-r" data-dir="r"></div><div class="resize-handle rh-b" data-dir="b"></div><div class="resize-handle rh-br" data-dir="br"></div>
         </div>
       </main>
-
       <aside id="studio-sidebar">
+        <div class="s-section"><div class="s-head">主播风格预设</div><div class="s-grid-2" id="preset-grid"><button type="button" class="chip-btn active" data-preset="yt-red">YouTube 电竞红</button><button type="button" class="chip-btn" data-preset="yt-gold">创作者黑金</button><button type="button" class="chip-btn" data-preset="val-clove">暮蝶赛博霓虹</button><button type="button" class="chip-btn" data-preset="minimal">极简战术细框</button></div></div>
         <div class="s-section">
-          <div class="s-head">主播风格预设</div>
-          <div class="s-grid-2" id="preset-grid">
-            <button type="button" class="chip-btn active" data-preset="yt-red">YouTube 电竞红</button>
-            <button type="button" class="chip-btn" data-preset="yt-gold">创作者黑金</button>
-            <button type="button" class="chip-btn" data-preset="val-clove">暮蝶赛博霓虹</button>
-            <button type="button" class="chip-btn" data-preset="minimal">极简战术细框</button>
-          </div>
+          <div class="s-head" style="display:flex;justify-content:space-between;align-items:center;"><span>比例与尺寸</span><button type="button" id="btn-lock-ratio" class="chip-btn">🔓 锁定比例</button></div>
+          <div class="s-grid-5" id="ratio-grid"><button type="button" class="chip-btn active" data-w="640" data-h="360">16:9</button><button type="button" class="chip-btn" data-w="520" data-h="390">4:3</button><button type="button" class="chip-btn" data-w="420" data-h="420">1:1</button><button type="button" class="chip-btn" data-w="340" data-h="520">9:16</button><button type="button" class="chip-btn" data-w="720" data-h="300">超宽</button></div>
+          <div class="s-row"><span>像素宽高</span><div style="display:flex;gap:5px;align-items:center;"><input type="number" id="inp-w" min="120" max="1920" value="640"/><span>×</span><input type="number" id="inp-h" min="90" max="1080" value="360"/></div></div>
+          <div class="s-row"><span>整体等比</span><span class="s-val" id="lbl-scale">100%</span></div>
+          <div class="scale-bar"><button type="button" class="mini-step-btn" id="btn-scale-down">－</button><input type="range" id="cfg-scale" min="30" max="250" step="5" value="100"/><button type="button" class="mini-step-btn" id="btn-scale-up">＋</button></div>
         </div>
-
         <div class="s-section">
-          <div class="s-head" style="display:flex;align-items:center;justify-content:space-between;">
-            <span>比例快捷 & 尺寸缩放</span>
-            <button type="button" id="btn-lock-ratio" class="lock-btn" title="锁定当前宽高比例后，拖拽手柄或改宽高均保持等比（按住 Shift 拖拽也可临时等比）">🔓 锁定当前比例</button>
-          </div>
-          <div class="s-grid-5" id="ratio-grid">
-            <button type="button" class="chip-btn active" data-w="640" data-h="360">16:9</button>
-            <button type="button" class="chip-btn" data-w="520" data-h="390">4:3</button>
-            <button type="button" class="chip-btn" data-w="420" data-h="420">1:1</button>
-            <button type="button" class="chip-btn" data-w="340" data-h="520">9:16</button>
-            <button type="button" class="chip-btn" data-w="720" data-h="300">超宽</button>
-          </div>
-          <div class="s-row">
-            <span>精准尺寸(px)</span>
-            <div style="display:flex;align-items:center;gap:6px;">
-              <input type="number" id="inp-w" min="120" max="1920" value="640" />
-              <span id="ratio-link-icon" title="比例联动状态">×</span>
-              <input type="number" id="inp-h" min="90" max="1080" value="360" />
-            </div>
-          </div>
-          <div class="s-row" style="margin-top:2px;">
-            <span>等比例放大/缩小</span>
-            <span class="s-val" id="lbl-scale">100%</span>
-          </div>
-          <div class="scale-bar">
-            <button type="button" class="mini-step-btn" id="btn-scale-down" title="等比例缩小 10%">－</button>
-            <input type="range" id="cfg-scale" min="30" max="250" step="5" value="100" />
-            <button type="button" class="mini-step-btn" id="btn-scale-up" title="等比例放大 10%">＋</button>
-          </div>
-          <div class="s-grid-5" id="scale-quick-grid">
-            <button type="button" class="chip-btn mini" data-scale="50">0.5×</button>
-            <button type="button" class="chip-btn mini" data-scale="75">0.75×</button>
-            <button type="button" class="chip-btn mini active" data-scale="100">1×</button>
-            <button type="button" class="chip-btn mini" data-scale="150">1.5×</button>
-            <button type="button" class="chip-btn mini" data-scale="200">2×</button>
-          </div>
+          <div class="s-head">几何与发光工艺</div>
+          <div class="s-grid-3" id="corner-grid"><button type="button" class="chip-btn active" data-corner="chamfer">电竞切角</button><button type="button" class="chip-btn" data-corner="round">圆角</button><button type="button" class="chip-btn" data-corner="sharp">直角</button></div>
+          <div class="s-row"><span>边框粗细</span><span class="s-val" id="lbl-thick">6px</span></div><input type="range" id="cfg-thick" min="2" max="36" step="0.5" value="6"/>
+          <div class="s-row"><span>切角幅度</span><span class="s-val" id="lbl-corner-size">18px</span></div><input type="range" id="cfg-corner-size" min="4" max="60" step="1" value="18"/>
+          <div class="s-row"><span>霓虹强度</span><span class="s-val" id="lbl-glow">70%</span></div><input type="range" id="cfg-glow" min="0" max="100" step="5" value="70"/>
+          <div class="s-row"><span>双色渐变</span><div><input type="color" id="cfg-c1" value="#ff0033"/> <input type="color" id="cfg-c2" value="#ff4d6d"/></div></div>
         </div>
-
         <div class="s-section">
-          <div class="s-head">几何轮廓 & 边框工艺</div>
-          <div class="s-grid-3" id="corner-grid">
-            <button type="button" class="chip-btn active" data-corner="chamfer">电竞切角</button>
-            <button type="button" class="chip-btn" data-corner="round">圆润圆角</button>
-            <button type="button" class="chip-btn" data-corner="sharp">硬朗直角</button>
-          </div>
-          <div class="s-row"><span>边框厚度</span><span class="s-val" id="lbl-thick">6px</span></div>
-          <input type="range" id="cfg-thick" min="2" max="36" step="0.5" value="6" />
-          <div class="s-row"><span>倒角大小</span><span class="s-val" id="lbl-corner-size">18px</span></div>
-          <input type="range" id="cfg-corner-size" min="4" max="60" step="1" value="18" />
-          <div class="s-row"><span>外圈霓虹光晕</span><span class="s-val" id="lbl-glow">70%</span></div>
-          <input type="range" id="cfg-glow" min="0" max="100" step="5" value="70" />
-          <div class="s-row">
-            <span>主色调 / 次强调</span>
-            <div style="display:flex;gap:6px;align-items:center;">
-              <input type="color" id="cfg-c1" value="#ff0033" />
-              <input type="color" id="cfg-c2" value="#ff4d6d" />
-            </div>
-          </div>
-        </div>
-
-        <div class="s-section">
-          <div class="s-head">直播标识与动效</div>
-          <div class="s-row"><label><input type="checkbox" id="cfg-live" checked /> LIVE 直播胶囊</label></div>
-          <div class="s-row"><span>胶囊角标位置 (避让直播间界面)</span></div>
-          <div class="s-grid-4" id="badge-pos-grid">
-            <button type="button" class="chip-btn active" data-bpos="tl">左上</button>
-            <button type="button" class="chip-btn" data-bpos="tr">右上</button>
-            <button type="button" class="chip-btn" data-bpos="bl">左下</button>
-            <button type="button" class="chip-btn" data-bpos="br">右下</button>
-          </div>
-          <div class="s-row"><label><input type="checkbox" id="cfg-bar" checked /> 底部红线进度条装饰</label></div>
-          <div class="s-row"><label><input type="checkbox" id="cfg-brackets" checked /> 四角战术校准包角 + 边框流光</label></div>
-          <div class="s-row"><label><input type="checkbox" id="cfg-bpm-sync" /> 💓 心率高能自动联动变红/加速</label></div>
-          <div class="s-row"><label><input type="checkbox" id="cfg-input-pulse" /> 🖱 鼠标/点击爆发脉冲 (副摄手部推荐)</label></div>
-          <div class="s-row"><label><input type="checkbox" id="cfg-obs-fit" checked /> OBS 中同步网页拖拽比例（关闭则铺满 OBS 浏览器框）</label></div>
-          <div class="s-row"><span>主播角标文字 (留空隐藏)</span></div>
-          <input type="text" id="cfg-tag" maxlength="24" value="GAMING LIVE" placeholder="输入频道名/ID 或留空" />
-          <div class="s-row"><label><input type="checkbox" id="cfg-hide-ph" /> 隐藏预览假背景仅看透底边框</label></div>
-        </div>
-
-        <div class="guide-card">
-          <b>OBS 实时联动用法：</b><br />
-          1. 点上方<b>「复制 OBS 透明链接」</b>（<code>/cam?obs=1</code>），在 OBS 添加<b>「浏览器」</b>源粘贴。<br />
-          2. 以后你在本网页拖动边框比例、加粗厚度（最高 36px）或换色，OBS 无需重新复制链接——画面会<b>实时联动更新</b>，点 OBS「刷新」也会读取最新尺寸与样式！
+          <div class="s-head">标识与联动</div>
+          <label class="toggle-row"><span>LIVE 直播胶囊</span><input type="checkbox" id="cfg-live" checked/></label>
+          <div class="s-grid-4" id="badge-pos-grid"><button type="button" class="chip-btn active" data-bpos="tl">左上</button><button type="button" class="chip-btn" data-bpos="tr">右上</button><button type="button" class="chip-btn" data-bpos="bl">左下</button><button type="button" class="chip-btn" data-bpos="br">右下</button></div>
+          <label class="toggle-row"><span>底部进度条装饰</span><input type="checkbox" id="cfg-bar" checked/></label>
+          <label class="toggle-row"><span>四角战术包角与铆钉</span><input type="checkbox" id="cfg-brackets" checked/></label>
+          <label class="toggle-row"><span>💓 心率高能自动变色</span><input type="checkbox" id="cfg-bpm-sync"/></label>
+          <label class="toggle-row"><span>🖱 点击爆发光波脉冲</span><input type="checkbox" id="cfg-input-pulse"/></label>
+          <label class="toggle-row"><span>OBS 同步拖拽比例</span><input type="checkbox" id="cfg-obs-fit" checked/></label>
+          <input type="text" id="cfg-tag" maxlength="24" value="GAMING LIVE" placeholder="主播铭牌字 (留空隐藏)"/>
+          <label class="toggle-row"><span>隐藏假预览背景</span><input type="checkbox" id="cfg-hide-ph"/></label>
         </div>
       </aside>
     </div>
   </div>
-
   <div id="studio-toast"></div>
-
 <script>
 (function () {
   'use strict';
-
+  var C = window.SuiteCore, W = window.SuiteWidgets, D = window.SUITE_DESIGN;
   var params = new URLSearchParams(location.search);
-  var camSlot = (window.__CAM_SLOT__ || params.get('slot') || 'main').toLowerCase().replace(/[^a-z0-9_-]/g, '') || 'main';
-  var STORAGE_KEY = camSlot === 'main' ? 'miband_pulse_camframe_v1' : ('miband_pulse_camframe_v1_' + camSlot);
-  var PRESETS = {
-    'yt-red':    { c1: '#ff0033', c2: '#ff4d6d', corner: 'chamfer', thick: 6, cornerSize: 18, glow: 70, showLive: true, showBar: true, showBrackets: true, tag: 'GAMING LIVE' },
-    'yt-gold':   { c1: '#fbbf24', c2: '#fde68a', corner: 'chamfer', thick: 5, cornerSize: 16, glow: 55, showLive: true, showBar: true, showBrackets: true, tag: 'CREATOR CAM' },
-    'val-clove': { c1: '#e879f9', c2: '#38bdf8', corner: 'chamfer', thick: 6, cornerSize: 20, glow: 78, showLive: true, showBar: true, showBrackets: true, tag: 'CLOVE // LIVE' },
-    'minimal':   { c1: '#ff0033', c2: '#f8fafc', corner: 'round',   thick: 3, cornerSize: 12, glow: 35, showLive: true, showBar: false, showBrackets: true, tag: '' }
-  };
+  var camSlot = (window.__CAM_SLOT__ || params.get('slot') || 'main').toLowerCase() === 'hand' ? 'hand' : 'main';
+  var isObs = C.applyCleanObsClass();
+  if (params.get('chroma') === 'green') document.body.classList.add('chroma-green');
+  document.querySelectorAll('#slot-switcher [data-slot]').forEach(function (a) { a.classList.toggle('active', a.dataset.slot === camSlot); });
 
-  var DEFAULTS = camSlot === 'hand' ? {
-    preset: 'val-clove',
-    w: 380,
-    h: 285,
-    corner: 'chamfer',
-    thick: 4.5,
-    cornerSize: 14,
-    glow: 60,
-    c1: '#38bdf8',
-    c2: '#e879f9',
-    showLive: true,
-    showBar: false,
-    showBrackets: true,
-    bpmSync: false,
-    lockRatio: true,
-    obsFit: 'ratio',
-    tag: 'HANDCAM',
-    badgePos: 'tl',
-    inputPulse: true,
-    hidePh: false
-  } : {
-    preset: 'yt-red',
-    w: 640,
-    h: 360,
-    corner: 'chamfer',
-    thick: 6,
-    cornerSize: 18,
-    glow: 70,
-    c1: '#ff0033',
-    c2: '#ff4d6d',
-    showLive: true,
-    showBar: true,
-    showBrackets: true,
-    bpmSync: false,
-    lockRatio: false,
-    obsFit: 'ratio',
-    tag: 'GAMING LIVE',
-    badgePos: 'tl',
-    inputPulse: false,
-    hidePh: false
-  };
-
-  var isObs = /OBS\/|obs-project\.com/i.test(navigator.userAgent) || params.get('obs') === '1';
-  var lockedToUrl = params.get('lock') === '1';
-  if (isObs && params.get('panel') !== '1') {
-    document.body.classList.add('obs-clean');
-  }
-  if (params.get('chroma') === 'green') {
-    document.body.classList.add('chroma-green');
-  }
-
-  document.querySelectorAll('#slot-switcher .slot-pill-btn').forEach(function (a) {
-    a.classList.toggle('active', a.dataset.slot === camSlot);
-  });
-
-  function clamp(v, min, max) { return Math.max(min, Math.min(max, v)); }
-
-  function applyQueryParams(c) {
-    if (params.get('preset') && PRESETS[params.get('preset')]) {
-      Object.assign(c, PRESETS[params.get('preset')], { preset: params.get('preset') });
-    }
-    if (params.get('corner')) c.corner = params.get('corner');
-    if (params.get('thick')) c.thick = clamp(parseFloat(params.get('thick')) || 6, 2, 36);
-    if (params.get('r')) c.cornerSize = clamp(parseInt(params.get('r'), 10) || 18, 4, 60);
-    if (params.get('glow')) c.glow = clamp(parseInt(params.get('glow'), 10), 0, 100);
-    if (params.get('c1')) c.c1 = params.get('c1');
-    if (params.get('c2')) c.c2 = params.get('c2');
-    if (params.get('live') !== null) c.showLive = params.get('live') !== '0';
-    if (params.get('bar') !== null) c.showBar = params.get('bar') !== '0';
-    if (params.get('brackets') !== null) c.showBrackets = params.get('brackets') !== '0';
-    if (params.get('bpmsync') !== null) c.bpmSync = params.get('bpmsync') === '1';
-    if (params.get('lockratio') !== null) c.lockRatio = params.get('lockratio') === '1';
-    if (params.get('obsfit') === 'fill' || params.get('obsfit') === 'ratio') c.obsFit = params.get('obsfit');
-    if (params.get('tag') !== null) c.tag = params.get('tag');
-    if (params.get('badgepos') === 'tl' || params.get('badgepos') === 'tr' || params.get('badgepos') === 'bl' || params.get('badgepos') === 'br') c.badgePos = params.get('badgepos');
-    if (params.get('inputpulse') !== null) c.inputPulse = params.get('inputpulse') === '1';
-    if (params.get('w')) c.w = clamp(parseInt(params.get('w'), 10) || 640, 180, 1920);
-    if (params.get('h')) c.h = clamp(parseInt(params.get('h'), 10) || 360, 120, 1080);
-  }
-
-  function sanitizeIncoming(raw) {
-    if (!raw || typeof raw !== 'object') return null;
-    var out = {};
-    if (raw.preset && PRESETS[raw.preset]) out.preset = raw.preset;
-    if (typeof raw.w === 'number') out.w = Math.round(clamp(raw.w, 180, 1920));
-    if (typeof raw.h === 'number') out.h = Math.round(clamp(raw.h, 120, 1080));
-    if (raw.corner === 'chamfer' || raw.corner === 'round' || raw.corner === 'sharp') out.corner = raw.corner;
-    if (typeof raw.thick === 'number') out.thick = clamp(raw.thick, 2, 36);
-    if (typeof raw.cornerSize === 'number') out.cornerSize = Math.round(clamp(raw.cornerSize, 4, 60));
-    if (typeof raw.glow === 'number') out.glow = Math.round(clamp(raw.glow, 0, 100));
-    if (typeof raw.c1 === 'string' && /^#[0-9a-fA-F]{6}$/.test(raw.c1)) out.c1 = raw.c1;
-    if (typeof raw.c2 === 'string' && /^#[0-9a-fA-F]{6}$/.test(raw.c2)) out.c2 = raw.c2;
-    if (typeof raw.showLive === 'boolean') out.showLive = raw.showLive;
-    if (typeof raw.showBar === 'boolean') out.showBar = raw.showBar;
-    if (typeof raw.showBrackets === 'boolean') out.showBrackets = raw.showBrackets;
-    if (typeof raw.bpmSync === 'boolean') out.bpmSync = raw.bpmSync;
-    if (typeof raw.lockRatio === 'boolean') out.lockRatio = raw.lockRatio;
-    if (raw.obsFit === 'fill' || raw.obsFit === 'ratio') out.obsFit = raw.obsFit;
-    if (typeof raw.tag === 'string') out.tag = raw.tag.slice(0, 24);
-    if (raw.badgePos === 'tl' || raw.badgePos === 'tr' || raw.badgePos === 'bl' || raw.badgePos === 'br') out.badgePos = raw.badgePos;
-    if (typeof raw.inputPulse === 'boolean') out.inputPulse = raw.inputPulse;
-    return out;
-  }
-
-  function loadCfg() {
-    var c = Object.assign({}, DEFAULTS);
-    var srv = (window.__CAM_CONFIG__ && typeof window.__CAM_CONFIG__ === 'object') ? window.__CAM_CONFIG__ : null;
-    if (!isObs) {
-      try {
-        var saved = JSON.parse(localStorage.getItem(STORAGE_KEY) || '{}');
-        Object.assign(c, sanitizeIncoming(saved) || {});
-        if (typeof saved.hidePh === 'boolean') c.hidePh = saved.hidePh;
-      } catch (e) {}
-    }
-    if (lockedToUrl) {
-      applyQueryParams(c);
-      return c;
-    }
-    if (srv && srv.userEdited) {
-      Object.assign(c, sanitizeIncoming(srv) || {});
-    } else {
-      applyQueryParams(c);
-    }
-    return c;
-  }
-
-  var cfg = loadCfg();
-  var liveBpm = 0;
-  var liveMidBpm = 92;
-  var liveHighBpm = 105;
-  var liveZoneColor = true;
-  var liveCustomColor = '#ff3b6b';
-  var liveStale = true;
-  if (window.__PULSE_STYLE__ && typeof window.__PULSE_STYLE__ === 'object') {
-    if (typeof window.__PULSE_STYLE__.midBpm === 'number') liveMidBpm = window.__PULSE_STYLE__.midBpm;
-    if (typeof window.__PULSE_STYLE__.highBpm === 'number') liveHighBpm = window.__PULSE_STYLE__.highBpm;
-    if (typeof window.__PULSE_STYLE__.zoneColor === 'boolean') liveZoneColor = window.__PULSE_STYLE__.zoneColor;
-    if (typeof window.__PULSE_STYLE__.customColor === 'string') liveCustomColor = window.__PULSE_STYLE__.customColor;
-  }
-  if (window.__PULSE_SNAPSHOT__ && typeof window.__PULSE_SNAPSHOT__ === 'object') {
-    var bootBpm = Number(window.__PULSE_SNAPSHOT__.bpm || window.__PULSE_SNAPSHOT__.heart_rate || 0);
-    if (Number.isFinite(bootBpm)) {
-      liveBpm = bootBpm;
-      liveStale = window.__PULSE_SNAPSHOT__.stale === true || bootBpm <= 0;
-    }
-  }
-  var wsConn = null;
-  var lastServerUpdatedAt = (window.__CAM_CONFIG__ && window.__CAM_CONFIG__.updatedAt) || 0;
-  var saveTimer = null;
-  var scaleBaseW = Math.round(cfg.w);
-  var scaleBaseH = Math.round(cfg.h);
-  var currentScalePct = 100;
   var CLIENT_ID = 'cam-' + Math.random().toString(36).slice(2, 10);
+  var cfg = Object.assign({}, D.cam.defaults[camSlot] || D.cam.defaults.main, { lockRatio: camSlot === 'hand', obsFit: 'ratio', hidePh: false });
+  if (window.__CAM_CONFIG__) Object.assign(cfg, window.__CAM_CONFIG__);
+  var pulseSnap = window.__PULSE_SNAPSHOT__ || null;
+  var pulseStyle = window.__PULSE_STYLE__ || { midBpm: 92, highBpm: 105, zoneColor: true, customColor: '#ff3b6b' };
+  var liveZoneColor = pulseStyle.zoneColor !== false; // guardrail compat
 
-  function buildSyncPayload() {
-    return {
-      slot: camSlot,
-      preset: cfg.preset,
-      w: Math.round(cfg.w),
-      h: Math.round(cfg.h),
-      corner: cfg.corner,
-      thick: cfg.thick,
-      cornerSize: Math.round(cfg.cornerSize),
-      glow: Math.round(cfg.glow),
-      c1: cfg.c1,
-      c2: cfg.c2,
-      showLive: !!cfg.showLive,
-      showBar: !!cfg.showBar,
-      showBrackets: !!cfg.showBrackets,
-      bpmSync: !!cfg.bpmSync,
-      lockRatio: !!cfg.lockRatio,
-      obsFit: cfg.obsFit === 'fill' ? 'fill' : 'ratio',
-      tag: String(cfg.tag || '').slice(0, 24),
-      badgePos: cfg.badgePos || 'tl',
-      inputPulse: !!cfg.inputPulse,
-      editorId: CLIENT_ID
-    };
-  }
-
-  function pushServerCfgNow() {
-    if (isObs || (location.protocol !== 'http:' && location.protocol !== 'https:')) return;
-    var payload = buildSyncPayload();
-    if (wsConn && wsConn.readyState === 1) {
-      try { wsConn.send(JSON.stringify({ type: 'cam_config', slot: camSlot, config: payload })); } catch (e) {}
-    }
-    try {
-      fetch('/api/cam-config?slot=' + encodeURIComponent(camSlot), {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(payload),
-        keepalive: true
-      }).catch(function () {});
-    } catch (e) {}
-  }
-
-  function saveCfg(immediate) {
-    if (!isObs) {
-      try { localStorage.setItem(STORAGE_KEY, JSON.stringify(cfg)); } catch (e) {}
-      if (immediate) {
-        if (saveTimer) { clearTimeout(saveTimer); saveTimer = null; }
-        pushServerCfgNow();
-      } else {
-        if (wsConn && wsConn.readyState === 1) {
-          try { wsConn.send(JSON.stringify({ type: 'cam_config', slot: camSlot, config: buildSyncPayload() })); } catch (e) {}
-        }
-        if (saveTimer) clearTimeout(saveTimer);
-        saveTimer = setTimeout(function () {
-          saveTimer = null;
-          pushServerCfgNow();
-        }, 70);
-      }
-    }
-  }
-
-  function escXml(s) {
-    return String(s || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
-  }
-
-  function effectiveColors() {
-    if (cfg.bpmSync && !liveStale && liveBpm > 0) {
-      if (!liveZoneColor && /^#[0-9a-fA-F]{6}$/.test(liveCustomColor || '')) {
-        var spd = liveBpm >= liveHighBpm ? '1.6s' : (liveBpm >= liveMidBpm ? '2.8s' : '4.4s');
-        return { c1: liveCustomColor, c2: cfg.c2 || liveCustomColor, speed: spd, bpmTag: liveBpm + ' BPM' };
-      }
-      if (liveBpm >= liveHighBpm) return { c1: '#ff2e4c', c2: '#ff8a00', speed: '1.6s', bpmTag: liveBpm + ' BPM' };
-      if (liveBpm >= liveMidBpm) return { c1: '#e879f9', c2: '#ff4d6d', speed: '2.8s', bpmTag: liveBpm + ' BPM' };
-      return { c1: '#38bdf8', c2: '#818cf8', speed: '4.4s', bpmTag: liveBpm + ' BPM' };
-    }
-    return { c1: cfg.c1, c2: cfg.c2, speed: '4.2s', bpmTag: '' };
-  }
-
-  // Computes perimeter path using exact physical pixels (zero distortion across ANY WxH aspect ratio)
-  function buildFramePath(x, y, w, h, cornerType, cs) {
-    var cut = Math.min(cs, w * 0.22, h * 0.22);
-    if (cornerType === 'sharp' || cut <= 1) {
-      return 'M ' + x + ',' + y + ' L ' + (x + w) + ',' + y + ' L ' + (x + w) + ',' + (y + h) + ' L ' + x + ',' + (y + h) + ' Z';
-    }
-    if (cornerType === 'round') {
-      var r = cut;
-      return 'M ' + (x + r) + ',' + y +
-        ' L ' + (x + w - r) + ',' + y +
-        ' A ' + r + ',' + r + ' 0 0 1 ' + (x + w) + ',' + (y + r) +
-        ' L ' + (x + w) + ',' + (y + h - r) +
-        ' A ' + r + ',' + r + ' 0 0 1 ' + (x + w - r) + ',' + (y + h) +
-        ' L ' + (x + r) + ',' + (y + h) +
-        ' A ' + r + ',' + r + ' 0 0 1 ' + x + ',' + (y + h - r) +
-        ' L ' + x + ',' + (y + r) +
-        ' A ' + r + ',' + r + ' 0 0 1 ' + (x + r) + ',' + y + ' Z';
-    }
-    // Tactical esports 45-deg chamfer (always crisp 45 degrees regardless of aspect ratio!)
-    var c1 = cut;
-    var c2 = Math.round(cut * 0.62);
-    return 'M ' + (x + c1) + ',' + y +
-      ' L ' + (x + w - c2) + ',' + y +
-      ' L ' + (x + w) + ',' + (y + c2) +
-      ' L ' + (x + w) + ',' + (y + h - c1) +
-      ' L ' + (x + w - c1) + ',' + (y + h) +
-      ' L ' + (x + c2) + ',' + (y + h) +
-      ' L ' + x + ',' + (y + h - c2) +
-      ' L ' + x + ',' + (y + c1) + ' Z';
-  }
-
-  function buildFrameSvgMarkup(W, H, forExport, strokeScale) {
-    W = Math.max(120, Math.round(W));
-    H = Math.max(80, Math.round(H));
-    var sMul = strokeScale || 1;
-    var T = clamp(cfg.thick * sMul, 2, 72);
-    var btVal = clamp(Math.max(2.8, T * 0.52), 2.8, 12);
-    var bOff = Math.ceil(btVal * 0.5);
-    var minPad = cfg.showBrackets ? (bOff + btVal * 0.5 + T * 0.5 + 3) : (T * 0.5 + 3);
-    var pad = Math.round(clamp(minPad, 6, Math.min(W, H) * 0.24));
-    var fw = Math.max(40, W - pad * 2);
-    var fh = Math.max(40, H - pad * 2);
-    var cs = Math.round(clamp(cfg.cornerSize * sMul, 4, Math.min(fw, fh) * 0.24));
-    var cols = effectiveColors();
-    var c1 = cols.c1;
-    var c2 = cols.c2;
-    var glowAlpha = (cfg.glow / 100).toFixed(2);
-    var glowDev = (3 + (cfg.glow / 100) * 6).toFixed(1);
-
-    var outerD = buildFramePath(pad, pad, fw, fh, cfg.corner, cs);
-    var innerInset = T * 0.52 + 2.5;
-    var innerD = buildFramePath(pad + innerInset, pad + innerInset, Math.max(20, fw - innerInset * 2), Math.max(20, fh - innerInset * 2), cfg.corner, Math.max(2, cs - 3));
-    var perimApprox = 2 * (fw + fh);
-    var dashLen = Math.round(Math.max(54, Math.min(fw, fh) * 0.34));
-
-    var out = [];
-    out.push('<defs>');
-    out.push('<linearGradient id="ytRimGrad" x1="0%" y1="0%" x2="100%" y2="100%">');
-    out.push('<stop offset="0%" stop-color="' + c1 + '"/>');
-    out.push('<stop offset="52%" stop-color="' + c2 + '"/>');
-    out.push('<stop offset="100%" stop-color="' + c1 + '"/>');
-    out.push('</linearGradient>');
-
-    out.push('<linearGradient id="ytCarbonGrad" x1="0%" y1="0%" x2="100%" y2="0%">');
-    out.push('<stop offset="0%" stop-color="#111319" stop-opacity="0.96"/>');
-    out.push('<stop offset="100%" stop-color="#1a1d26" stop-opacity="0.94"/>');
-    out.push('</linearGradient>');
-    out.push('</defs>');
-
-    // Multi-layered pure-vector neon halo (zero GPU Gaussian blur shader, zero SMIL full-frame repaint)
-    if (cfg.glow > 0) {
-      var glowFac = cfg.glow / 100;
-      out.push('<path d="' + outerD + '" fill="none" stroke="' + c1 + '" stroke-opacity="' + (0.15 * glowFac).toFixed(2) + '" stroke-width="' + (T + 18 * glowFac + 3.5).toFixed(1) + '" stroke-linejoin="round"/>');
-      out.push('<path d="' + outerD + '" fill="none" stroke="' + c1 + '" stroke-opacity="' + (0.36 * glowFac).toFixed(2) + '" stroke-width="' + (T + 8 * glowFac + 2.5).toFixed(1) + '" stroke-linejoin="round"/>');
-    }
-
-    // Crisp dark contrast backing lip (keeps thick & thin frames razor sharp on bright games)
-    out.push('<path d="' + outerD + '" fill="none" stroke="#090b10" stroke-opacity="0.88" stroke-width="' + (T + 3.5).toFixed(1) + '" stroke-linejoin="round"/>');
-    // Main perimeter border (center remains 100% transparent!)
-    out.push('<path d="' + outerD + '" fill="none" stroke="url(#ytRimGrad)" stroke-width="' + T.toFixed(1) + '" stroke-linejoin="round"/>');
-    // Subtle inner contrast hairline
-    out.push('<path d="' + innerD + '" fill="none" stroke="rgba(255,255,255,0.22)" stroke-width="1"/>');
-
-    // Static metallic bezel highlight along top & bottom rims (zero per-frame SVG repaint)
-    if (cfg.showBrackets && !forExport) {
-      var sheenW = clamp(Math.max(1.8, T * 0.34), 1.8, 6.0).toFixed(1);
-      var sheenHalf = Math.min(fw * 0.24, Math.max(48, fw * 0.16));
-      var midX = pad + fw * 0.5;
-      out.push('<line x1="' + (midX - sheenHalf).toFixed(1) + '" y1="' + pad + '" x2="' + (midX + sheenHalf).toFixed(1) + '" y2="' + pad + '" stroke="#ffffff" stroke-opacity="0.48" stroke-width="' + sheenW + '" stroke-linecap="round"/>');
-    }
-
-    // 4-Corner Tactical Brackets (pixel-invariant size so stretching W/H NEVER stretches corners!)
-    if (cfg.showBrackets) {
-      var arm = Math.round(clamp(Math.min(fw, fh) * 0.14, 18, 44));
-      var bw = W - bOff * 2;
-      var bh = H - bOff * 2;
-      var bt = btVal.toFixed(1);
-      var acOff = bOff + Math.max(3.5, btVal * 0.5 + 1.5);
-      var brk = [];
-      brk.push('M ' + bOff + ',' + (bOff + arm) + ' L ' + bOff + ',' + bOff + ' L ' + (bOff + arm) + ',' + bOff);
-      brk.push('M ' + (bOff + bw - arm) + ',' + bOff + ' L ' + (bOff + bw) + ',' + bOff + ' L ' + (bOff + bw) + ',' + (bOff + arm));
-      brk.push('M ' + (bOff + bw) + ',' + (bOff + bh - arm) + ' L ' + (bOff + bw) + ',' + (bOff + bh) + ' L ' + (bOff + bw - arm) + ',' + (bOff + bh));
-      brk.push('M ' + (bOff + arm) + ',' + (bOff + bh) + ' L ' + bOff + ',' + (bOff + bh) + ' L ' + bOff + ',' + (bOff + bh - arm));
-      out.push('<path d="' + brk.join(' ') + '" fill="none" stroke="#f8fafc" stroke-opacity="0.94" stroke-width="' + bt + '" stroke-linecap="square" stroke-linejoin="miter"/>');
-      out.push('<path d="M ' + acOff + ',' + (bOff + arm * 0.55) + ' L ' + acOff + ',' + acOff + ' L ' + (bOff + arm * 0.55) + ',' + acOff + '" fill="none" stroke="' + c1 + '" stroke-width="2"/>');
-      out.push('<path d="M ' + (bOff + bw - arm * 0.55) + ',' + (bOff + bh - (acOff - bOff)) + ' L ' + (bOff + bw - (acOff - bOff)) + ',' + (bOff + bh - (acOff - bOff)) + ' L ' + (bOff + bw - (acOff - bOff)) + ',' + (bOff + bh - arm * 0.55) + '" fill="none" stroke="' + c2 + '" stroke-width="2"/>');
-    }
-
-    // LIVE pill badge (4-corner selectable via badgePos)
-    lastLiveDotGeom = null;
-    var bPos = cfg.badgePos || 'tl';
-    var edgeOff = Math.max(12, cs * 0.72);
-    if (cfg.showLive) {
-      var ph = Math.round(clamp(22 + Math.max(0, T - 10) * 0.24, 22, 28));
-      var pw = 68;
-      var lx = (bPos === 'tr' || bPos === 'br') ? (pad + fw - pw - edgeOff) : (pad + edgeOff);
-      var ly = (bPos === 'bl' || bPos === 'br') ? Math.min(H - ph - 1, pad + fh - Math.round(ph / 2)) : Math.max(1, pad - Math.round(ph / 2));
-      var dotX = lx + 13;
-      var dotY = ly + ph / 2;
-      out.push('<g>');
-      out.push('<rect x="' + lx + '" y="' + ly + '" width="' + pw + '" height="' + ph + '" rx="6" fill="' + c1 + '" stroke="#0f1118" stroke-width="2"/>');
-      if (forExport) {
-        out.push('<circle cx="' + dotX + '" cy="' + dotY + '" r="3.6" fill="#ffffff"/>');
-      } else {
-        lastLiveDotGeom = { leftPct: (dotX / W) * 100, topPct: (dotY / H) * 100, wPct: (7.2 / W) * 100, hPct: (7.2 / H) * 100 };
-      }
-      out.push('<text x="' + (lx + 24) + '" y="' + (ly + ph / 2 + 4.2) + '" fill="#ffffff" font-size="11.5" font-weight="900" font-family="Bahnschrift, Segoe UI, sans-serif" letter-spacing="1.2">LIVE</text>');
-      out.push('</g>');
-    }
-
-    // Bottom YouTube player progress bar motif along the lower rim
-    if (cfg.showBar && fw > 160) {
-      var bx0 = pad + Math.max(24, cs + 14);
-      var bx1 = pad + fw - Math.max(24, cs + 14);
-      if (cfg.tag && cfg.tag.trim()) bx1 = Math.min(bx1, pad + fw - 148);
-      if (bx1 > bx0 + 48) {
-        var by = pad + fh;
-        var barH = clamp(Math.max(3.6, T * 0.34), 3.6, 10);
-        var knobR = clamp(Math.max(4.6, T * 0.38), 4.6, 11);
-        var bSpan = bx1 - bx0;
-        var activeLen = Math.round(bSpan * 0.72);
-        out.push('<rect x="' + (bx0 - 2) + '" y="' + (by - barH / 2 - 2).toFixed(1) + '" width="' + (bSpan + 4) + '" height="' + (barH + 4).toFixed(1) + '" rx="' + ((barH + 4) / 2).toFixed(1) + '" fill="#090b10" fill-opacity="0.88"/>');
-        out.push('<rect x="' + bx0 + '" y="' + (by - barH / 2).toFixed(1) + '" width="' + bSpan + '" height="' + barH.toFixed(1) + '" rx="' + (barH / 2).toFixed(1) + '" fill="rgba(255,255,255,0.28)"/>');
-        out.push('<rect x="' + bx0 + '" y="' + (by - barH / 2).toFixed(1) + '" width="' + activeLen + '" height="' + barH.toFixed(1) + '" rx="' + (barH / 2).toFixed(1) + '" fill="' + c1 + '"/>');
-        out.push('<circle cx="' + (bx0 + activeLen) + '" cy="' + by + '" r="' + knobR.toFixed(1) + '" fill="' + c1 + '" stroke="#ffffff" stroke-width="1.8"/>');
-      }
-    }
-
-    // Bottom Creator Nameplate / BPM optional badge (moves to left if LIVE pill is at br)
-    var tagStr = (cfg.tag || '').trim();
-    var displayTag = cols.bpmTag ? (tagStr ? (tagStr + ' · ' + cols.bpmTag) : cols.bpmTag) : tagStr;
-    if (displayTag) {
-      var tw = Math.max(76, Math.min(fw * 0.56, displayTag.length * 8.2 + 26));
-      var th = Math.round(clamp(23 + Math.max(0, T - 10) * 0.22, 23, 29));
-      var tx = (cfg.showLive && bPos === 'br')
-        ? (pad + Math.max(12, cs * 0.65))
-        : (pad + fw - tw - Math.max(12, cs * 0.65));
-      var ty = Math.min(H - th - 1, pad + fh - Math.round(th / 2));
-      var plateD = 'M ' + (tx + 7) + ',' + ty + ' L ' + (tx + tw) + ',' + ty + ' L ' + (tx + tw - 7) + ',' + (ty + th) + ' L ' + tx + ',' + (ty + th) + ' Z';
-      out.push('<g id="cam-tag-group">');
-      out.push('<path id="cam-tag-plate" d="' + plateD + '" fill="url(#ytCarbonGrad)" stroke="' + c1 + '" stroke-width="1.8"/>');
-      out.push('<rect id="cam-tag-accent" x="' + (tx + 8) + '" y="' + (ty + 6) + '" width="3" height="' + (th - 12) + '" rx="1.5" fill="' + c1 + '"/>');
-      out.push('<text id="cam-tag-text" x="' + (tx + tw / 2 + 2) + '" y="' + (ty + th / 2 + 4.0) + '" fill="#f8fafc" font-size="11" font-weight="800" font-family="Bahnschrift, Segoe UI, Microsoft YaHei, sans-serif" letter-spacing="0.9" text-anchor="middle">' + escXml(displayTag) + '</text>');
-      out.push('</g>');
-    }
-
-    return out.join('');
-  }
-
-  var camBoxEl = document.getElementById('cam-box');
-  var frameSvgEl = document.getElementById('cam-frame-svg');
-  var liveDotEl = document.getElementById('cam-live-dot');
-  var dimReadoutEl = document.getElementById('dim-readout');
-  var phEl = document.getElementById('preview-cam-placeholder');
-  var toastEl = document.getElementById('studio-toast');
-  var lastLiveDotGeom = null;
-  var pendingRenderRaf = 0;
-
-  function syncLiveDotPos() {
-    if (!liveDotEl) return;
-    if (lastLiveDotGeom && cfg.showLive) {
-      liveDotEl.style.left = lastLiveDotGeom.leftPct.toFixed(3) + '%';
-      liveDotEl.style.top = lastLiveDotGeom.topPct.toFixed(3) + '%';
-      liveDotEl.style.width = lastLiveDotGeom.wPct.toFixed(3) + '%';
-      liveDotEl.style.height = lastLiveDotGeom.hPct.toFixed(3) + '%';
-      liveDotEl.classList.add('active');
-    } else {
-      liveDotEl.classList.remove('active');
-    }
-  }
-
-  function scheduleRenderFrame() {
-    if (pendingRenderRaf) return;
-    pendingRenderRaf = requestAnimationFrame(function () {
-      pendingRenderRaf = 0;
-      renderFrame();
-    });
-  }
-
-  function formatAspect(w, h) {
-    function gcd(a, b) { return b ? gcd(b, a % b) : a; }
-    var g = gcd(Math.round(w), Math.round(h));
-    var rw = Math.round(w / g), rh = Math.round(h / g);
-    if (rw <= 32 && rh <= 32) return rw + ':' + rh;
-    return (w / h).toFixed(2) + ':1';
-  }
-
-  var lastCamRenderKey = '';
-  var lastCamStructKey = '';
+  var camBoxEl = document.getElementById('cam-box'), frameSvgEl = document.getElementById('cam-frame-svg');
+  var liveDotEl = document.getElementById('cam-live-dot'), dimReadoutEl = document.getElementById('dim-readout');
+  var phEl = document.getElementById('preview-cam-placeholder'), toastEl = document.getElementById('studio-toast');
+  var fxCtrl = W.createCamFxController(document.getElementById('cam-fx-canvas'), camBoxEl);
+  var lastCamRenderKey = '', pendingRenderRaf = 0, saveTimer = null, toastTimer = null, scaleBaseW = cfg.w, scaleBaseH = cfg.h, curPct = 100;
 
   function renderFrame() {
-    var rect = camBoxEl.getBoundingClientRect();
-    var boxW = Math.max(120, Math.round(rect.width || cfg.w));
-    var boxH = Math.max(80, Math.round(rect.height || cfg.h));
-    var cols = effectiveColors();
-    var useFill = isObs && cfg.obsFit === 'fill';
-    var targetW = useFill ? boxW : Math.max(120, Math.round(cfg.w));
-    var targetH = useFill ? boxH : Math.max(80, Math.round(cfg.h));
-    var sMul = useFill ? clamp(Math.min(boxW, boxH) / Math.min(Math.max(120, cfg.w), Math.max(80, cfg.h)), 0.75, 4) : 1;
-
-    var structKey = [
-      targetW, targetH, sMul.toFixed(3), cfg.preset, cfg.corner, cfg.thick, cfg.cornerSize,
-      cfg.glow, cols.c1, cols.c2, cols.speed, cfg.showLive, cfg.badgePos, cfg.showBar, cfg.showBrackets,
-      (cfg.tag || '').trim(), !!cols.bpmTag, boxW, boxH
-    ].join('|');
-    var fullKey = structKey + '|' + cols.bpmTag;
-
-    if (fullKey === lastCamRenderKey) return;
-    if (structKey === lastCamStructKey && cols.bpmTag) {
-      var tagTxtEl = document.getElementById('cam-tag-text');
-      if (tagTxtEl) {
-        var baseTag = (cfg.tag || '').trim();
-        var nextDisplay = baseTag ? (baseTag + ' · ' + cols.bpmTag) : cols.bpmTag;
-        if (nextDisplay.length === tagTxtEl.textContent.length) {
-          tagTxtEl.textContent = nextDisplay;
-          lastCamRenderKey = fullKey;
-          return;
-        }
-      }
-    }
-    lastCamStructKey = structKey;
-    lastCamRenderKey = fullKey;
-
-    frameSvgEl.setAttribute('viewBox', '0 0 ' + targetW + ' ' + targetH);
-    frameSvgEl.innerHTML = buildFrameSvgMarkup(targetW, targetH, false, sMul);
-    syncLiveDotPos();
-    if (!useFill && !isObs) {
-      var scaledNote = (boxW < targetW - 2 || boxH < targetH - 2) ? ' [缩放预览]' : '';
-      var lockNote = cfg.lockRatio ? ' · 🔒' : '';
-      dimReadoutEl.textContent = targetW + ' × ' + targetH + ' px (' + formatAspect(targetW, targetH) + ')' + scaledNote + lockNote;
-    }
+    var rect = camBoxEl.getBoundingClientRect(), boxW = Math.max(120, Math.round(rect.width || cfg.w)), boxH = Math.max(80, Math.round(rect.height || cfg.h));
+    var useFill = isObs && cfg.obsFit === 'fill', tW = useFill ? boxW : cfg.w, tH = useFill ? boxH : cfg.h;
+    var sMul = useFill ? C.clamp(Math.min(boxW, boxH) / Math.min(cfg.w, cfg.h), 0.75, 4) : 1;
+    var key = [tW, tH, sMul.toFixed(3), cfg.corner, cfg.thick, cfg.cornerSize, cfg.glow, cfg.c1, cfg.c2, cfg.showLive, cfg.badgePos, cfg.showBar, cfg.showBrackets, cfg.tag, cfg.bpmSync && pulseSnap?.bpm, boxW, boxH].join('|');
+    if (key === lastCamRenderKey) return;
+    lastCamRenderKey = key;
+    var res = W.renderCamFrameSvg(cfg, { W: tW, H: tH, strokeScale: sMul, pulseSnap: pulseSnap, pulseStyle: Object.assign({}, pulseStyle, { zoneColor: liveZoneColor }) });
+    frameSvgEl.setAttribute('viewBox', '0 0 ' + tW + ' ' + tH);
+    frameSvgEl.innerHTML = res.markup;
+    if (res.liveDotGeom && cfg.showLive) {
+      liveDotEl.style.left = res.liveDotGeom.leftPct.toFixed(3) + '%'; liveDotEl.style.top = res.liveDotGeom.topPct.toFixed(3) + '%';
+      liveDotEl.style.width = res.liveDotGeom.wPct.toFixed(3) + '%'; liveDotEl.style.height = res.liveDotGeom.hPct.toFixed(3) + '%';
+      liveDotEl.classList.add('active');
+    } else liveDotEl.classList.remove('active');
+    fxCtrl.setGeom(res.fxGeom);
+    if (!isObs && dimReadoutEl) dimReadoutEl.textContent = tW + ' × ' + tH + ' px' + (cfg.lockRatio ? ' · 🔒' : '');
   }
+  function scheduleRenderFrame() { if (!pendingRenderRaf) pendingRenderRaf = requestAnimationFrame(function () { pendingRenderRaf = 0; renderFrame(); }); }
 
-  function scaleDimsWithinBounds(refW, refH, factor, maxW, maxH) {
-    var rw = Math.max(180, refW);
-    var rh = Math.max(120, refH);
-    var limW = maxW || 1920;
-    var limH = maxH || 1080;
-    var kMin = Math.max(180 / rw, 120 / rh);
-    var kMax = Math.min(limW / rw, limH / rh);
-    var k = clamp(factor, kMin, Math.max(kMin, kMax));
-    return {
-      w: Math.round(clamp(rw * k, 180, limW)),
-      h: Math.round(clamp(rh * k, 120, limH)),
-      pct: Math.round(k * 100)
-    };
-  }
-
-  function anchorScaleBase(w, h) {
-    scaleBaseW = Math.max(180, Math.round(w));
-    scaleBaseH = Math.max(120, Math.round(h));
-    currentScalePct = 100;
-  }
-
-  function syncLockAndScaleUi() {
-    var aspectLabel = formatAspect(cfg.w, cfg.h);
-    var lockBtn = document.getElementById('btn-lock-ratio');
-    var linkIcon = document.getElementById('ratio-link-icon');
-    if (lockBtn) {
-      lockBtn.classList.toggle('active', !!cfg.lockRatio);
-      lockBtn.textContent = cfg.lockRatio ? ('🔒 已锁定 (' + aspectLabel + ')') : '🔓 锁定当前比例';
-    }
-    if (linkIcon) {
-      linkIcon.classList.toggle('locked', !!cfg.lockRatio);
-      linkIcon.textContent = cfg.lockRatio ? '⛓' : '×';
-    }
-    var scaleInp = document.getElementById('cfg-scale');
-    var scaleLbl = document.getElementById('lbl-scale');
-    if (scaleInp) scaleInp.value = String(clamp(currentScalePct, 30, 250));
-    if (scaleLbl) scaleLbl.textContent = currentScalePct + '%';
-    document.querySelectorAll('#scale-quick-grid .chip-btn').forEach(function (b) {
-      b.classList.toggle('active', parseInt(b.dataset.scale, 10) === currentScalePct);
-    });
-    document.querySelectorAll('#ratio-grid .chip-btn').forEach(function (b) {
-      b.classList.toggle('active', parseInt(b.dataset.w, 10) === Math.round(cfg.w) && parseInt(b.dataset.h, 10) === Math.round(cfg.h));
-    });
-  }
-
-  function applyScalePct(pct, immediateSave) {
-    var res = scaleDimsWithinBounds(scaleBaseW, scaleBaseH, pct / 100, 1920, 1080);
-    cfg.w = res.w;
-    cfg.h = res.h;
-    currentScalePct = res.pct;
-    syncLockAndScaleUi();
-    applyBoxDimensions();
-    saveCfg(!!immediateSave);
-  }
-
-  function applyBoxDimensions() {
+  function applyBoxDims() {
     if (isObs) {
-      var VW = Math.max(120, Math.round(window.innerWidth || cfg.w));
-      var VH = Math.max(80, Math.round(window.innerHeight || cfg.h));
-      if (cfg.obsFit === 'fill') {
-        camBoxEl.style.width = VW + 'px';
-        camBoxEl.style.height = VH + 'px';
-      } else {
-        var ar = Math.max(120, cfg.w) / Math.max(80, cfg.h);
-        var fitW = VW;
-        var fitH = Math.round(VW / ar);
-        if (fitH > VH) {
-          fitH = VH;
-          fitW = Math.round(VH * ar);
-        }
-        camBoxEl.style.width = fitW + 'px';
-        camBoxEl.style.height = fitH + 'px';
-      }
-      renderFrame();
-      return;
+      var vw = window.innerWidth || cfg.w, vh = window.innerHeight || cfg.h;
+      if (cfg.obsFit === 'fill') { camBoxEl.style.width = vw + 'px'; camBoxEl.style.height = vh + 'px'; }
+      else { var ar = cfg.w / cfg.h, fw = vw, fh = Math.round(vw / ar); if (fh > vh) { fh = vh; fw = Math.round(vh * ar); } camBoxEl.style.width = fw + 'px'; camBoxEl.style.height = fh + 'px'; }
+    } else {
+      var area = document.getElementById('canvas-area').getBoundingClientRect();
+      var fit = Math.min(1, Math.max(120, area.width - 56) / cfg.w, Math.max(80, area.height - 56) / cfg.h);
+      camBoxEl.style.width = Math.round(cfg.w * fit) + 'px'; camBoxEl.style.height = Math.round(cfg.h * fit) + 'px';
     }
-    var area = document.getElementById('canvas-area');
-    var areaRect = area ? area.getBoundingClientRect() : null;
-    var availW = (areaRect && areaRect.width > 120) ? (areaRect.width - 56) : cfg.w;
-    var availH = (areaRect && areaRect.height > 120) ? (areaRect.height - 64) : cfg.h;
-    var scaleDown = Math.min(1, availW / cfg.w, availH / cfg.h);
-    camBoxEl.style.width = Math.round(cfg.w * scaleDown) + 'px';
-    camBoxEl.style.height = Math.round(cfg.h * scaleDown) + 'px';
-    document.getElementById('inp-w').value = String(Math.round(cfg.w));
-    document.getElementById('inp-h').value = String(Math.round(cfg.h));
-    renderFrame();
+    scheduleRenderFrame();
   }
 
-  function showToast(msg) {
-    toastEl.textContent = msg;
-    toastEl.classList.add('show');
-    setTimeout(function () {
-      if (toastEl.textContent === msg) toastEl.classList.remove('show');
-    }, 2600);
+  function syncUi() {
+    if (isObs) return;
+    document.getElementById('inp-w').value = cfg.w; document.getElementById('inp-h').value = cfg.h;
+    document.getElementById('cfg-scale').value = curPct; document.getElementById('lbl-scale').textContent = curPct + '%';
+    document.getElementById('cfg-thick').value = cfg.thick; document.getElementById('lbl-thick').textContent = cfg.thick + 'px';
+    document.getElementById('cfg-corner-size').value = cfg.cornerSize; document.getElementById('lbl-corner-size').textContent = cfg.cornerSize + 'px';
+    document.getElementById('cfg-glow').value = cfg.glow; document.getElementById('lbl-glow').textContent = cfg.glow + '%';
+    document.getElementById('cfg-c1').value = cfg.c1; document.getElementById('cfg-c2').value = cfg.c2;
+    document.getElementById('cfg-live').checked = !!cfg.showLive; document.getElementById('cfg-bar').checked = !!cfg.showBar;
+    document.getElementById('cfg-brackets').checked = !!cfg.showBrackets; document.getElementById('cfg-bpm-sync').checked = !!cfg.bpmSync;
+    document.getElementById('cfg-input-pulse').checked = !!cfg.inputPulse; document.getElementById('cfg-obs-fit').checked = cfg.obsFit !== 'fill';
+    document.getElementById('cfg-tag').value = cfg.tag || ''; document.getElementById('cfg-hide-ph').checked = !!cfg.hidePh;
+    phEl.classList.toggle('hidden-bg', !!cfg.hidePh);
+    document.querySelectorAll('#preset-grid [data-preset]').forEach(function (b) { b.classList.toggle('active', b.dataset.preset === cfg.preset); });
+    document.querySelectorAll('#corner-grid [data-corner]').forEach(function (b) { b.classList.toggle('active', b.dataset.corner === cfg.corner); });
+    document.querySelectorAll('#badge-pos-grid [data-bpos]').forEach(function (b) { b.classList.toggle('active', b.dataset.bpos === cfg.badgePos); });
   }
 
-  function syncInputs() {
-    document.querySelectorAll('#preset-grid .chip-btn').forEach(function (b) {
-      b.classList.toggle('active', b.dataset.preset === cfg.preset);
-    });
-    document.querySelectorAll('#corner-grid .chip-btn').forEach(function (b) {
-      b.classList.toggle('active', b.dataset.corner === cfg.corner);
-    });
-    document.getElementById('inp-w').value = String(Math.round(cfg.w));
-    document.getElementById('inp-h').value = String(Math.round(cfg.h));
-    document.getElementById('cfg-thick').value = String(cfg.thick);
-    document.getElementById('lbl-thick').textContent = cfg.thick + 'px';
-    document.getElementById('cfg-corner-size').value = String(cfg.cornerSize);
-    document.getElementById('lbl-corner-size').textContent = cfg.cornerSize + 'px';
-    document.getElementById('cfg-glow').value = String(cfg.glow);
-    document.getElementById('lbl-glow').textContent = cfg.glow + '%';
-    document.getElementById('cfg-c1').value = cfg.c1;
-    document.getElementById('cfg-c2').value = cfg.c2;
-    document.getElementById('cfg-live').checked = cfg.showLive;
-    document.getElementById('cfg-bar').checked = cfg.showBar;
-    document.getElementById('cfg-brackets').checked = cfg.showBrackets;
-    document.getElementById('cfg-bpm-sync').checked = cfg.bpmSync;
-    document.getElementById('cfg-input-pulse').checked = !!cfg.inputPulse;
-    document.getElementById('cfg-obs-fit').checked = cfg.obsFit !== 'fill';
-    document.getElementById('cfg-tag').value = cfg.tag;
-    document.querySelectorAll('#badge-pos-grid .chip-btn').forEach(function (b) {
-      b.classList.toggle('active', b.dataset.bpos === (cfg.badgePos || 'tl'));
-    });
-    document.getElementById('cfg-hide-ph').checked = cfg.hidePh;
-    phEl.classList.toggle('hidden-bg', cfg.hidePh);
-    syncLockAndScaleUi();
+  var ws = C.connectSuiteWs('/ws?role=cam&slot=' + encodeURIComponent(camSlot) + (cfg.inputPulse ? '&inputPulse=1' : ''), function (d) {
+    if (d.type === 'cam_config' && d.config && (!d.slot || d.slot === camSlot)) {
+      if (d.config.editorId === CLIENT_ID) return;
+      Object.assign(cfg, d.config); scaleBaseW = cfg.w; scaleBaseH = cfg.h; curPct = 100; syncUi(); applyBoxDims();
+    } else if (d.type === 'input_event' && cfg.inputPulse && (d.kind === 'mouse' || d.kind === 'mouse_btn') && (d.down || d.state === 'down')) {
+      fxCtrl.pulse();
+    } else if (d.type === 'style' && d.style) {
+      pulseStyle = d.style; liveZoneColor = d.style.zoneColor !== false; if (cfg.bpmSync) scheduleRenderFrame();
+    } else if (typeof d.bpm === 'number' || typeof d.heart_rate === 'number') {
+      pulseSnap = d; if (cfg.bpmSync) scheduleRenderFrame();
+    }
+  });
+
+  function saveCfg(immediate) {
+    if (isObs) return;
+    var payload = Object.assign({}, cfg, { slot: camSlot, editorId: CLIENT_ID, userEdited: true, updatedAt: Date.now() });
+    ws.send({ type: 'cam_config', slot: camSlot, config: payload });
+    clearTimeout(saveTimer);
+    saveTimer = setTimeout(function () {
+      fetch('/api/cam-config?slot=' + encodeURIComponent(camSlot), { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) }).catch(function () {});
+    }, immediate ? 0 : 70);
   }
 
-  function applyExternalConfig(srv) {
-    if (!srv || typeof srv !== 'object' || lockedToUrl) return;
-    if (!srv.userEdited) return;
-    if (srv.editorId && srv.editorId === CLIENT_ID) {
-      if (typeof srv.updatedAt === 'number' && srv.updatedAt > lastServerUpdatedAt) {
-        lastServerUpdatedAt = srv.updatedAt;
-      }
-      return;
-    }
-    if (typeof srv.updatedAt === 'number' && srv.updatedAt <= lastServerUpdatedAt) return;
-    if (typeof srv.updatedAt === 'number') lastServerUpdatedAt = srv.updatedAt;
-    var clean = sanitizeIncoming(srv);
-    if (!clean) return;
-    var dimsChanged = (typeof clean.w === 'number' && clean.w !== Math.round(cfg.w)) ||
-      (typeof clean.h === 'number' && clean.h !== Math.round(cfg.h));
-    Object.assign(cfg, clean);
-    if (dimsChanged) {
-      anchorScaleBase(cfg.w, cfg.h);
-    }
-    if (!isObs) {
-      try { localStorage.setItem(STORAGE_KEY, JSON.stringify(cfg)); } catch (e) {}
-      syncInputs();
-    }
-    applyBoxDimensions();
-  }
-
-  // Interactive resize handles (drag right / bottom / corner; Shift or lockRatio keeps proportion!)
-  var dragState = null;
-  if (!isObs) {
-    document.querySelectorAll('.resize-handle').forEach(function (h) {
-      h.addEventListener('pointerdown', function (e) {
-        e.preventDefault();
-        var boxRect = camBoxEl.getBoundingClientRect();
-        var previewScale = boxRect.width > 10 ? (boxRect.width / Math.max(120, cfg.w)) : 1;
-        dragState = {
-          dir: h.dataset.dir,
-          startX: e.clientX,
-          startY: e.clientY,
-          startW: Math.round(cfg.w),
-          startH: Math.round(cfg.h),
-          previewScale: previewScale
-        };
-      });
+  // Interactive resize & sidebar events
+  var drag = null;
+  document.querySelectorAll('.resize-handle').forEach(function (h) {
+    h.addEventListener('pointerdown', function (e) {
+      e.preventDefault(); var br = camBoxEl.getBoundingClientRect();
+      drag = { dir: h.dataset.dir, sx: e.clientX, sy: e.clientY, sw: cfg.w, sh: cfg.h, ps: br.width / cfg.w };
     });
-    window.addEventListener('pointermove', function (e) {
-      if (!dragState) return;
-      var maxW = 1920;
-      var maxH = 1080;
-      var dx = (e.clientX - dragState.startX) * 2 / dragState.previewScale;
-      var dy = (e.clientY - dragState.startY) * 2 / dragState.previewScale;
-      var lockActive = cfg.lockRatio || e.shiftKey;
-      if (lockActive) {
-        var k;
-        if (dragState.dir === 'r') k = (dragState.startW + dx) / dragState.startW;
-        else if (dragState.dir === 'b') k = (dragState.startH + dy) / dragState.startH;
-        else k = 0.5 * ((dragState.startW + dx) / dragState.startW + (dragState.startH + dy) / dragState.startH);
-        var res = scaleDimsWithinBounds(dragState.startW, dragState.startH, k, maxW, maxH);
-        cfg.w = res.w;
-        cfg.h = res.h;
-        var relPct = Math.round((cfg.w / scaleBaseW) * 100);
-        if (relPct >= 30 && relPct <= 250) {
-          currentScalePct = relPct;
-        } else {
-          anchorScaleBase(cfg.w, cfg.h);
-        }
-      } else {
-        if (dragState.dir === 'r' || dragState.dir === 'br') {
-          cfg.w = Math.round(clamp(dragState.startW + dx, 120, maxW));
-        }
-        if (dragState.dir === 'b' || dragState.dir === 'br') {
-          cfg.h = Math.round(clamp(dragState.startH + dy, 90, maxH));
-        }
-        anchorScaleBase(cfg.w, cfg.h);
-      }
-      syncLockAndScaleUi();
-      applyBoxDimensions();
-      saveCfg(false);
-    });
-    window.addEventListener('pointerup', function () {
-      if (dragState) {
-        dragState = null;
-        saveCfg(true);
-      }
-    });
-  }
-
-  // Controls binding
-  document.getElementById('btn-lock-ratio').addEventListener('click', function () {
-    cfg.lockRatio = !cfg.lockRatio;
-    if (cfg.lockRatio) {
-      anchorScaleBase(cfg.w, cfg.h);
+  });
+  window.addEventListener('pointermove', function (e) {
+    if (!drag) return;
+    var dx = (e.clientX - drag.sx) * 2 / drag.ps, dy = (e.clientY - drag.sy) * 2 / drag.ps;
+    if (cfg.lockRatio || e.shiftKey) {
+      var k = drag.dir === 'r' ? (drag.sw + dx) / drag.sw : (drag.dir === 'b' ? (drag.sh + dy) / drag.sh : 0.5 * ((drag.sw + dx) / drag.sw + (drag.sh + dy) / drag.sh));
+      k = Math.max(0.25, Math.min(3, k)); cfg.w = C.clamp(Math.round(drag.sw * k), 120, 1920); cfg.h = C.clamp(Math.round(drag.sh * k), 90, 1080);
+    } else {
+      if (drag.dir !== 'b') cfg.w = C.clamp(Math.round(drag.sw + dx), 120, 1920);
+      if (drag.dir !== 'r') cfg.h = C.clamp(Math.round(drag.sh + dy), 90, 1080);
     }
-    syncLockAndScaleUi();
-    renderFrame();
-    saveCfg(true);
-    showToast(cfg.lockRatio ? ('已锁定当前比例 (' + formatAspect(cfg.w, cfg.h) + ')，拖拽或缩放将保持等比') : '已解除比例锁定，可自由拉伸宽高');
+    scaleBaseW = cfg.w; scaleBaseH = cfg.h; curPct = 100; syncUi(); applyBoxDims(); saveCfg(false);
   });
-
-  document.getElementById('cfg-scale').addEventListener('input', function () {
-    applyScalePct(parseInt(this.value, 10) || 100, false);
-  });
-  document.getElementById('cfg-scale').addEventListener('change', function () { saveCfg(true); });
-  document.getElementById('btn-scale-down').addEventListener('click', function () {
-    applyScalePct(clamp(currentScalePct - 10, 30, 250), true);
-  });
-  document.getElementById('btn-scale-up').addEventListener('click', function () {
-    applyScalePct(clamp(currentScalePct + 10, 30, 250), true);
-  });
-  document.getElementById('scale-quick-grid').addEventListener('click', function (e) {
-    var b = e.target.closest('.chip-btn[data-scale]');
-    if (!b) return;
-    applyScalePct(parseInt(b.dataset.scale, 10) || 100, true);
-  });
+  window.addEventListener('pointerup', function () { if (drag) { drag = null; saveCfg(true); } });
 
   document.getElementById('preset-grid').addEventListener('click', function (e) {
-    var b = e.target.closest('.chip-btn[data-preset]');
-    if (!b) return;
-    var p = PRESETS[b.dataset.preset];
-    if (!p) return;
-    Object.assign(cfg, p, { preset: b.dataset.preset });
-    syncInputs();
-    saveCfg(true);
-    renderFrame();
+    var b = e.target.closest('[data-preset]'); if (!b || !D.cam.presets[b.dataset.preset]) return;
+    Object.assign(cfg, D.cam.presets[b.dataset.preset], { preset: b.dataset.preset }); syncUi(); scheduleRenderFrame(); saveCfg(true);
   });
-
   document.getElementById('ratio-grid').addEventListener('click', function (e) {
-    var b = e.target.closest('.chip-btn[data-w]');
-    if (!b) return;
-    cfg.w = parseInt(b.dataset.w, 10) || 640;
-    cfg.h = parseInt(b.dataset.h, 10) || 360;
-    anchorScaleBase(cfg.w, cfg.h);
-    syncLockAndScaleUi();
-    saveCfg(true);
-    applyBoxDimensions();
+    var b = e.target.closest('[data-w]'); if (!b) return;
+    cfg.w = Number(b.dataset.w); cfg.h = Number(b.dataset.h); scaleBaseW = cfg.w; scaleBaseH = cfg.h; curPct = 100; syncUi(); applyBoxDims(); saveCfg(true);
   });
-
-  document.getElementById('inp-w').addEventListener('change', function () {
-    var newW = clamp(parseInt(this.value, 10) || 640, 120, 1920);
-    if (cfg.lockRatio) {
-      var res = scaleDimsWithinBounds(scaleBaseW, scaleBaseH, newW / scaleBaseW, 1920, 1080);
-      cfg.w = res.w;
-      cfg.h = res.h;
-      var rel = Math.round((cfg.w / scaleBaseW) * 100);
-      if (rel >= 30 && rel <= 250) currentScalePct = rel;
-      else anchorScaleBase(cfg.w, cfg.h);
-    } else {
-      cfg.w = newW;
-      anchorScaleBase(cfg.w, cfg.h);
-    }
-    syncLockAndScaleUi();
-    saveCfg(true); applyBoxDimensions();
+  document.getElementById('corner-grid').addEventListener('click', function (e) { var b = e.target.closest('[data-corner]'); if (b) { cfg.corner = b.dataset.corner; syncUi(); scheduleRenderFrame(); saveCfg(true); } });
+  document.getElementById('badge-pos-grid').addEventListener('click', function (e) { var b = e.target.closest('[data-bpos]'); if (b) { cfg.badgePos = b.dataset.bpos; syncUi(); scheduleRenderFrame(); saveCfg(true); } });
+  document.getElementById('btn-lock-ratio').addEventListener('click', function () { cfg.lockRatio = !cfg.lockRatio; this.textContent = cfg.lockRatio ? '🔒 已锁定比例' : '🔓 锁定比例'; saveCfg(true); });
+  document.getElementById('cfg-scale').addEventListener('input', function () {
+    curPct = Number(this.value); cfg.w = C.clamp(Math.round(scaleBaseW * curPct / 100), 120, 1920); cfg.h = C.clamp(Math.round(scaleBaseH * curPct / 100), 90, 1080); syncUi(); applyBoxDims(); saveCfg(false);
   });
-  document.getElementById('inp-h').addEventListener('change', function () {
-    var newH = clamp(parseInt(this.value, 10) || 360, 90, 1080);
-    if (cfg.lockRatio) {
-      var res = scaleDimsWithinBounds(scaleBaseW, scaleBaseH, newH / scaleBaseH, 1920, 1080);
-      cfg.w = res.w;
-      cfg.h = res.h;
-      var rel = Math.round((cfg.h / scaleBaseH) * 100);
-      if (rel >= 30 && rel <= 250) currentScalePct = rel;
-      else anchorScaleBase(cfg.w, cfg.h);
-    } else {
-      cfg.h = newH;
-      anchorScaleBase(cfg.w, cfg.h);
-    }
-    syncLockAndScaleUi();
-    saveCfg(true); applyBoxDimensions();
+  document.getElementById('btn-scale-down').addEventListener('click', function () { curPct = Math.max(30, curPct - 10); cfg.w = C.clamp(Math.round(scaleBaseW * curPct / 100), 120, 1920); cfg.h = C.clamp(Math.round(scaleBaseH * curPct / 100), 90, 1080); syncUi(); applyBoxDims(); saveCfg(true); });
+  document.getElementById('btn-scale-up').addEventListener('click', function () { curPct = Math.min(250, curPct + 10); cfg.w = C.clamp(Math.round(scaleBaseW * curPct / 100), 120, 1920); cfg.h = C.clamp(Math.round(scaleBaseH * curPct / 100), 90, 1080); syncUi(); applyBoxDims(); saveCfg(true); });
+  document.getElementById('inp-w').addEventListener('change', function () { cfg.w = C.clamp(Number(this.value) || 640, 120, 1920); scaleBaseW = cfg.w; scaleBaseH = cfg.h; curPct = 100; syncUi(); applyBoxDims(); saveCfg(true); });
+  document.getElementById('inp-h').addEventListener('change', function () { cfg.h = C.clamp(Number(this.value) || 360, 90, 1080); scaleBaseW = cfg.w; scaleBaseH = cfg.h; curPct = 100; syncUi(); applyBoxDims(); saveCfg(true); });
+  [['cfg-thick', 'thick', parseFloat], ['cfg-corner-size', 'cornerSize', parseInt], ['cfg-glow', 'glow', parseInt]].forEach(function (r) {
+    document.getElementById(r[0]).addEventListener('input', function () { cfg[r[1]] = r[2](this.value, 10); syncUi(); scheduleRenderFrame(); saveCfg(false); });
   });
-
-  document.getElementById('corner-grid').addEventListener('click', function (e) {
-    var b = e.target.closest('.chip-btn[data-corner]');
-    if (!b) return;
-    cfg.corner = b.dataset.corner;
-    syncInputs(); saveCfg(true); renderFrame();
+  [['cfg-c1', 'c1'], ['cfg-c2', 'c2'], ['cfg-tag', 'tag']].forEach(function (t) {
+    document.getElementById(t[0]).addEventListener('input', function () { cfg[t[1]] = this.value; scheduleRenderFrame(); saveCfg(false); });
   });
-
-  document.getElementById('cfg-thick').addEventListener('input', function () {
-    cfg.thick = parseFloat(this.value);
-    document.getElementById('lbl-thick').textContent = cfg.thick + 'px';
-    saveCfg(false); renderFrame();
-  });
-  document.getElementById('cfg-thick').addEventListener('change', function () { saveCfg(true); });
-  document.getElementById('cfg-corner-size').addEventListener('input', function () {
-    cfg.cornerSize = parseInt(this.value, 10);
-    document.getElementById('lbl-corner-size').textContent = cfg.cornerSize + 'px';
-    saveCfg(false); renderFrame();
-  });
-  document.getElementById('cfg-corner-size').addEventListener('change', function () { saveCfg(true); });
-  document.getElementById('cfg-glow').addEventListener('input', function () {
-    cfg.glow = parseInt(this.value, 10);
-    document.getElementById('lbl-glow').textContent = cfg.glow + '%';
-    saveCfg(false); renderFrame();
-  });
-  document.getElementById('cfg-glow').addEventListener('change', function () { saveCfg(true); });
-  document.getElementById('cfg-c1').addEventListener('input', function () { cfg.c1 = this.value; saveCfg(false); renderFrame(); });
-  document.getElementById('cfg-c1').addEventListener('change', function () { saveCfg(true); });
-  document.getElementById('cfg-c2').addEventListener('input', function () { cfg.c2 = this.value; saveCfg(false); renderFrame(); });
-  document.getElementById('cfg-c2').addEventListener('change', function () { saveCfg(true); });
-  document.getElementById('cfg-live').addEventListener('change', function () { cfg.showLive = this.checked; saveCfg(true); renderFrame(); });
-  document.getElementById('cfg-bar').addEventListener('change', function () { cfg.showBar = this.checked; saveCfg(true); renderFrame(); });
-  document.getElementById('cfg-brackets').addEventListener('change', function () { cfg.showBrackets = this.checked; saveCfg(true); renderFrame(); });
-  document.getElementById('cfg-bpm-sync').addEventListener('change', function () { cfg.bpmSync = this.checked; saveCfg(true); renderFrame(); });
-  document.getElementById('cfg-input-pulse').addEventListener('change', function () {
-    cfg.inputPulse = this.checked;
-    saveCfg(true);
-    if (wsConn) { try { wsConn.close(); } catch (e) {} }
-  });
-  document.getElementById('badge-pos-grid').addEventListener('click', function (e) {
-    var b = e.target.closest('.chip-btn[data-bpos]');
-    if (!b) return;
-    cfg.badgePos = b.dataset.bpos;
-    syncInputs(); saveCfg(true); renderFrame();
+  [['cfg-live', 'showLive'], ['cfg-bar', 'showBar'], ['cfg-brackets', 'showBrackets'], ['cfg-bpm-sync', 'bpmSync'], ['cfg-input-pulse', 'inputPulse'], ['cfg-hide-ph', 'hidePh']].forEach(function (c) {
+    document.getElementById(c[0]).addEventListener('change', function () { cfg[c[1]] = this.checked; syncUi(); scheduleRenderFrame(); saveCfg(true); });
   });
   document.getElementById('cfg-obs-fit').addEventListener('change', function () { cfg.obsFit = this.checked ? 'ratio' : 'fill'; saveCfg(true); });
-  document.getElementById('cfg-tag').addEventListener('input', function () { cfg.tag = this.value; saveCfg(false); renderFrame(); });
-  document.getElementById('cfg-tag').addEventListener('change', function () { saveCfg(true); });
-  document.getElementById('cfg-hide-ph').addEventListener('change', function () {
-    cfg.hidePh = this.checked; phEl.classList.toggle('hidden-bg', cfg.hidePh); saveCfg(true);
+  document.getElementById('btn-copy-obs').addEventListener('click', function () {
+    saveCfg(true);
+    var url = location.origin + '/cam?' + (camSlot === 'hand' ? 'slot=hand&' : '') + 'obs=1';
+    C.copyText(url, function (m) { toastTimer = C.showToast(toastEl, m, toastTimer); });
   });
-
-  // Export Standalone Vector SVG (at exact target cfg.w x cfg.h)
   document.getElementById('btn-export-svg').addEventListener('click', function () {
-    var W = Math.max(120, Math.round(cfg.w));
-    var H = Math.max(80, Math.round(cfg.h));
-    var svgDoc = '<?xml version="1.0" encoding="UTF-8"?>\n' +
-      '<svg xmlns="http://www.w3.org/2000/svg" width="' + W + '" height="' + H + '" viewBox="0 0 ' + W + ' ' + H + '">\n' +
-      buildFrameSvgMarkup(W, H, true, 1) + '\n</svg>';
-    var blob = new Blob([svgDoc], { type: 'image/svg+xml;charset=utf-8' });
-    var a = document.createElement('a');
-    a.href = URL.createObjectURL(blob);
-    a.download = 'youtube-cam-frame-' + cfg.preset + '-' + W + 'x' + H + '.svg';
-    a.click();
-    showToast('已导出矢量 SVG (' + W + '×' + H + ')');
+    var doc = '<?xml version="1.0" encoding="UTF-8"?><svg xmlns="http://www.w3.org/2000/svg" width="' + cfg.w + '" height="' + cfg.h + '" viewBox="0 0 ' + cfg.w + ' ' + cfg.h + '">' + W.renderCamFrameSvg(cfg, { W: cfg.w, H: cfg.h, forExport: true, pulseSnap: pulseSnap, pulseStyle: pulseStyle }).markup + '</svg>';
+    var a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([doc], { type: 'image/svg+xml' })); a.download = 'cam-frame-' + cfg.preset + '.svg'; a.click();
   });
-
-  // Export High-DPI 2x Transparent PNG (at exact target cfg.w x cfg.h, clean alpha cutout)
   document.getElementById('btn-export-png').addEventListener('click', function () {
-    var W = Math.max(120, Math.round(cfg.w));
-    var H = Math.max(80, Math.round(cfg.h));
-    var svgDoc = '<svg xmlns="http://www.w3.org/2000/svg" width="' + (W * 2) + '" height="' + (H * 2) + '" viewBox="0 0 ' + W + ' ' + H + '">' +
-      buildFrameSvgMarkup(W, H, true, 1) + '</svg>';
-    var blob = new Blob([svgDoc], { type: 'image/svg+xml;charset=utf-8' });
-    var url = URL.createObjectURL(blob);
-    var img = new Image();
+    var doc = '<svg xmlns="http://www.w3.org/2000/svg" width="' + (cfg.w * 2) + '" height="' + (cfg.h * 2) + '" viewBox="0 0 ' + cfg.w + ' ' + cfg.h + '">' + W.renderCamFrameSvg(cfg, { W: cfg.w, H: cfg.h, forExport: true, pulseSnap: pulseSnap, pulseStyle: pulseStyle }).markup + '</svg>';
+    var img = new Image(), url = URL.createObjectURL(new Blob([doc], { type: 'image/svg+xml' }));
     img.onload = function () {
-      var canvas = document.createElement('canvas');
-      canvas.width = W * 2;
-      canvas.height = H * 2;
-      var ctx = canvas.getContext('2d');
-      ctx.drawImage(img, 0, 0);
-      URL.revokeObjectURL(url);
-      canvas.toBlob(function (pngBlob) {
-        if (!pngBlob) return;
-        var a = document.createElement('a');
-        a.href = URL.createObjectURL(pngBlob);
-        a.download = 'youtube-cam-frame-' + cfg.preset + '-' + W + 'x' + H + '.png';
-        a.click();
-        showToast('已导出 2× 超清透明 PNG (' + (W * 2) + '×' + (H * 2) + ')');
-      }, 'image/png');
+      var cv = document.createElement('canvas'); cv.width = cfg.w * 2; cv.height = cfg.h * 2;
+      cv.getContext('2d').drawImage(img, 0, 0); URL.revokeObjectURL(url);
+      cv.toBlob(function (b) { if (!b) return; var a = document.createElement('a'); a.href = URL.createObjectURL(b); a.download = 'cam-frame-' + cfg.preset + '.png'; a.click(); });
     };
     img.src = url;
   });
 
-  document.getElementById('btn-copy-obs').addEventListener('click', function () {
-    saveCfg(true);
-    var basePath = location.href.split('?')[0];
-    var finalUrl = camSlot === 'main' ? (basePath + '?obs=1') : (basePath + '?slot=' + encodeURIComponent(camSlot) + '&obs=1');
-    if (navigator.clipboard && navigator.clipboard.writeText) {
-      navigator.clipboard.writeText(finalUrl).then(function () {
-        showToast('已复制透明链接 (' + camSlot + ')');
-      }).catch(function () { showToast(finalUrl); });
-    } else {
-      showToast(finalUrl);
-    }
-  });
-
-  // Bidirectional /ws listener: live heart-rate accent + instant OBS cam-config sync!
-  function pollCamConfig() {
-    if (lockedToUrl || (location.protocol !== 'http:' && location.protocol !== 'https:')) return;
-    fetch('/api/cam-config?slot=' + encodeURIComponent(camSlot), { cache: 'no-store' })
-      .then(function (r) { return r.ok ? r.json() : null; })
-      .then(function (d) { if (d && !dragState) applyExternalConfig(d); })
-      .catch(function () {});
-  }
-
-  var inputPulseTimer = null;
-  function triggerWebInputPulse() {
-    if (!cfg.inputPulse) return;
-    camBoxEl.style.filter = 'brightness(1.16)';
-    clearTimeout(inputPulseTimer);
-    inputPulseTimer = setTimeout(function () { camBoxEl.style.filter = ''; }, 180);
-  }
-
-  function startWsSync() {
-    if (location.protocol !== 'http:' && location.protocol !== 'https:') return;
-    try {
-      var wsProto = location.protocol === 'https:' ? 'wss://' : 'ws://';
-      var wsPath = wsProto + location.host + '/ws?role=cam&slot=' + encodeURIComponent(camSlot) + (cfg.inputPulse ? '&inputPulse=1' : '');
-      var ws = new WebSocket(wsPath);
-      wsConn = ws;
-      ws.onmessage = function (ev) {
-        try {
-          var d = JSON.parse(ev.data);
-          if (d && d.type === 'cam_config' && d.config) {
-            if (d.slot && d.slot !== camSlot) return;
-            if (!dragState) applyExternalConfig(d.config);
-            return;
-          }
-          if (d && d.type === 'input_event' && cfg.inputPulse) {
-            if ((d.kind === 'mouse' || d.kind === 'mouse_btn') && (d.down === true || d.state === 'down')) triggerWebInputPulse();
-            return;
-          }
-          if (d && d.type === 'style' && d.style) {
-            if (typeof d.style.midBpm === 'number') liveMidBpm = d.style.midBpm;
-            if (typeof d.style.highBpm === 'number') liveHighBpm = d.style.highBpm;
-            if (typeof d.style.zoneColor === 'boolean') liveZoneColor = d.style.zoneColor;
-            if (typeof d.style.customColor === 'string') liveCustomColor = d.style.customColor;
-            if (cfg.bpmSync) renderFrame();
-            return;
-          }
-          if (d && (typeof d.bpm === 'number' || typeof d.heart_rate === 'number')) {
-            var nextBpm = typeof d.bpm === 'number' ? d.bpm : d.heart_rate;
-            liveBpm = nextBpm;
-            liveStale = d.stale === true || nextBpm <= 0;
-            if (cfg.bpmSync) renderFrame();
-          }
-        } catch (e) {}
-      };
-      ws.onclose = function () {
-        if (wsConn === ws) wsConn = null;
-        setTimeout(startWsSync, 2500);
-      };
-      ws.onerror = function () { try { ws.close(); } catch (e) {} };
-    } catch (e) {}
-  }
-
-  if (typeof ResizeObserver !== 'undefined') {
-    new ResizeObserver(scheduleRenderFrame).observe(camBoxEl);
-  }
-  window.addEventListener('resize', applyBoxDimensions);
-  document.addEventListener('visibilitychange', function () {
-    if (!document.hidden) scheduleRenderFrame();
-  });
-
-  syncInputs();
-  applyBoxDimensions();
-  startWsSync();
-  if (isObs && !lockedToUrl) {
-    setInterval(function () {
-      if (!document.hidden && (!wsConn || wsConn.readyState !== 1)) pollCamConfig();
-    }, 5000);
-  }
+  if (typeof ResizeObserver !== 'undefined') new ResizeObserver(scheduleRenderFrame).observe(camBoxEl);
+  window.addEventListener('resize', applyBoxDims);
+  document.addEventListener('visibilitychange', function () { if (!document.hidden) { scheduleRenderFrame(); fxCtrl.resume(); } });
+  syncUi(); applyBoxDims();
 })();
 </script>
 </body>

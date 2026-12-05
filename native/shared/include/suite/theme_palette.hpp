@@ -6,6 +6,8 @@
 #include <string>
 #include <string_view>
 
+#include "suite/design_tokens.hpp"
+
 namespace suite {
 
 struct Rgba {
@@ -109,30 +111,14 @@ inline HrVisuals ResolveHrTier(
     return res;
   }
 
-  switch (res.tier) {
-    case HrTier::High:
-      res.accent = ParseHexColor("#ff3b6b");
-      res.camC1 = ParseHexColor("#ff2e4c");
-      res.camC2 = ParseHexColor("#ff8a00");
-      res.glowBonus = 28.0f;
-      res.camSpeedSec = 1.6f;
-      break;
-    case HrTier::Mid:
-      res.accent = ParseHexColor("#e879f9");
-      res.camC1 = ParseHexColor("#e879f9");
-      res.camC2 = ParseHexColor("#ff4d6d");
-      res.glowBonus = 18.0f;
-      res.camSpeedSec = 2.8f;
-      break;
-    case HrTier::Low:
-    default:
-      res.accent = ParseHexColor("#38bdf8");
-      res.camC1 = ParseHexColor("#38bdf8");
-      res.camC2 = ParseHexColor("#818cf8");
-      res.glowBonus = 8.0f;
-      res.camSpeedSec = 4.4f;
-      break;
-  }
+  const auto& spec = (res.tier == HrTier::High)
+                         ? design::kHrHigh
+                         : (res.tier == HrTier::Mid ? design::kHrMid : design::kHrLow);
+  res.accent = ParseHexColor(spec.accentHex);
+  res.camC1 = ParseHexColor(spec.camC1Hex);
+  res.camC2 = ParseHexColor(spec.camC2Hex);
+  res.glowBonus = spec.glowBonus;
+  res.camSpeedSec = spec.camSpeedSec;
   return res;
 }
 

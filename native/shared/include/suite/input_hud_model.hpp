@@ -9,6 +9,7 @@
 #include <unordered_set>
 #include <vector>
 
+#include "suite/design_tokens.hpp"
 #include "suite/json_lite.hpp"
 #include "suite/theme_palette.hpp"
 
@@ -74,9 +75,9 @@ struct HudGeometry {
 };
 
 inline const std::vector<std::vector<HudKeyCell>>& GetHudLayoutRows(std::string_view layoutName) {
-  constexpr float kU = 42.0f;
-  constexpr float kG = 4.0f;
-  constexpr float kWMod = 60.0f;
+  constexpr float kU = design::kKeyUnit;
+  constexpr float kG = design::kKeyGap;
+  constexpr float kWMod = design::kModWidth;
 
   auto spacer = [](float w) { return HudKeyCell{"", "", w, 13.5f, false, true}; };
   auto key = [](const char* c, const char* lbl, float w = 42.0f, float fs = 13.5f, bool space = false) {
@@ -112,9 +113,9 @@ inline const std::vector<std::vector<HudKeyCell>>& GetHudLayoutRows(std::string_
 
 class InputHudModel {
  public:
-  static constexpr float kUnitW = 42.0f;
-  static constexpr float kKeyH = 36.0f;
-  static constexpr float kKeyGap = 4.0f;
+  static constexpr float kUnitW = design::kKeyUnit;
+  static constexpr float kKeyH = design::kKeyHeight;
+  static constexpr float kKeyGap = design::kKeyGap;
 
   void ApplyConfigJson(const JsonValue& raw) {
     const JsonValue* src = &raw;
@@ -152,7 +153,7 @@ class InputHudModel {
     cfg_.idleOpacity = std::clamp(src->GetInt("idleOpacity", cfg_.idleOpacity), 0, 100);
     cfg_.idleDelayMs = std::clamp(src->GetInt("idleDelayMs", cfg_.idleDelayMs), 0, 15000);
     cfg_.idleFill = std::clamp(src->GetInt("idleFill", cfg_.idleFill), 0, 85);
-    cfg_.mouseBodyOpacity = std::clamp(src->GetInt("mouseBodyOpacity", cfg_.mouseBodyOpacity), 0, 50);
+    cfg_.mouseBodyOpacity = std::clamp(src->GetInt("mouseBodyOpacity", cfg_.mouseBodyOpacity), 0, design::kMouseBodyMaxOpacity);
     cfg_.showMouse = src->GetBool("showMouse", cfg_.showMouse);
     cfg_.showMove = src->GetBool("showMove", cfg_.showMove);
     cfg_.moveSensitivity = std::clamp(src->GetInt("moveSensitivity", cfg_.moveSensitivity), 20, 300);

@@ -7,6 +7,7 @@
 #include <string>
 #include <vector>
 
+#include "d2d_kit.hpp"
 #include "module_interface.hpp"
 #include "suite/input_hud_model.hpp"
 #include "suite/theme_palette.hpp"
@@ -545,30 +546,28 @@ class InputHudModule : public IOverlayModule {
       Rgba activeSkirtCol = MixColor(pressBg, Rgba{5.0f / 255.0f, 8.0f / 255.0f, 20.0f / 255.0f, 1.0f}, 0.62f);
       Rgba activeRimCol = MixColor(accent, Rgba{1.0f, 1.0f, 1.0f, 1.0f}, 0.68f);
 
+      float lastGradRowY = -9999.0f;
       for (size_t ki = 0; ki < cachedKeys_.size(); ++ki) {
         const auto& k = cachedKeys_[ki];
         const auto& ev = evalKeys_[ki];
         if (!ev.visible || !k.geo) continue;
 
-        // 2a. Grounded drop shadow & anchored 3D mechanical keycap skirt
+        // 2a. Anchored 3D mechanical keycap skirt (combines depth skirt + grounded drop shadow in 1 pass)
         if (k.skirtGeo) {
-          ctx.d2d->SetTransform(D2D1::Matrix3x2F::Translation(0.0f, 3.6f) * ev.skirtMat);
-          brush->SetColor(D2D1::ColorF(2.0f / 255.0f, 5.0f / 255.0f, 12.0f / 255.0f, 0.42f * ev.elemOp));
-          ctx.d2d->FillGeometry(k.skirtGeo.Get(), brush);
-
           ctx.d2d->SetTransform(ev.skirtMat);
-          Rgba skirtFill = MixColor(Rgba{5.0f / 255.0f, 9.0f / 255.0f, 20.0f / 255.0f, 1.0f}, activeSkirtCol, ev.flash);
-          brush->SetColor(ToD2D(skirtFill, 0.88f * ev.elemOp));
+          Rgba skirtFill = MixColor(Rgba{4.0f / 255.0f, 7.0f / 255.0f, 16.0f / 255.0f, 1.0f}, activeSkirtCol, ev.flash);
+          brush->SetColor(ToD2D(skirtFill, 0.90f * ev.elemOp));
           ctx.d2d->FillGeometry(k.skirtGeo.Get(), brush);
-          brush->SetColor(D2D1::ColorF(2.0f / 255.0f, 4.0f / 255.0f, 10.0f / 255.0f, 0.85f * ev.elemOp));
-          ctx.d2d->DrawGeometry(k.skirtGeo.Get(), brush, 0.9f, strokeStyle);
         }
 
         // 2b. Depressing keycap face with smoked obsidian / anodized crystal vertical gradients
         ctx.d2d->SetTransform(ev.itemMat);
         if (idleGradBrush_) {
-          idleGradBrush_->SetStartPoint(D2D1::Point2F(0.0f, k.y));
-          idleGradBrush_->SetEndPoint(D2D1::Point2F(0.0f, k.y + InputHudModel::kKeyH));
+          if (std::abs(k.y - lastGradRowY) > 0.5f) {
+            lastGradRowY = k.y;
+            idleGradBrush_->SetStartPoint(D2D1::Point2F(0.0f, k.y));
+            idleGradBrush_->SetEndPoint(D2D1::Point2F(0.0f, k.y + InputHudModel::kKeyH));
+          }
           idleGradBrush_->SetOpacity(glassAlpha * ev.elemOp);
           ctx.d2d->FillGeometry(k.geo.Get(), idleGradBrush_.Get());
         } else {
@@ -587,11 +586,16 @@ class InputHudModule : public IOverlayModule {
           }
         }
 
-        // 2c. Inner machined glass bevel highlight
+        // 2c. Inner machined glass bevel highlight + bottom chamfer shadow relief
         if (k.innerGeo) {
-          brush->SetColor(D2D1::ColorF(1.0f, 1.0f, 1.0f, (0.14f + 0.44f * ev.flash) * ev.elemOp));
+          brush->SetColor(D2D1::ColorF(1.0f, 1.0f, 1.0f, (design::kSpecIdleAlpha + (design::kSpecActiveAlpha - design::kSpecIdleAlpha) * ev.flash) * ev.elemOp));
           ctx.d2d->DrawGeometry(k.innerGeo.Get(), brush, 0.95f, strokeStyle);
         }
+        brush->SetColor(d2dkit::DesignColor(design::kShadowRgb, design::kBottomReliefAlpha * ev.elemOp));
+        ctx.d2d->DrawLine(
+            D2D1::Point2F(k.x - g.halfSkew + 5.0f, k.y + InputHudModel::kKeyH - 1.2f),
+            D2D1::Point2F(k.x + k.w - g.halfSkew - 5.0f, k.y + InputHudModel::kKeyH - 1.2f),
+            brush, 1.0f, strokeStyle);
 
         // 2d. Tight 1.1px dark keyline contrast + crisp primary rim stroke + top-left accent tick
         brush->SetColor(D2D1::ColorF(3.0f / 255.0f, 6.0f / 255.0f, 14.0f / 255.0f, 0.78f * ev.elemOp));
@@ -622,13 +626,9 @@ class InputHudModule : public IOverlayModule {
         } else if (k.labelGeo) {
           D2D1_MATRIX_3X2_F glyphMat =
               D2D1::Matrix3x2F::Translation(k.cx - k.labelCenterX, k.cy - k.labelCenterY) * skewText;
-          if (ev.flash < 0.72f) {
+          if (ev.flash < 0.72f && ev.elemOp >= 0.42f) {
             ctx.d2d->SetTransform(D2D1::Matrix3x2F::Translation(0.0f, 0.9f) * glyphMat);
             brush->SetColor(D2D1::ColorF(2.0f / 255.0f, 5.0f / 255.0f, 12.0f / 255.0f, 0.72f * (1.0f - ev.flash) * ev.elemOp));
-            ctx.d2d->FillGeometry(k.labelGeo.Get(), brush);
-          } else {
-            ctx.d2d->SetTransform(D2D1::Matrix3x2F::Translation(0.0f, -0.6f) * glyphMat);
-            brush->SetColor(D2D1::ColorF(1.0f, 1.0f, 1.0f, 0.25f * ev.flash * ev.elemOp));
             ctx.d2d->FillGeometry(k.labelGeo.Get(), brush);
           }
           ctx.d2d->SetTransform(glyphMat);
@@ -784,16 +784,16 @@ class InputHudModule : public IOverlayModule {
               brush, 1.1f, strokeStyle);
         }
       }
-      if (g.showMouse && anyLitMouse) {
-        if (mEval[2].visible && mEval[2].flash > 0.08f) {
+      if (g.showMouse) {
+        if (mEval[2].visible && mEval[2].elemOp > 0.01f) {
           ctx.d2d->SetTransform(mEval[2].itemMat);
-          brush->SetColor(D2D1::ColorF(1.0f, 1.0f, 1.0f, 0.72f * mEval[2].flash * mEval[2].elemOp));
-          ctx.d2d->DrawLine(D2D1::Point2F(26.0f, 16.0f), D2D1::Point2F(46.0f, 11.0f), brush, 1.15f, strokeStyle);
+          brush->SetColor(D2D1::ColorF(1.0f, 1.0f, 1.0f, (0.18f + 0.62f * mEval[2].flash) * mEval[2].elemOp));
+          ctx.d2d->DrawLine(D2D1::Point2F(24.0f, 18.0f), D2D1::Point2F(46.0f, 11.0f), brush, 1.15f, strokeStyle);
         }
-        if (mEval[3].visible && mEval[3].flash > 0.08f) {
+        if (mEval[3].visible && mEval[3].elemOp > 0.01f) {
           ctx.d2d->SetTransform(mEval[3].itemMat);
-          brush->SetColor(D2D1::ColorF(1.0f, 1.0f, 1.0f, 0.72f * mEval[3].flash * mEval[3].elemOp));
-          ctx.d2d->DrawLine(D2D1::Point2F(66.0f, 11.0f), D2D1::Point2F(86.0f, 16.0f), brush, 1.15f, strokeStyle);
+          brush->SetColor(D2D1::ColorF(1.0f, 1.0f, 1.0f, (0.18f + 0.62f * mEval[3].flash) * mEval[3].elemOp));
+          ctx.d2d->DrawLine(D2D1::Point2F(66.0f, 11.0f), D2D1::Point2F(88.0f, 18.0f), brush, 1.15f, strokeStyle);
         }
       }
       if (g.showMouse && cfg.showMove) {
@@ -960,29 +960,18 @@ class InputHudModule : public IOverlayModule {
     }
   }
 
-  static uint32_t PackRgb(const Rgba& c) {
-    auto b = [](float v) -> uint32_t { return static_cast<uint32_t>(std::clamp(static_cast<int>(std::round(v * 255.0f)), 0, 255)); };
-    return (b(c.r) << 16) | (b(c.g) << 8) | b(c.b);
-  }
+  static uint32_t PackRgb(const Rgba& c) { return d2dkit::PackRgb(c); }
 
   void EnsureBloomBrush(ID2D1DeviceContext* d2d, const Rgba& accent) {
     uint32_t key = PackRgb(accent) | 0xFF000000u;
     if (bloomBrush_ && key == cachedBloomRgb_) return;
     cachedBloomRgb_ = key;
-    bloomBrush_.Reset();
     Rgba hotCore = MixColor(accent, Rgba{1.0f, 1.0f, 1.0f, 1.0f}, 0.42f);
-    D2D1_GRADIENT_STOP stops[4] = {
-        {0.00f, ToD2D(hotCore, 0.62f)},
-        {0.30f, ToD2D(accent, 0.36f)},
-        {0.62f, ToD2D(accent, 0.12f)},
-        {1.00f, ToD2D(accent, 0.00f)},
-    };
-    Microsoft::WRL::ComPtr<ID2D1GradientStopCollection> stopCol;
-    if (SUCCEEDED(d2d->CreateGradientStopCollection(stops, 4, &stopCol))) {
-      d2d->CreateRadialGradientBrush(
-          D2D1::RadialGradientBrushProperties(D2D1::Point2F(0, 0), D2D1::Point2F(0, 0), 32.0f, 32.0f),
-          stopCol.Get(), &bloomBrush_);
-    }
+    d2dkit::MakeRadialGrad(
+        d2d, D2D1::Point2F(0, 0), 32.0f, 32.0f,
+        {{0.00f, ToD2D(hotCore, 0.62f)}, {0.30f, ToD2D(accent, 0.36f)},
+         {0.62f, ToD2D(accent, 0.12f)}, {1.00f, ToD2D(accent, 0.00f)}},
+        bloomBrush_);
   }
 
   void EnsureSurfaceBrushes(ID2D1DeviceContext* d2d, const Rgba& idleBg, const Rgba& pressBg, bool hrActive) {
@@ -990,45 +979,33 @@ class InputHudModule : public IOverlayModule {
     uint32_t idleKey = PackRgb(idleBg) | 0xFF000000u;
     if (!idleGradBrush_ || idleKey != cachedIdleGradKey_) {
       cachedIdleGradKey_ = idleKey;
-      idleGradBrush_.Reset();
-      Rgba topCol = MixColor(idleBg, ParseHexColor("#1e293b"), 0.35f);
-      Rgba botCol = ParseHexColor("#04070f");
-      D2D1_GRADIENT_STOP stops[3] = {
-          {0.00f, ToD2D(topCol, 1.0f)},
-          {0.50f, ToD2D(idleBg, 1.0f)},
-          {1.00f, ToD2D(botCol, 1.0f)},
-      };
-      Microsoft::WRL::ComPtr<ID2D1GradientStopCollection> sc;
-      if (SUCCEEDED(d2d->CreateGradientStopCollection(stops, 3, &sc))) {
-        d2d->CreateLinearGradientBrush(
-            D2D1::LinearGradientBrushProperties(D2D1::Point2F(0, 0), D2D1::Point2F(0, 40)),
-            sc.Get(), &idleGradBrush_);
-      }
+      Rgba topCol = MixColor(idleBg, ParseHexColor(design::kObsidianTopHex), 0.42f);
+      Rgba botCol = ParseHexColor(design::kObsidianBotHex);
+      d2dkit::MakeLinearGrad(
+          d2d, D2D1::Point2F(0, 0), D2D1::Point2F(0, 40),
+          {{0.00f, ToD2D(topCol, 1.0f)}, {0.50f, ToD2D(idleBg, 1.0f)}, {1.00f, ToD2D(botCol, 1.0f)}},
+          idleGradBrush_);
     }
 
     uint32_t pressKey = PackRgb(pressBg) | (hrActive ? 0xFE000000u : 0xFF000000u);
     if (!pressGradBrush_ || pressKey != cachedPressGradKey_) {
       cachedPressGradKey_ = pressKey;
-      pressGradBrush_.Reset();
       bool nearWhite = (!hrActive && pressBg.r > 0.92f && pressBg.g > 0.92f && pressBg.b > 0.92f);
-      D2D1_GRADIENT_STOP pStops[4]{};
       if (nearWhite) {
-        pStops[0] = {0.00f, ToD2D(ParseHexColor("#ffffff"), 1.0f)};
-        pStops[1] = {0.22f, ToD2D(ParseHexColor("#f1f5f9"), 1.0f)};
-        pStops[2] = {0.78f, ToD2D(ParseHexColor("#cbd5e1"), 1.0f)};
-        pStops[3] = {1.00f, ToD2D(ParseHexColor("#94a3b8"), 1.0f)};
+        d2dkit::MakeLinearGrad(
+            d2d, D2D1::Point2F(0, 0), D2D1::Point2F(0, 40),
+            {{0.00f, ToD2D(ParseHexColor("#ffffff"), 1.0f)}, {0.22f, ToD2D(ParseHexColor("#f1f5f9"), 1.0f)},
+             {0.78f, ToD2D(ParseHexColor("#cbd5e1"), 1.0f)}, {1.00f, ToD2D(ParseHexColor("#94a3b8"), 1.0f)}},
+            pressGradBrush_);
       } else {
         Rgba darkEdge = ParseHexColor("#070b18");
-        pStops[0] = {0.00f, ToD2D(MixColor(pressBg, Rgba{1.0f, 1.0f, 1.0f, 1.0f}, 0.46f), 1.0f)};
-        pStops[1] = {0.22f, ToD2D(MixColor(pressBg, Rgba{1.0f, 1.0f, 1.0f, 1.0f}, 0.14f), 1.0f)};
-        pStops[2] = {0.78f, ToD2D(pressBg, 1.0f)};
-        pStops[3] = {1.00f, ToD2D(MixColor(pressBg, darkEdge, 0.36f), 1.0f)};
-      }
-      Microsoft::WRL::ComPtr<ID2D1GradientStopCollection> psc;
-      if (SUCCEEDED(d2d->CreateGradientStopCollection(pStops, 4, &psc))) {
-        d2d->CreateLinearGradientBrush(
-            D2D1::LinearGradientBrushProperties(D2D1::Point2F(0, 0), D2D1::Point2F(0, 40)),
-            psc.Get(), &pressGradBrush_);
+        d2dkit::MakeLinearGrad(
+            d2d, D2D1::Point2F(0, 0), D2D1::Point2F(0, 40),
+            {{0.00f, ToD2D(MixColor(pressBg, Rgba{1.0f, 1.0f, 1.0f, 1.0f}, 0.46f), 1.0f)},
+             {0.22f, ToD2D(MixColor(pressBg, Rgba{1.0f, 1.0f, 1.0f, 1.0f}, 0.14f), 1.0f)},
+             {0.78f, ToD2D(pressBg, 1.0f)},
+             {1.00f, ToD2D(MixColor(pressBg, darkEdge, 0.36f), 1.0f)}},
+            pressGradBrush_);
       }
     }
   }

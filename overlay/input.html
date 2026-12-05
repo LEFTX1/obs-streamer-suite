@@ -4,2009 +4,317 @@
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width,initial-scale=1" />
 <title>键鼠实时映射工作台 · OBS Streamer Suite</title>
-<link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2064%2064%22%20width%3D%2264%22%20height%3D%2264%22%3E%3Crect%20x%3D%222%22%20y%3D%222%22%20width%3D%2260%22%20height%3D%2260%22%20rx%3D%2215%22%20fill%3D%22%230d111d%22%20stroke%3D%22%2322d3ee%22%20stroke-opacity%3D%220.45%22%20stroke-width%3D%222%22%2F%3E%3Crect%20x%3D%2224%22%20y%3D%2213%22%20width%3D%2216%22%20height%3D%2216%22%20rx%3D%224%22%20fill%3D%22%2322d3ee%22%2F%3E%3Crect%20x%3D%2227%22%20y%3D%2216%22%20width%3D%2210%22%20height%3D%223%22%20rx%3D%221.5%22%20fill%3D%22%23ecfeff%22%20fill-opacity%3D%220.85%22%2F%3E%3Crect%20x%3D%2210%22%20y%3D%2234%22%20width%3D%2213.5%22%20height%3D%2216%22%20rx%3D%224%22%20fill%3D%22%231e293b%22%20stroke%3D%22%2364748b%22%20stroke-width%3D%222%22%2F%3E%3Crect%20x%3D%2213%22%20y%3D%2237%22%20width%3D%227.5%22%20height%3D%222.6%22%20rx%3D%221.3%22%20fill%3D%22%2394a3b8%22%2F%3E%3Crect%20x%3D%2225.25%22%20y%3D%2234%22%20width%3D%2213.5%22%20height%3D%2216%22%20rx%3D%224%22%20fill%3D%22%231e293b%22%20stroke%3D%22%2364748b%22%20stroke-width%3D%222%22%2F%3E%3Crect%20x%3D%2228.25%22%20y%3D%2237%22%20width%3D%227.5%22%20height%3D%222.6%22%20rx%3D%221.3%22%20fill%3D%22%2394a3b8%22%2F%3E%3Crect%20x%3D%2240.5%22%20y%3D%2234%22%20width%3D%2213.5%22%20height%3D%2216%22%20rx%3D%224%22%20fill%3D%22%231e293b%22%20stroke%3D%22%2364748b%22%20stroke-width%3D%222%22%2F%3E%3Crect%20x%3D%2243.5%22%20y%3D%2237%22%20width%3D%227.5%22%20height%3D%222.6%22%20rx%3D%221.3%22%20fill%3D%22%2394a3b8%22%2F%3E%3C%2Fsvg%3E" />
+<link rel="icon" type="image/svg+xml" href="/assets/logo-stage.svg" />
 <link rel="alternate icon" href="/favicon.ico" />
 <!--INPUT_CONFIG-->
+<link rel="stylesheet" href="/shared/studio.css" />
+<script src="/shared/design-tokens.js"></script>
+<script src="/shared/core.js"></script>
+<script src="/shared/widgets.js"></script>
 <script>
-  if (/(?:^\?|&)(?:obs|clean)=1(?:&|$)/.test(location.search)) {
-    document.documentElement.classList.add('obs-clean');
-  }
+  if (/(?:^\?|&)(?:obs|clean)=1(?:&|$)/.test(location.search)) document.documentElement.classList.add('obs-clean');
 </script>
 <style>
   :root {
-    --panel-bg: rgba(13, 17, 29, 0.95);
-    --border-subtle: rgba(148, 163, 184, 0.16);
-    --accent: #38bdf8;
-    --press-bg: #ffffff;
-    --press-bg-eff: #ffffff;
-    --press-fg: #07101d;
-    --press-fg-eff: #07101d;
-    --press-stroke: #ffffff;
-    --idle-rgb: 4, 8, 16;
-    --idle-fill: 0.08;
-    --idle-fg: #ffffff;
-    --idle-stroke: rgba(255, 255, 255, 0.96);
-    --border-w: 1.5;
-    --glow-px: 10px;
-    --glow-spread: 6px;
-    --glow-op: 0.72;
-    --glow-far-op: 0.28;
-    --idle-glow-op: 0.24;
-    --idle-halo-far-op: 0.09;
-    --bloom-op: 0.76;
-    --idle-bloom-op: 0.16;
-    --beat-dur: 0.85s;
-    --apm-border: rgba(56, 189, 248, 0.45);
-    --idle-op: 0.62;
-    --mouse-body-op: 0.50;
-    --mouse-body-idle-op: 0.25;
-    --fade-ms: 75ms;
-  }
-
-  * { box-sizing: border-box; }
-
-  html, body {
-    margin: 0;
-    padding: 0;
-    width: 100%;
-    height: 100%;
-    overflow: hidden;
-    background: radial-gradient(circle at 22% 18%, #10172b 0%, #070910 68%);
-    color: #e2e8f0;
-    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "PingFang SC", "Microsoft YaHei", sans-serif;
-    user-select: none;
-  }
-
-  html.obs-clean,
-  html:has(body.obs-clean),
-  body.obs-clean,
-  body.obs-clean #workbench,
-  body.obs-clean #main-split {
-    background: transparent !important;
-    background-image: none !important;
-  }
-
-  #workbench {
-    width: 100%;
-    height: 100%;
-    display: flex;
-    flex-direction: column;
-  }
-
-  body.obs-clean #topbar,
-  body.obs-clean #sidebar,
-  body.obs-clean #stage-banner {
-    display: none !important;
-  }
-
-  #topbar {
-    height: 52px;
-    flex-shrink: 0;
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    padding: 0 16px;
-    background: rgba(10, 14, 24, 0.96);
-    border-bottom: 1px solid var(--border-subtle);
-    gap: 12px;
-  }
-
-  .brand {
-    display: flex;
-    align-items: center;
-    gap: 10px;
-    min-width: 0;
-  }
-
-  .brand-badge {
-    width: 28px;
-    height: 28px;
-    border-radius: 7px;
-    background: transparent;
-    display: grid;
-    place-items: center;
-    padding: 0;
-    flex-shrink: 0;
-  }
-
-  .brand-title {
-    font-size: 14px;
-    font-weight: 800;
-    color: #f8fafc;
-    white-space: nowrap;
-  }
-
-  .brand-sub {
-    font-size: 11px;
-    color: #94a3b8;
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
-  }
-
-  .top-actions {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    flex-shrink: 0;
-  }
-
-  .tb-btn {
-    height: 32px;
-    padding: 0 12px;
-    border-radius: 7px;
-    border: 1px solid rgba(148, 163, 184, 0.24);
-    background: rgba(30, 41, 59, 0.72);
-    color: #e2e8f0;
-    font-size: 12px;
-    font-weight: 700;
-    text-decoration: none;
-    cursor: pointer;
-    display: inline-flex;
-    align-items: center;
-    gap: 6px;
-    white-space: nowrap;
-    transition: border-color 0.16s, background 0.16s;
-  }
-
-  .tb-btn:hover {
-    border-color: rgba(56, 189, 248, 0.65);
-    background: rgba(30, 41, 59, 0.96);
-  }
-
-  .tb-btn.primary {
-    background: linear-gradient(135deg, #0284c7, #38bdf8);
-    border-color: transparent;
-    color: #06101d;
-  }
-
-  #main-split {
-    flex: 1;
-    display: flex;
-    min-height: 0;
-  }
-
-  #stage {
-    flex: 1;
-    position: relative;
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    justify-content: center;
-    overflow: hidden;
-    padding: 28px;
-    background-image:
-      linear-gradient(45deg, rgba(255, 255, 255, 0.022) 25%, transparent 25%),
-      linear-gradient(-45deg, rgba(255, 255, 255, 0.022) 25%, transparent 25%),
-      linear-gradient(45deg, transparent 75%, rgba(255, 255, 255, 0.022) 75%),
-      linear-gradient(-45deg, transparent 75%, rgba(255, 255, 255, 0.022) 75%);
-    background-size: 28px 28px;
-    background-position: 0 0, 0 14px, 14px -14px, -14px 0;
-  }
-
-  body.obs-clean #stage {
-    background: transparent !important;
-    background-image: none !important;
-    padding: 8px;
-    align-items: flex-start;
-    justify-content: flex-start;
-  }
-
-  #stage-banner {
-    position: absolute;
-    left: 16px;
-    right: 16px;
-    bottom: 14px;
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 12px;
-    padding: 8px 14px;
-    border-radius: 9px;
-    background: rgba(10, 15, 26, 0.90);
-    border: 1px solid rgba(148, 163, 184, 0.2);
-    font-size: 12px;
-    color: #cbd5e1;
-    backdrop-filter: blur(8px);
-  }
-
-  .status-badge {
-    display: inline-flex;
-    align-items: center;
-    gap: 7px;
-    font-weight: 700;
-  }
-
-  .status-dot {
-    width: 9px;
-    height: 9px;
-    border-radius: 50%;
-    background: #64748b;
-    flex-shrink: 0;
-  }
-
-  .status-dot.live {
-    background: #22c55e;
-    box-shadow: 0 0 8px rgba(34, 197, 94, 0.8);
-  }
-
-  .status-dot.warn {
-    background: #f59e0b;
-    box-shadow: 0 0 8px rgba(245, 158, 11, 0.8);
-  }
-
-  /* Pure vector HUD wrap: idleOpacity only dims unpressed keys; active keys snap to 100% */
-  #hud-wrap {
-    display: inline-flex;
-    flex-direction: column;
-    align-items: flex-start;
-    gap: 8px;
-    opacity: var(--master-op, 1);
-    transition: opacity 0.15s ease;
-  }
-
-  .theme-cyber-outline {
-    --idle-rgb: 4, 8, 16;
-    --idle-fg: #ffffff;
-    --idle-stroke: rgba(255, 255, 255, 0.96);
-  }
-  .theme-neon-purple {
-    --idle-rgb: 22, 10, 42;
-    --idle-fg: #f3e8ff;
-  }
-  .theme-yt-red {
-    --idle-rgb: 22, 8, 12;
-    --idle-fg: #fff1f2;
-  }
-  .theme-val-cyan {
-    --idle-rgb: 6, 20, 32;
-    --idle-fg: #e0f2fe;
-  }
-  .theme-glass-dark {
-    --idle-rgb: 12, 18, 30;
-    --idle-fg: #e2e8f0;
-    --idle-stroke: rgba(203, 213, 225, 0.78);
-  }
-
-  #hud-svg {
-    display: block;
-    overflow: visible;
-  }
-
-  @keyframes hud-hr-beat {
-    0%, 100% { opacity: 0.60; }
-    14% { opacity: 1; }
-    28% { opacity: 0.76; }
-    42% { opacity: 0.95; }
-  }
-
-  .v-key,
-  .m-item {
-    opacity: 1;
-    will-change: opacity;
-    transition: opacity 26ms ease-out;
-  }
-
-  .v-key.hud-static,
-  .m-item.hud-static {
-    transition: none !important;
-  }
-
-  .v-key.is-idle,
-  .m-item.is-idle {
-    opacity: var(--idle-op);
-    transition: opacity var(--decay-ms, 3000ms) cubic-bezier(0.32, 0.14, 0.48, 0.96);
-  }
-
-  #hud-svg.preview-idle-floor .v-key.is-idle,
-  #hud-svg.preview-idle-floor .m-item.is-idle {
-    transition: opacity 90ms ease !important;
-  }
-
-  .v-key.active,
-  .m-item.active,
-  .v-key.is-excited,
-  .m-item.is-excited {
-    opacity: 1 !important;
-    transition: opacity 26ms ease-out !important;
-  }
-
-  .m-item[data-code="MOUSE_BODY"].active,
-  .m-item[data-code="MOUSE_BODY"].is-excited {
-    opacity: var(--mouse-body-op, 0.50) !important;
-    transition: opacity 26ms ease-out !important;
-  }
-
-  .m-item[data-code="MOUSE_BODY"].is-idle {
-    opacity: var(--mouse-body-idle-op, 0.25);
-    transition: opacity var(--decay-ms, 3000ms) cubic-bezier(0.32, 0.14, 0.48, 0.96);
-  }
-
-  #hud-svg.preview-idle-floor .m-item[data-code="MOUSE_BODY"].is-idle {
-    transition: opacity 90ms ease !important;
-  }
-
-  #hud-wrap.preview-solid-100,
-  #hud-wrap.preview-solid-100 .v-key.is-idle,
-  #hud-wrap.preview-solid-100 .m-item.is-idle,
-  #hud-wrap.preview-solid-100 .m-item[data-code="MOUSE_BODY"].is-idle,
-  #hud-wrap.preview-solid-100 .m-item[data-code="MOUSE_BODY"].is-excited,
-  #hud-wrap.preview-solid-100 .m-item[data-code="MOUSE_BODY"].active {
-    opacity: 1 !important;
-    transition: opacity 90ms ease !important;
-  }
-
-  .v-bloom {
-    fill: url(#hud-glow-grad);
-    fill-opacity: var(--idle-bloom-op, 0.16);
-    pointer-events: none;
-    transition: fill-opacity var(--fade-ms) ease;
-  }
-
-  #hud-wrap.bpm-beating .v-key.active .v-bloom,
-  #hud-wrap.bpm-beating .v-key.is-excited .v-bloom,
-  #hud-wrap.bpm-beating .m-item.active .v-bloom,
-  #hud-wrap.bpm-beating .m-item.is-excited .v-bloom {
-    animation: hud-hr-beat var(--beat-dur, 0.85s) cubic-bezier(0.22, 1, 0.36, 1) infinite;
-  }
-
-  .v-key.is-idle .v-bloom,
-  .m-item.is-idle .v-bloom {
-    animation: none !important;
-  }
-
-  .v-key.active .v-bloom,
-  .m-item.active .v-bloom {
-    fill-opacity: var(--bloom-op, 0.76);
-  }
-
-  .v-halo-far {
-    fill: none;
-    stroke: var(--accent);
-    stroke-width: calc(var(--border-w) + var(--glow-spread, 6px) * 0.9 + 1.5px);
-    stroke-linejoin: bevel;
-    stroke-linecap: butt;
-    stroke-opacity: var(--idle-halo-far-op, 0.08);
-    pointer-events: none;
-    transition: stroke-opacity var(--fade-ms) ease;
-  }
-
-  .v-key.active .v-halo-far,
-  .m-item.active .v-halo-far {
-    stroke-opacity: var(--glow-far-op, 0.24);
-  }
-
-  .v-halo {
-    fill: none;
-    stroke: var(--accent);
-    stroke-width: calc(var(--border-w) + var(--glow-spread, 6px) * 0.45 + 1.0px);
-    stroke-linejoin: bevel;
-    stroke-linecap: butt;
-    stroke-opacity: var(--idle-glow-op, 0.18);
-    pointer-events: none;
-    transition: stroke-opacity var(--fade-ms) ease;
-  }
-
-  .v-key.active .v-halo,
-  .m-item.active .v-halo {
-    stroke-opacity: var(--glow-op, 0.62);
-  }
-
-  .v-casing {
-    fill: none;
-    stroke: rgba(3, 6, 14, 0.82);
-    stroke-width: calc(var(--border-w) + 1.1px);
-    stroke-linejoin: bevel;
-    pointer-events: none;
-  }
-
-  .v-shape {
-    fill: rgba(var(--idle-rgb), var(--idle-fill));
-    stroke: var(--idle-stroke);
-    stroke-width: var(--border-w);
-    stroke-linejoin: round;
-    stroke-linecap: round;
-    transition: fill var(--fade-ms) ease, stroke var(--fade-ms) ease;
-  }
-
-  .v-label {
-    fill: var(--idle-fg);
-    stroke: rgba(0, 0, 0, 0.90);
-    stroke-width: 2.6;
-    stroke-linejoin: round;
-    paint-order: stroke fill;
-    font-family: "Bahnschrift", "DIN Condensed", "Rajdhani", "Segoe UI Variable Display", "Segoe UI", sans-serif;
-    font-weight: 700;
-    letter-spacing: 0.5px;
-    pointer-events: none;
-    transition: fill var(--fade-ms) ease;
-  }
-
-  .v-space-bar {
-    fill: var(--idle-fg);
-    stroke: rgba(0, 0, 0, 0.85);
-    stroke-width: 1.5;
-    paint-order: stroke fill;
-    opacity: 0.92;
-    pointer-events: none;
-    transition: fill var(--fade-ms) ease;
-  }
-
-  .v-key.active .v-shape,
-  .m-item.active .v-shape {
-    fill: var(--press-bg-eff) !important;
-    stroke: var(--press-stroke) !important;
-  }
-
-  .v-key.active .v-label,
-  .v-key.active .v-space-bar {
-    fill: var(--press-fg-eff) !important;
-    stroke: none !important;
-  }
-
-  .m-seam {
-    fill: none;
-    stroke: var(--idle-stroke);
-    stroke-width: 1;
-    opacity: 0.34;
-    pointer-events: none;
-  }
-
-  .wheel-dir {
-    opacity: 0;
-    fill: var(--accent);
-    transition: opacity 85ms ease;
-    pointer-events: none;
-  }
-
-  .wheel-dir.active {
-    opacity: 1;
-    fill: #ffffff;
-    stroke: var(--accent);
-    stroke-width: 1.4;
-  }
-
-  #mouse-move-ring {
-    fill: none;
-    stroke: var(--idle-stroke);
-    stroke-width: 1;
-    opacity: 0.25;
-    vector-effect: non-scaling-stroke;
-  }
-
-  #mouse-vector-dot {
-    fill: var(--accent);
-    opacity: 0;
-    transition: opacity 140ms ease;
-  }
-
-  #mouse-vector-dot.moving {
-    opacity: 0.95;
-  }
-
-  #apm-pill {
-    display: inline-flex;
-    align-items: center;
-    gap: 10px;
-    margin-left: 16px;
-    padding: 3px 10px;
-    border-radius: 3px;
-    background: rgba(8, 12, 22, 0.76);
-    border: 1px solid var(--apm-border, rgba(56, 189, 248, 0.45));
-    color: #f8fafc;
-    font-family: "Bahnschrift", "Segoe UI", sans-serif;
-    font-size: 11px;
-    font-weight: 700;
-    letter-spacing: 0.7px;
-  }
-
-  #apm-pill.hidden {
-    display: none;
-  }
-
-  #apm-pill b {
-    color: var(--accent);
-    font-variant-numeric: tabular-nums;
-  }
-
-  /* Sidebar controls */
-  #sidebar {
-    width: 344px;
-    flex-shrink: 0;
-    background: var(--panel-bg);
-    border-left: 1px solid var(--border-subtle);
-    overflow-y: auto;
-    padding: 14px 16px 28px;
-    display: flex;
-    flex-direction: column;
-    gap: 15px;
-  }
-
-  .sec {
-    display: flex;
-    flex-direction: column;
-    gap: 9px;
-    padding-bottom: 13px;
-    border-bottom: 1px solid rgba(148, 163, 184, 0.12);
-  }
-
-  .sec-title {
-    font-size: 12px;
-    font-weight: 800;
-    color: #94a3b8;
-    text-transform: uppercase;
-    letter-spacing: 0.6px;
-  }
-
-  .sec-head-row {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 8px;
-  }
-
-  .preview-solid-btn {
-    height: 24px;
-    padding: 0 9px;
-    border-radius: 999px;
-    border: 1px solid rgba(148, 163, 184, 0.28);
-    background: rgba(30, 41, 59, 0.62);
-    color: #cbd5e1;
-    font-size: 11px;
-    font-weight: 700;
-    cursor: pointer;
-    display: inline-flex;
-    align-items: center;
-    gap: 4px;
-    white-space: nowrap;
-    transition: border-color 0.15s, background 0.15s, color 0.15s, box-shadow 0.15s;
-  }
-
-  .preview-solid-btn:hover {
-    border-color: rgba(56, 189, 248, 0.58);
-    color: #f0f9ff;
-  }
-
-  .preview-solid-btn.active {
-    border-color: #38bdf8;
-    background: rgba(14, 165, 233, 0.26);
-    color: #e0f2fe;
-    box-shadow: 0 0 10px rgba(56, 189, 248, 0.32);
-  }
-
-  .chip-grid {
-    display: grid;
-    grid-template-columns: repeat(2, 1fr);
-    gap: 7px;
-  }
-
-  .chip {
-    padding: 8px 10px;
-    border-radius: 7px;
-    border: 1px solid rgba(148, 163, 184, 0.22);
-    background: rgba(30, 41, 59, 0.48);
-    color: #cbd5e1;
-    font-size: 12px;
-    font-weight: 700;
-    cursor: pointer;
-    text-align: center;
-    transition: border-color 0.15s, background 0.15s, color 0.15s;
-  }
-
-  .chip.active {
-    border-color: #38bdf8;
-    background: rgba(14, 165, 233, 0.22);
-    color: #f0f9ff;
-  }
-
-  .ctrl-row {
-    display: flex;
-    flex-direction: column;
-    gap: 4px;
-  }
-
-  .ctrl-label {
-    display: flex;
-    justify-content: space-between;
-    font-size: 12px;
-    color: #cbd5e1;
-    font-weight: 600;
-  }
-
-  .ctrl-val {
-    color: #38bdf8;
-    font-variant-numeric: tabular-nums;
-  }
-
-  input[type="range"] {
-    width: 100%;
-    accent-color: #38bdf8;
-    cursor: pointer;
-  }
-
-  .color-pair {
-    display: grid;
-    grid-template-columns: repeat(3, 1fr);
-    gap: 8px;
-  }
-
-  .color-item {
-    display: flex;
-    flex-direction: column;
-    gap: 4px;
-    font-size: 11px;
-    color: #94a3b8;
-  }
-
-  .color-item input[type="color"] {
-    width: 100%;
-    height: 30px;
-    border: 1px solid rgba(148, 163, 184, 0.25);
-    border-radius: 6px;
-    background: transparent;
-    cursor: pointer;
-    padding: 2px;
-  }
-
-  .toggle-row {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    font-size: 12px;
-    color: #e2e8f0;
-    padding: 3px 0;
-    cursor: pointer;
-  }
-
-  .hint-box {
-    border-radius: 8px;
-    padding: 10px 12px;
-    background: rgba(15, 23, 42, 0.72);
-    border: 1px solid rgba(56, 189, 248, 0.24);
-    font-size: 11.5px;
-    line-height: 1.55;
-    color: #94a3b8;
-  }
-
-  .hint-box code {
-    color: #bae6fd;
-    background: rgba(30, 41, 59, 0.8);
-    padding: 1px 5px;
-    border-radius: 4px;
-  }
-
-  #toast {
-    position: fixed;
-    left: 50%;
-    bottom: 62px;
-    transform: translateX(-50%);
-    padding: 8px 16px;
-    border-radius: 999px;
-    background: rgba(15, 23, 42, 0.96);
-    border: 1px solid rgba(56, 189, 248, 0.55);
-    color: #e0f2fe;
-    font-size: 12px;
-    font-weight: 700;
-    z-index: 90;
-    opacity: 0;
-    pointer-events: none;
-    transition: opacity 0.18s ease;
-  }
-
-  #toast.show { opacity: 1; }
-
-  @media (max-width: 900px) {
-    #main-split { flex-direction: column; }
-    #sidebar { width: 100%; border-left: none; border-top: 1px solid var(--border-subtle); max-height: 46%; }
-  }
+    --accent: #38bdf8; --press-bg: #ffffff; --press-bg-eff: #ffffff; --press-fg: #07101d; --press-fg-eff: #07101d; --press-stroke: #ffffff;
+    --idle-rgb: 4, 8, 16; --idle-fill: 0.08; --idle-fg: #ffffff; --idle-stroke: rgba(255,255,255,0.96); --border-w: 1.5;
+    --glow-spread: 6px; --glow-op: 0.72; --glow-far-op: 0.28; --idle-glow-op: 0.24; --idle-halo-far-op: 0.09;
+    --bloom-op: 0.76; --idle-bloom-op: 0.16; --beat-dur: 0.85s; --apm-border: rgba(56,189,248,0.45);
+    --idle-op: 0.62; --mouse-body-op: 0.50; --mouse-body-idle-op: 0.25; --fade-ms: 75ms; --decay-ms: 3000ms;
+  }
+  html, body { margin: 0; padding: 0; width: 100%; height: 100%; overflow: hidden; background: radial-gradient(circle at 22% 18%, #10172b 0%, #070910 68%); color: #e2e8f0; font-family: var(--font-ui); user-select: none; }
+  html.obs-clean, body.obs-clean, body.obs-clean #workbench, body.obs-clean #main-split { background: transparent !important; background-image: none !important; }
+  #workbench { width: 100%; height: 100%; display: flex; flex-direction: column; }
+  #topbar { height: 52px; flex-shrink: 0; display: flex; align-items: center; justify-content: space-between; padding: 0 16px; background: rgba(10,14,24,0.96); border-bottom: 1px solid var(--border-subtle); gap: 12px; }
+  .brand-title { font-size: 14px; font-weight: 800; color: #f8fafc; }
+  .brand-sub { font-size: 11px; color: #94a3b8; }
+  .top-actions { display: flex; align-items: center; gap: 7px; flex-wrap: wrap; }
+  #main-split { flex: 1; min-height: 0; display: flex; }
+  #stage { flex: 1; position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 24px; overflow: hidden; }
+  body.obs-clean #stage { align-items: flex-start; justify-content: flex-start; padding: 14px; }
+  #stage-banner { position: absolute; left: 16px; right: 16px; bottom: 14px; display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 8px 12px; border-radius: 10px; background: rgba(10,14,24,0.9); border: 1px solid var(--border-subtle); font-size: 12px; }
+  .status-badge { display: inline-flex; align-items: center; gap: 7px; }
+  .status-dot { width: 8px; height: 8px; border-radius: 50%; background: #ef4444; }
+  .status-dot.live { background: #22c55e; box-shadow: 0 0 8px rgba(34,197,94,0.8); }
+  .status-dot.warn { background: #f59e0b; box-shadow: 0 0 8px rgba(245,158,11,0.8); }
+  #apm-pill { display: inline-flex; align-items: center; gap: 10px; margin-left: 16px; padding: 3px 10px; border-radius: 999px; background: rgba(8,12,22,0.82); border: 1px solid var(--apm-border); font-size: 12px; font-weight: 800; font-family: var(--font-mono); }
+  #apm-pill.hidden { display: none !important; }
+  #sidebar { width: 320px; background: rgba(13,17,29,0.96); border-left: 1px solid var(--border-subtle); padding: 14px; overflow-y: auto; display: flex; flex-direction: column; gap: 14px; }
+  .sec { display: flex; flex-direction: column; gap: 8px; padding-bottom: 12px; border-bottom: 1px solid rgba(148,163,184,0.12); }
+  .sec-title { font-size: 11.5px; font-weight: 800; color: #94a3b8; text-transform: uppercase; letter-spacing: 0.5px; }
+  .sec-head-row { display: flex; justify-content: space-between; align-items: center; }
+  .chip-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 6px; }
+  .color-pair { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; font-size: 11px; color: #cbd5e1; }
+  .color-item { display: flex; flex-direction: column; align-items: center; gap: 4px; }
+  input[type="range"] { width: 100%; accent-color: #38bdf8; }
 </style>
 </head>
 <body>
   <div id="workbench">
     <header id="topbar">
-      <div class="brand">
-        <div class="brand-badge" aria-hidden="true"><svg width="28" height="28" viewBox="0 0 64 64"><rect x="2" y="2" width="60" height="60" rx="15" fill="#0d111d" stroke="#22d3ee" stroke-opacity="0.45" stroke-width="2"/><rect x="24" y="13" width="16" height="16" rx="4" fill="#22d3ee"/><rect x="27" y="16" width="10" height="3" rx="1.5" fill="#ecfeff" fill-opacity="0.85"/><rect x="10" y="34" width="13.5" height="16" rx="4" fill="#1e293b" stroke="#64748b" stroke-width="2"/><rect x="13" y="37" width="7.5" height="2.6" rx="1.3" fill="#94a3b8"/><rect x="25.25" y="34" width="13.5" height="16" rx="4" fill="#1e293b" stroke="#64748b" stroke-width="2"/><rect x="28.25" y="37" width="7.5" height="2.6" rx="1.3" fill="#94a3b8"/><rect x="40.5" y="34" width="13.5" height="16" rx="4" fill="#1e293b" stroke="#64748b" stroke-width="2"/><rect x="43.5" y="37" width="7.5" height="2.6" rx="1.3" fill="#94a3b8"/></svg></div>
-        <div>
-          <div class="brand-title">原生 Raw Input 键鼠实时映射 · 纯矢量 HUD 版</div>
-          <div class="brand-sub">100% SVG 矢量渲染（无位图拉伸模糊）· OBS 填 <code>/input?obs=1</code></div>
-        </div>
-      </div>
+      <div><div class="brand-title">原生 Raw Input 键鼠实时映射 · Obsidian Titanium v5</div><div class="brand-sub">与伴侣端共用设计规格 · OBS 填 <code>/input?obs=1</code></div></div>
       <div class="top-actions">
-        <a class="tb-btn" href="/">💓 心率</a>
-        <a class="tb-btn" href="/cam">📷 主摄</a>
-        <a class="tb-btn" href="/cam?slot=hand">🖱 副摄</a>
-        <a class="tb-btn" href="/gear">⚙ 外设</a>
-        <a class="tb-btn" href="/stage">🧩 伴侣全屏层</a>
-        <button type="button" class="tb-btn" id="btn-stealth-preset" title="镂空淡化+紧凑缩放，最大程度不挡游戏视野">👁 防挡透底模式</button>
-        <button type="button" class="tb-btn" id="btn-test-burst">⚡ 模拟连按测试</button>
+        <a class="tb-btn" href="/">💓 心率</a><a class="tb-btn" href="/cam">📷 主摄</a><a class="tb-btn" href="/cam?slot=hand">🖱 副摄</a><a class="tb-btn" href="/gear">⚙ 外设</a><a class="tb-btn" href="/stage">🧩 伴侣全屏层</a>
+        <button type="button" class="tb-btn" id="btn-stealth-preset">👁 防挡透底</button>
+        <button type="button" class="tb-btn" id="btn-test-burst">⚡ 模拟连按</button>
         <button type="button" class="tb-btn primary" id="btn-copy-obs">📋 复制 OBS 透明链接</button>
       </div>
     </header>
-
     <div id="main-split">
       <main id="stage">
         <div id="hud-wrap" class="theme-cyber-outline">
           <svg id="hud-svg" xmlns="http://www.w3.org/2000/svg" shape-rendering="geometricPrecision" text-rendering="geometricPrecision"></svg>
-          <div id="apm-pill" class="hidden">
-            <span>KPS <b id="val-kps">0</b></span>
-            <span>·</span>
-            <span>APM <b id="val-apm">0</b></span>
-          </div>
+          <canvas id="input-fx-canvas"></canvas>
+          <div id="apm-pill" class="hidden"><span>KPS <b id="val-kps">0</b></span><span>·</span><span>APM <b id="val-apm">0</b></span></div>
         </div>
-
         <div id="stage-banner">
-          <div class="status-badge">
-            <span class="status-dot" id="agent-dot"></span>
-            <span id="agent-status-text">正在检测原生键鼠采集代理状态...</span>
-          </div>
-          <div style="display:flex;align-items:center;gap:8px;flex-shrink:0;">
-            <button type="button" class="tb-btn" id="btn-copy-agent-cmd" style="display:none;height:26px;font-size:11px;">📋 复制 Win+R 启动采集命令</button>
-            <span id="banner-hint" style="color:#94a3b8;font-size:11px;">在空白画布按键/点击可预览亮灯</span>
-          </div>
+          <div class="status-badge"><span class="status-dot" id="agent-dot"></span><span id="agent-status-text">检测原生采集代理中...</span></div>
+          <div><button type="button" class="tb-btn" id="btn-copy-agent-cmd" style="display:none;height:26px;">📋 复制启动命令</button><span id="banner-hint" style="color:#94a3b8;font-size:11px;margin-left:8px;">在画布按键/点击可预览亮灯</span></div>
         </div>
       </main>
-
       <aside id="sidebar">
         <div class="sec">
-          <div class="sec-head-row">
-            <div class="sec-title">按键布局预设</div>
-            <button type="button" class="preview-solid-btn" id="btn-preview-solid" aria-pressed="false" title="仅在当前工作台画布以 100% 透明度常亮显示全部键鼠，方便查看预设/调尺寸（不影响 OBS 与真实透明度设置）">👁 100% 预览: 关</button>
-          </div>
-          <div class="chip-grid" id="layout-grid">
-            <button type="button" class="chip active" data-layout="wasd-minimal">极简 FPS (斜切)</button>
-            <button type="button" class="chip" data-layout="ultra-slim">极窄双行条 (最省屏)</button>
-            <button type="button" class="chip" data-layout="ow-combat">竞技全技能</button>
-            <button type="button" class="chip" data-layout="moba-skill">MOBA / 动作</button>
-            <button type="button" class="chip" data-layout="compact-keys">纯键盘精简</button>
-          </div>
+          <div class="sec-head-row"><div class="sec-title">按键布局预设</div><button type="button" class="chip" id="btn-preview-solid" aria-pressed="false" style="padding:3px 8px;font-size:11px;">👁 100% 预览: 关</button></div>
+          <div class="chip-grid" id="layout-grid"><button type="button" class="chip active" data-layout="wasd-minimal">极简 FPS (斜切)</button><button type="button" class="chip" data-layout="ultra-slim">极窄双行条</button><button type="button" class="chip" data-layout="ow-combat">竞技全技能</button><button type="button" class="chip" data-layout="moba-skill">MOBA / 动作</button><button type="button" class="chip" data-layout="compact-keys">纯键盘精简</button></div>
         </div>
-
+        <div class="sec"><div class="sec-title">皮肤主题</div><div class="chip-grid" id="theme-grid"><button type="button" class="chip active" data-theme="cyber-outline">白框极简斜切</button><button type="button" class="chip" data-theme="neon-purple">暮蝶霓虹紫</button><button type="button" class="chip" data-theme="yt-red">热血电竞红</button><button type="button" class="chip" data-theme="val-cyan">赛博冰蓝</button><button type="button" class="chip" data-theme="glass-dark">暗黑磨砂玻璃</button></div></div>
+        <div class="sec"><div class="sec-title">发光配色</div><div class="color-pair"><label class="color-item">强调色<input type="color" id="cfg-accent" value="#38bdf8"/></label><label class="color-item">按下底色<input type="color" id="cfg-press-bg" value="#ffffff"/></label><label class="color-item">按下字色<input type="color" id="cfg-press-fg" value="#07101d"/></label></div></div>
         <div class="sec">
-          <div class="sec-title">皮肤主题</div>
-          <div class="chip-grid" id="theme-grid">
-            <button type="button" class="chip active" data-theme="cyber-outline">白框极简斜切</button>
-            <button type="button" class="chip" data-theme="neon-purple">暮蝶霓虹紫</button>
-            <button type="button" class="chip" data-theme="yt-red">热血电竞红</button>
-            <button type="button" class="chip" data-theme="val-cyan">赛博冰蓝</button>
-            <button type="button" class="chip" data-theme="glass-dark">暗黑磨砂玻璃</button>
-          </div>
+          <div class="sec-title">矢量尺寸与光效</div>
+          <div class="ctrl-row"><div class="ctrl-label"><span>整体缩放</span><span class="ctrl-val" id="lbl-scale">90%</span></div><input type="range" id="cfg-scale" min="50" max="200" step="5" value="90"/></div>
+          <div class="ctrl-row"><div class="ctrl-label"><span>键盘缩放</span><span class="ctrl-val" id="lbl-kbd-scale">100%</span></div><input type="range" id="cfg-kbd-scale" min="50" max="200" step="5" value="100"/></div>
+          <div class="ctrl-row"><div class="ctrl-label"><span>鼠标缩放</span><span class="ctrl-val" id="lbl-mouse-scale">100%</span></div><input type="range" id="cfg-mouse-scale" min="50" max="200" step="5" value="100"/></div>
+          <div class="ctrl-row"><div class="ctrl-label"><span>斜切倾角</span><span class="ctrl-val" id="lbl-slant">10°</span></div><input type="range" id="cfg-slant" min="0" max="18" step="1" value="10"/></div>
+          <div class="ctrl-row"><div class="ctrl-label"><span>键鼠间距</span><span class="ctrl-val" id="lbl-mouse-gap">20 px</span></div><input type="range" id="cfg-mouse-gap" min="0" max="180" step="2" value="20"/></div>
+          <div class="ctrl-row"><div class="ctrl-label"><span>描边粗细</span><span class="ctrl-val" id="lbl-border">1.5 px</span></div><input type="range" id="cfg-border" min="1" max="6" step="0.5" value="1.5"/></div>
+          <div class="ctrl-row"><div class="ctrl-label"><span>霓虹强度</span><span class="ctrl-val" id="lbl-glow">70</span></div><input type="range" id="cfg-glow" min="0" max="100" step="5" value="70"/></div>
+          <div class="ctrl-row"><div class="ctrl-label"><span>整体透明度</span><span class="ctrl-val" id="lbl-master-opacity">100%</span></div><input type="range" id="cfg-master-opacity" min="15" max="100" step="5" value="100"/></div>
+          <div class="ctrl-row"><div class="ctrl-label"><span>久置最低透明度</span><span class="ctrl-val" id="lbl-opacity">25%</span></div><input type="range" id="cfg-opacity" min="0" max="100" step="2" value="25"/></div>
+          <div class="ctrl-row"><div class="ctrl-label"><span>松手缓降时长</span><span class="ctrl-val" id="lbl-idle-delay">3.0 秒</span></div><input type="range" id="cfg-idle-delay" min="0" max="15000" step="250" value="3000"/></div>
+          <div class="ctrl-row"><div class="ctrl-label"><span>键内底色透明度</span><span class="ctrl-val" id="lbl-fill">8%</span></div><input type="range" id="cfg-fill" min="0" max="85" step="2" value="8"/></div>
+          <div class="ctrl-row"><div class="ctrl-label"><span>鼠标主体激发上限(<=50%)</span><span class="ctrl-val" id="lbl-mouse-body-op">50%</span></div><input type="range" id="cfg-mouse-body-op" min="0" max="50" step="2" value="50"/></div>
+          <div class="ctrl-row"><div class="ctrl-label"><span>晃动灵敏度</span><span class="ctrl-val" id="lbl-move-sens">100%</span></div><input type="range" id="cfg-move-sens" min="20" max="300" step="10" value="100"/></div>
+          <div class="ctrl-row"><div class="ctrl-label"><span>松手淡出残影</span><span class="ctrl-val" id="lbl-fade">75 ms</span></div><input type="range" id="cfg-fade" min="0" max="350" step="10" value="75"/></div>
         </div>
-
-        <div class="sec">
-          <div class="sec-title">发光配色</div>
-          <div class="color-pair">
-            <label class="color-item">光晕强调色
-              <input type="color" id="cfg-accent" value="#38bdf8" />
-            </label>
-            <label class="color-item">按下底色
-              <input type="color" id="cfg-press-bg" value="#ffffff" />
-            </label>
-            <label class="color-item">按下字色
-              <input type="color" id="cfg-press-fg" value="#07101d" />
-            </label>
-          </div>
-        </div>
-
-        <div class="sec">
-          <div class="sec-title">矢量尺寸与动效</div>
-          <div class="ctrl-row">
-            <div class="ctrl-label"><span>整体矢量缩放 (总控)</span><span class="ctrl-val" id="lbl-scale">100%</span></div>
-            <input type="range" id="cfg-scale" min="50" max="200" step="5" value="100" />
-          </div>
-          <div class="ctrl-row">
-            <div class="ctrl-label"><span>键盘单独大小 (中心缩放)</span><span class="ctrl-val" id="lbl-kbd-scale">100%</span></div>
-            <input type="range" id="cfg-kbd-scale" min="50" max="200" step="5" value="100" />
-          </div>
-          <div class="ctrl-row">
-            <div class="ctrl-label"><span>鼠标单独大小 (中心缩放)</span><span class="ctrl-val" id="lbl-mouse-scale">100%</span></div>
-            <input type="range" id="cfg-mouse-scale" min="50" max="200" step="5" value="100" />
-          </div>
-          <div class="ctrl-row">
-            <div class="ctrl-label"><span>斜切倾角</span><span class="ctrl-val" id="lbl-slant">10°</span></div>
-            <input type="range" id="cfg-slant" min="0" max="18" step="1" value="10" />
-          </div>
-          <div class="ctrl-row">
-            <div class="ctrl-label"><span>键盘与鼠标间距</span><span class="ctrl-val" id="lbl-mouse-gap">20 px</span></div>
-            <input type="range" id="cfg-mouse-gap" min="0" max="180" step="2" value="20" />
-          </div>
-          <div class="ctrl-row">
-            <div class="ctrl-label"><span>描边粗细</span><span class="ctrl-val" id="lbl-border">1.5 px</span></div>
-            <input type="range" id="cfg-border" min="1" max="6" step="0.5" value="1.5" />
-          </div>
-          <div class="ctrl-row">
-            <div class="ctrl-label"><span>霓虹发光强度</span><span class="ctrl-val" id="lbl-glow">75</span></div>
-            <input type="range" id="cfg-glow" min="0" max="100" step="5" value="75" />
-          </div>
-          <div class="ctrl-row">
-            <div class="ctrl-label"><span>整体透明度 (全局总控)</span><span class="ctrl-val" id="lbl-master-opacity">100%</span></div>
-            <input type="range" id="cfg-master-opacity" min="15" max="100" step="5" value="100" />
-          </div>
-          <div class="ctrl-row">
-            <div class="ctrl-label"><span>单键久不按最低透明度 (0=全隐身)</span><span class="ctrl-val" id="lbl-opacity">25%</span></div>
-            <input type="range" id="cfg-opacity" min="0" max="100" step="2" value="25" />
-            <div id="idle-decay-hint" style="font-size:11px;line-height:1.45;margin-top:3px;color:#94a3b8;">按任意键激发到 100%，松手后慢慢淡至 25%</div>
-          </div>
-          <div class="ctrl-row">
-            <div class="ctrl-label"><span>单键激发后缓降时长 (越大越慢)</span><span class="ctrl-val" id="lbl-idle-delay">3.0 秒</span></div>
-            <input type="range" id="cfg-idle-delay" min="0" max="15000" step="250" value="3000" />
-          </div>
-          <div class="ctrl-row">
-            <div class="ctrl-label"><span>键内底色透明度 (0=全镂空)</span><span class="ctrl-val" id="lbl-fill">8%</span></div>
-            <input type="range" id="cfg-fill" min="0" max="85" step="2" value="8" />
-          </div>
-          <div class="ctrl-row">
-            <div class="ctrl-label"><span>鼠标主体激发上限 (除键/滚轮，最高50%)</span><span class="ctrl-val" id="lbl-mouse-body-op">50%</span></div>
-            <input type="range" id="cfg-mouse-body-op" min="0" max="50" step="2" value="50" />
-          </div>
-          <div class="ctrl-row">
-            <div class="ctrl-label"><span>鼠标晃动感应灵敏度</span><span class="ctrl-val" id="lbl-move-sens">100%</span></div>
-            <input type="range" id="cfg-move-sens" min="20" max="300" step="10" value="100" />
-          </div>
-          <div class="ctrl-row">
-            <div class="ctrl-label"><span>松手淡出响应 (残影)</span><span class="ctrl-val" id="lbl-fade">75 ms</span></div>
-            <input type="range" id="cfg-fade" min="0" max="350" step="10" value="75" />
-          </div>
-        </div>
-
         <div class="sec">
           <div class="sec-title">功能开关</div>
-          <label class="toggle-row">
-            <span>显示鼠标 + 侧键 + 滚轮</span>
-            <input type="checkbox" id="cfg-mouse" checked />
-          </label>
-          <label class="toggle-row">
-            <span>显示鼠标晃动速度感应点</span>
-            <input type="checkbox" id="cfg-move" />
-          </label>
-          <label class="toggle-row">
-            <span>显示实时 KPS / APM</span>
-            <input type="checkbox" id="cfg-apm" />
-          </label>
-          <label class="toggle-row">
-            <span>按键颜色与光效与心率同步 (手环联动)</span>
-            <input type="checkbox" id="cfg-bpm-sync" />
-          </label>
-          <div id="bpm-sync-status" style="font-size:11px;line-height:1.45;color:#94a3b8;padding:4px 8px;border-radius:6px;background:rgba(15,23,42,0.72);border:1px solid rgba(148,163,184,0.16);"></div>
-        </div>
-
-        <div class="hint-box">
-          <b>OBS 用法与矢量清晰度建议</b><br />
-          1. OBS 添加浏览器源填入：<code>http://127.0.0.1:3030/input?obs=1</code>（纯透明无背板）。<br />
-          2. 键盘与鼠标全部使用 <b>纯 SVG 矢量几何绘制</b>；放大画面时建议直接拉大右侧 <b>「矢量无损缩放」</b> 滑块，而不是在 OBS 里强拉缩放手柄，锐利度 100% 无损。
+          <label class="toggle-row"><span>显示鼠标 + 侧键 + 滚轮</span><input type="checkbox" id="cfg-mouse" checked/></label>
+          <label class="toggle-row"><span>显示鼠标晃动速度点</span><input type="checkbox" id="cfg-move"/></label>
+          <label class="toggle-row"><span>显示实时 KPS / APM</span><input type="checkbox" id="cfg-apm"/></label>
+          <label class="toggle-row"><span>心跳光效同步</span><input type="checkbox" id="cfg-bpm-sync"/></label>
         </div>
       </aside>
     </div>
   </div>
-
   <div id="toast"></div>
-
 <script>
 (function () {
+  'use strict';
+  var C = window.SuiteCore, W = window.SuiteWidgets, D = window.SUITE_DESIGN;
   var params = new URLSearchParams(location.search);
-  var isObs = params.get('obs') === '1' || params.get('clean') === '1';
-  var partMode = String(params.get('part') || 'both').toLowerCase();
-  if (partMode !== 'kbd' && partMode !== 'mouse') partMode = 'both';
-  if (isObs) {
-    document.documentElement.classList.add('obs-clean');
-    document.body.classList.add('obs-clean');
-  }
-
-  var DEFAULTS = {
-    layout: 'wasd-minimal',
-    theme: 'cyber-outline',
-    accent: '#38bdf8',
-    pressColor: '#07101d',
-    pressBg: '#ffffff',
-    scale: 90,
-    keyboardScale: 100,
-    mouseScale: 100,
-    slant: 10,
-    mouseGap: 20,
-    borderWidth: 1.5,
-    glow: 70,
-    overallOpacity: 100,
-    idleOpacity: 25,
-    idleDelayMs: 3000,
-    idleFill: 8,
-    mouseBodyOpacity: 50,
-    showMouse: true,
-    showMove: false,
-    moveSensitivity: 100,
-    showApm: false,
-    bpmSync: false,
-    fadeMs: 75,
-    editorId: '',
-    userEdited: false,
-    updatedAt: 0
-  };
-
-  var KU = 42;
-  var KH = 36;
-  var KG = 4;
-  var W_MOD = 60;
-
-  var LAYOUTS = {
-    'wasd-minimal': [
-      [{ spacerW: W_MOD }, { code: 'Q', label: 'Q', w: KU }, { code: 'W', label: 'W', w: KU }, { code: 'E', label: 'E', w: KU }],
-      [{ code: 'LSHIFT', label: 'SHIFT', w: W_MOD, fs: 11.5 }, { code: 'A', label: 'A', w: KU }, { code: 'S', label: 'S', w: KU }, { code: 'D', label: 'D', w: KU }],
-      [{ code: 'LCTRL', label: 'CTRL', w: W_MOD, fs: 11.5 }, { code: 'SPACE', label: '', isSpace: true, w: KU * 3 + KG * 2 }]
-    ],
-    'ultra-slim': [
-      [{ code: 'LSHIFT', label: 'SHIFT', w: W_MOD, fs: 11.5 }, { code: 'Q', label: 'Q', w: KU }, { code: 'W', label: 'W', w: KU }, { code: 'E', label: 'E', w: KU }],
-      [{ code: 'LCTRL', label: 'CTRL', w: W_MOD, fs: 11.5 }, { code: 'A', label: 'A', w: KU }, { code: 'S', label: 'S', w: KU }, { code: 'D', label: 'D', w: KU }]
-    ],
-    'ow-combat': [
-      [{ spacerW: W_MOD }, { code: '1', label: '1', w: KU }, { code: '2', label: '2', w: KU }, { code: '3', label: '3', w: KU }, { code: 'V', label: 'V', w: KU }],
-      [{ code: 'TAB', label: 'TAB', w: W_MOD, fs: 11.5 }, { code: 'Q', label: 'Q', w: KU }, { code: 'W', label: 'W', w: KU }, { code: 'E', label: 'E', w: KU }, { code: 'R', label: 'R', w: KU }],
-      [{ code: 'LSHIFT', label: 'SHIFT', w: W_MOD, fs: 11.5 }, { code: 'A', label: 'A', w: KU }, { code: 'S', label: 'S', w: KU }, { code: 'D', label: 'D', w: KU }, { code: 'F', label: 'F', w: KU }],
-      [{ code: 'LCTRL', label: 'CTRL', w: W_MOD, fs: 11.5 }, { code: 'LALT', label: 'ALT', w: KU, fs: 11.5 }, { code: 'SPACE', label: '', isSpace: true, w: KU * 2 + KG }, { code: 'C', label: 'C', w: KU }]
-    ],
-    'moba-skill': [
-      [{ spacerW: W_MOD }, { code: '1', label: '1', w: KU }, { code: '2', label: '2', w: KU }, { code: '3', label: '3', w: KU }, { code: '4', label: '4', w: KU }],
-      [{ spacerW: W_MOD }, { code: 'Q', label: 'Q', w: KU }, { code: 'W', label: 'W', w: KU }, { code: 'E', label: 'E', w: KU }, { code: 'R', label: 'R', w: KU }],
-      [{ code: 'LSHIFT', label: 'SHIFT', w: W_MOD, fs: 11.5 }, { code: 'D', label: 'D', w: KU }, { code: 'F', label: 'F', w: KU }, { code: 'SPACE', label: '', isSpace: true, w: KU * 2 + KG }]
-    ],
-    'compact-keys': [
-      [{ spacerW: W_MOD }, { code: 'Q', label: 'Q', w: KU }, { code: 'W', label: 'W', w: KU }, { code: 'E', label: 'E', w: KU }],
-      [{ code: 'LSHIFT', label: 'SHIFT', w: W_MOD, fs: 11.5 }, { code: 'A', label: 'A', w: KU }, { code: 'S', label: 'S', w: KU }, { code: 'D', label: 'D', w: KU }],
-      [{ code: 'LCTRL', label: 'CTRL', w: W_MOD, fs: 11.5 }, { code: 'SPACE', label: '', isSpace: true, w: KU * 3 + KG * 2 }]
-    ]
-  };
-
+  var isObs = C.applyCleanObsClass(), partMode = params.get('part') === 'kbd' ? 'kbd' : (params.get('part') === 'mouse' ? 'mouse' : 'all');
   var CLIENT_ID = 'inp-' + Math.random().toString(36).slice(2, 10);
-  var cfg = Object.assign({}, DEFAULTS);
-  if (window.__INPUT_CONFIG__ && typeof window.__INPUT_CONFIG__ === 'object') {
-    Object.assign(cfg, window.__INPUT_CONFIG__);
-  }
+  var cfg = Object.assign({ layout: 'wasd-minimal', theme: 'cyber-outline', accent: '#38bdf8', pressColor: '#07101d', pressBg: '#ffffff', scale: 90, keyboardScale: 100, mouseScale: 100, slant: 10, mouseGap: 20, borderWidth: 1.5, glow: 70, overallOpacity: 100, idleOpacity: 25, idleDelayMs: 3000, idleFill: 8, mouseBodyOpacity: 50, showMouse: true, showMove: false, moveSensitivity: 100, showApm: false, bpmSync: false, fadeMs: 75 }, window.__INPUT_CONFIG__ || {});
+  var pulseStyle = window.__PULSE_STYLE__ || { midBpm: 92, highBpm: 105, zoneColor: true, customColor: '#ff3b6b' };
+  var liveBpm = Number(window.__PULSE_SNAPSHOT__?.bpm || 0), liveStale = window.__PULSE_SNAPSHOT__?.stale !== false || liveBpm <= 0;
+  var activeSet = new Set(), excitedUntil = new Map(), idleTimers = new Map(), codeElsMap = new Map(), allCodeEls = [], codeCenters = new Map();
+  var wheelTimers = {}, moveResetTimer = null, saveTimer = null, toastTimer = null, staticClearRaf = 0;
+  var currentEffAccent = cfg.accent, lastBpmThemeKey = '', previewSolid100 = false, scaleMul = 0.9, mouseCanvas = { x: 0, y: 0, scale: 1 };
 
-  var liveBpm = 0;
-  var liveMidBpm = 92;
-  var liveHighBpm = 105;
-  var liveZoneColor = true;
-  var liveCustomColor = '#ff3b6b';
-  var liveStale = true;
-  if (window.__PULSE_STYLE__ && typeof window.__PULSE_STYLE__ === 'object') {
-    if (typeof window.__PULSE_STYLE__.midBpm === 'number') liveMidBpm = window.__PULSE_STYLE__.midBpm;
-    if (typeof window.__PULSE_STYLE__.highBpm === 'number') liveHighBpm = window.__PULSE_STYLE__.highBpm;
-    if (typeof window.__PULSE_STYLE__.zoneColor === 'boolean') liveZoneColor = window.__PULSE_STYLE__.zoneColor;
-    if (typeof window.__PULSE_STYLE__.customColor === 'string') liveCustomColor = window.__PULSE_STYLE__.customColor;
-  }
-  if (window.__PULSE_SNAPSHOT__ && typeof window.__PULSE_SNAPSHOT__ === 'object') {
-    var bootBpm = Number(window.__PULSE_SNAPSHOT__.bpm || window.__PULSE_SNAPSHOT__.heart_rate || 0);
-    if (Number.isFinite(bootBpm)) {
-      liveBpm = bootBpm;
-      liveStale = window.__PULSE_SNAPSHOT__.stale === true || bootBpm <= 0;
-    }
-  }
-  var lastBpmThemeKey = '';
-  var lastBeatBpm = 0;
-  var lastGradAccent = '';
-  var wsConn = null;
-  var saveTimer = null;
-  var lastUpdatedAt = cfg.updatedAt || 0;
-  var wheelTimers = {};
-  var moveResetTimer = null;
-  var activeSet = new Set();
-  var lastUsedTs = new Map();
-  var excitedUntil = new Map();
-  var idleTimers = new Map();
-  var idleTimerTargets = new Map();
-  var codeElsMap = new Map();
-  var allCodeEls = [];
-  var staticEls = [];
-  var wheelUpTriEl = null;
-  var wheelDownTriEl = null;
-  var moveDotEl = null;
-  var lastDisplayedKps = -1;
-  var lastDisplayedApm = -1;
-  var moveDotRaf = 0;
-  var pendingDotDx = 0;
-  var pendingDotDy = 0;
-  var floorPreviewTimer = null;
-  var staticClearRaf = 0;
-  var previewSolid100 = false;
-
-  var hudWrapEl = document.getElementById('hud-wrap');
-  var hudSvgEl = document.getElementById('hud-svg');
-  var apmPillEl = document.getElementById('apm-pill');
-  var kpsValEl = document.getElementById('val-kps');
-  var apmValEl = document.getElementById('val-apm');
-  var dotEl = document.getElementById('agent-dot');
-  var statusTxtEl = document.getElementById('agent-status-text');
-  var copyCmdBtn = document.getElementById('btn-copy-agent-cmd');
-  var previewSolidBtn = document.getElementById('btn-preview-solid');
-  var bannerHintEl = document.getElementById('banner-hint');
-  var lastAgentCmd = 'rawinput-agent.exe --hide-console';
-  var toastEl = document.getElementById('toast');
-  var toastTimer = null;
-
-  function showToast(msg) {
-    toastEl.textContent = msg;
-    toastEl.classList.add('show');
-    clearTimeout(toastTimer);
-    toastTimer = setTimeout(function () { toastEl.classList.remove('show'); }, 2600);
-  }
-
-  function escAttr(s) {
-    return String(s || '').replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
-  }
-
-  function parallelogramPath(x, y, w, h, halfSkew) {
-    var tlx = +(x + halfSkew).toFixed(2);
-    var trx = +(x + w + halfSkew).toFixed(2);
-    var brx = +(x + w - halfSkew).toFixed(2);
-    var blx = +(x - halfSkew).toFixed(2);
-    return 'M' + tlx + ',' + y + ' L' + trx + ',' + y + ' L' + brx + ',' + (y + h) + ' L' + blx + ',' + (y + h) + ' Z';
-  }
-
-  function getDecayDurationMs() {
-    var val = Number(cfg.idleDelayMs ?? 3000);
-    return val <= 0 ? 280 : Math.max(280, Math.round(val));
-  }
-
-  function setCodeDecayClasses(code, state, keepStatic) {
-    var els = codeElsMap.get(code) || [];
-    for (var i = 0; i < els.length; i++) {
-      var el = els[i];
-      if (!keepStatic) el.classList.remove('hud-static');
-      if (state === 'excited') {
-        el.classList.remove('is-idle');
-        el.classList.add('is-excited');
-      } else {
-        el.classList.remove('is-excited');
-        el.classList.add('is-idle');
-      }
-    }
-  }
-
-  function schedulePerKeyIdle(code, keepStatic, nowMs) {
-    if (activeSet.has(code)) {
-      if (idleTimers.has(code)) {
-        clearTimeout(idleTimers.get(code));
-        idleTimers.delete(code);
-        idleTimerTargets.delete(code);
-      }
-      setCodeDecayClasses(code, 'excited', false);
-      return;
-    }
-    var now = typeof nowMs === 'number' ? nowMs : Date.now();
-    var until = excitedUntil.get(code) || 0;
-    var holdRemaining = until - now;
-    if (holdRemaining > 8) {
-      setCodeDecayClasses(code, 'excited', false);
-      var curTarget = idleTimerTargets.get(code) || 0;
-      if (idleTimers.has(code) && curTarget >= until - 12 && curTarget <= until + 25) {
-        return;
-      }
-      if (idleTimers.has(code)) {
-        clearTimeout(idleTimers.get(code));
-      }
-      idleTimerTargets.set(code, until);
-      idleTimers.set(code, setTimeout(function () {
-        idleTimers.delete(code);
-        idleTimerTargets.delete(code);
-        if (activeSet.has(code)) return;
-        var rem = (excitedUntil.get(code) || 0) - Date.now();
-        if (rem > 8) {
-          schedulePerKeyIdle(code, false, Date.now());
-          return;
-        }
-        setCodeDecayClasses(code, 'idle', false);
-      }, holdRemaining));
-      return;
-    }
-    if (idleTimers.has(code)) {
-      clearTimeout(idleTimers.get(code));
-      idleTimers.delete(code);
-      idleTimerTargets.delete(code);
-    }
-    setCodeDecayClasses(code, 'idle', keepStatic);
-  }
-
-  function refreshAllIdleStates(keepStatic) {
-    var now = Date.now();
-    for (var code of codeElsMap.keys()) {
-      schedulePerKeyIdle(code, keepStatic, now);
-    }
-  }
-
-  function renderHudSvg() {
-    var rows = LAYOUTS[cfg.layout] || LAYOUTS['wasd-minimal'];
-    var rad = (Math.max(0, Math.min(18, Number(cfg.slant) || 0)) * Math.PI) / 180;
-    var halfSkew = +(0.5 * KH * Math.tan(rad)).toFixed(2);
-
-    var rowWidths = rows.map(function (row) {
-      var sum = 0;
-      for (var i = 0; i < row.length; i++) {
-        sum += (row[i].spacerW || row[i].w || KU);
-        if (i > 0) sum += KG;
-      }
-      return sum;
-    });
-    var kbdW = Math.max.apply(null, rowWidths);
-    var kbdH = rows.length * KH + (rows.length - 1) * KG;
-    var showKbd = partMode !== 'mouse';
-    var showMouse = partMode === 'mouse'
-      ? true
-      : (partMode === 'kbd' ? false : ((cfg.layout !== 'compact-keys') && !!cfg.showMouse));
-
-    var ks = Math.max(0.5, Math.min(2.0, (Number(cfg.keyboardScale ?? 100) || 100) / 100));
-    var ms = Math.max(0.5, Math.min(2.0, (Number(cfg.mouseScale ?? 100) || 100) / 100));
-    var mouseH = rows.length <= 2 ? 98 : 118;
-    var mouseW = Math.round((mouseH / 162) * 112);
-    var mouseGap = Math.max(0, Math.min(180, Number(cfg.mouseGap ?? 20)));
-    var skewBleed = Math.ceil(halfSkew) + 2;
-
-    var kbdHalfSpan = (kbdW / 2 + skewBleed) * ks;
-    var mouseHalfSpan = (mouseW / 2) * ms;
-    var padLeft, padRight, padY, contentH, kbdCx, mouseCx, midY, vw, vh;
-    if (showKbd && !showMouse) {
-      padLeft = Math.ceil(14 * Math.max(1, ks));
-      padRight = padLeft;
-      padY = padLeft;
-      contentH = kbdH * ks;
-      kbdCx = padLeft + kbdHalfSpan;
-      midY = padY + contentH / 2;
-      mouseCx = kbdCx;
-      vw = Math.ceil(padLeft * 2 + kbdHalfSpan * 2);
-      vh = Math.ceil(padY * 2 + contentH);
-    } else if (!showKbd && showMouse) {
-      padLeft = Math.ceil(14 * Math.max(1, ms));
-      padRight = padLeft;
-      padY = padLeft;
-      contentH = mouseH * ms;
-      kbdCx = 0;
-      mouseCx = padLeft + mouseHalfSpan;
-      midY = padY + contentH / 2;
-      vw = Math.ceil(padLeft * 2 + mouseHalfSpan * 2);
-      vh = Math.ceil(padY * 2 + contentH);
-    } else {
-      padLeft = Math.ceil(24 * Math.max(1, ks));
-      padRight = Math.ceil(24 * Math.max(1, showMouse ? ms : ks));
-      padY = Math.ceil(24 * Math.max(1, showMouse ? Math.max(ks, ms) : ks));
-      contentH = Math.max(kbdH * ks, showMouse ? mouseH * ms : 0);
-      kbdCx = padLeft + kbdHalfSpan;
-      midY = padY + contentH / 2;
-      mouseCx = kbdCx + kbdHalfSpan + mouseGap + mouseHalfSpan;
-      vw = Math.ceil(padLeft + kbdHalfSpan * 2 + (showMouse ? mouseGap + mouseHalfSpan * 2 : 0) + padRight);
-      vh = Math.ceil(padY * 2 + contentH);
-    }
-
-    var scaleFactor = Math.max(0.5, Math.min(2.0, (Number(cfg.scale) || 100) / 100));
-    hudSvgEl.setAttribute('viewBox', '0 0 ' + vw + ' ' + vh);
-    hudSvgEl.setAttribute('width', String(Math.round(vw * scaleFactor)));
-    hudSvgEl.setAttribute('height', String(Math.round(vh * scaleFactor)));
-
-    var now = Date.now();
-    function keyIdleCls(code) {
-      if (activeSet.has(code)) return ' is-excited';
-      if ((excitedUntil.get(code) || 0) > now) return ' is-excited';
-      return ' is-idle hud-static';
-    }
-
-    var gradColor = currentEffAccent || cfg.accent || '#38bdf8';
-    var slantDeg = -Number(cfg.slant) || 0;
-    var parts = [];
-    parts.push('<defs>');
-    parts.push('<radialGradient id="hud-glow-grad" cx="50%" cy="50%" r="50%">');
-    parts.push('<stop id="glow-stop-0" offset="0%" stop-color="' + gradColor + '" stop-opacity="0.95"/>');
-    parts.push('<stop id="glow-stop-1" offset="38%" stop-color="' + gradColor + '" stop-opacity="0.52"/>');
-    parts.push('<stop id="glow-stop-2" offset="72%" stop-color="' + gradColor + '" stop-opacity="0.18"/>');
-    parts.push('<stop id="glow-stop-3" offset="100%" stop-color="' + gradColor + '" stop-opacity="0"/>');
-    parts.push('</radialGradient>');
-    parts.push('</defs>');
-
-    if (showKbd) {
-      var localKbdCx = +(kbdW / 2).toFixed(2);
-      var localKbdCy = +(kbdH / 2).toFixed(2);
-      parts.push('<g id="kbd-group" transform="translate(' + kbdCx.toFixed(2) + ',' + midY.toFixed(2) + ') scale(' + ks.toFixed(4) + ') translate(' + (-localKbdCx).toFixed(2) + ',' + (-localKbdCy).toFixed(2) + ')">');
-      for (var r = 0; r < rows.length; r++) {
-        var y = r * (KH + KG);
-        var x = 0;
-        var row = rows[r];
-        for (var c = 0; c < row.length; c++) {
-          var cell = row[c];
-          if (cell.spacerW) {
-            x += cell.spacerW + KG;
-            continue;
-          }
-          var kw = cell.w || KU;
-          var d = parallelogramPath(x, y, kw, KH, halfSkew);
-          var cx = +(x + kw / 2).toFixed(2);
-          var cy = +(y + KH / 2).toFixed(2);
-          var bloomRx = +(kw * 0.78 + 16).toFixed(1);
-          var bloomRy = +(KH * 0.88 + 16).toFixed(1);
-          var bloomSkewAttr = slantDeg ? (' transform="skewX(' + slantDeg + ')" style="transform-origin:' + cx + 'px ' + cy + 'px"') : '';
-          var activeCls = activeSet.has(cell.code) ? ' active' : '';
-          parts.push('<g class="v-key' + activeCls + keyIdleCls(cell.code) + '" data-code="' + escAttr(cell.code) + '">');
-          parts.push('<ellipse class="v-bloom" cx="' + cx + '" cy="' + cy + '" rx="' + bloomRx + '" ry="' + bloomRy + '"' + bloomSkewAttr + '/>');
-          parts.push('<path class="v-halo-far" d="' + d + '"/>');
-          parts.push('<path class="v-halo" d="' + d + '"/>');
-          parts.push('<path class="v-casing" d="' + d + '"/>');
-          parts.push('<path class="v-shape" d="' + d + '"/>');
-          if (cell.isSpace) {
-            var bw = 40;
-            parts.push('<rect class="v-space-bar" x="' + +(cx - bw / 2).toFixed(2) + '" y="' + +(cy - 1.1).toFixed(2) + '" width="' + bw + '" height="2.2" rx="1.1" transform="skewX(' + slantDeg + ')" style="transform-origin:' + cx + 'px ' + cy + 'px"/>');
-          } else {
-            var fs = cell.fs || 13.5;
-            parts.push('<text class="v-label" x="' + cx + '" y="' + cy + '" font-size="' + fs + '" text-anchor="middle" dominant-baseline="central" transform="skewX(' + slantDeg + ')" style="transform-origin:' + cx + 'px ' + cy + 'px">' + escAttr(cell.label) + '</text>');
-          }
-          parts.push('</g>');
-          x += kw + KG;
-        }
-      }
-      parts.push('</g>');
-    }
-
-    if (showMouse) {
-      var mScale = (mouseH / 162) * ms;
-      var moveDisplay = cfg.showMove ? '' : 'display:none;';
-      var activeM1 = activeSet.has('MOUSE1') ? ' active' : '';
-      var activeM2 = activeSet.has('MOUSE2') ? ' active' : '';
-      var activeM3 = activeSet.has('MOUSE3') ? ' active' : '';
-      var activeM4 = activeSet.has('MOUSE4') ? ' active' : '';
-      var activeM5 = activeSet.has('MOUSE5') ? ' active' : '';
-
-      var pM5 = 'M 14.5,60 C 11.2,60 10.5,62.5 10.5,65.5 L 10.5,79 C 10.5,81.5 11.8,82.5 14.5,82.5 L 15.5,82.5 L 15.5,60 Z';
-      var pM4 = 'M 14.5,86 C 11.8,86 10.5,87.2 10.5,89.5 L 10.5,103.5 C 10.5,106.5 11.4,108.5 14.5,108.5 L 15.5,108.5 L 15.5,86 Z';
-      var pM1 = 'M 18.5,58 C 18.5,22 31,8.5 51.5,8.5 L 51.5,17.5 C 47.5,20 47.5,48 51.5,50.5 L 51.5,59.5 C 40,59.5 27,59 18.5,58 Z';
-      var pM2 = 'M 60.5,8.5 C 81,8.5 93.5,22 93.5,58 C 85,59 72,59.5 60.5,59.5 L 60.5,50.5 C 64.5,48 64.5,20 60.5,17.5 Z';
-      var pBody = 'M 18.5,62.5 C 34,64 78,64 93.5,62.5 C 94.5,92 93.5,118 87,137 C 81.5,149 70,152.5 56,152.5 C 42,152.5 30.5,149 25,137 C 18.5,118 17.5,92 18.5,62.5 Z';
-
-      parts.push('<g id="mouse-group" transform="translate(' + mouseCx.toFixed(2) + ',' + midY.toFixed(2) + ') scale(' + mScale.toFixed(4) + ') translate(-56,-80)">');
-      parts.push('<g class="m-item' + activeM5 + keyIdleCls('MOUSE5') + '" data-code="MOUSE5"><ellipse class="v-bloom" cx="13" cy="71" rx="18" ry="24"/><path class="v-halo-far" d="' + pM5 + '"/><path class="v-halo" d="' + pM5 + '"/><path class="v-casing" d="' + pM5 + '"/><path class="v-shape" d="' + pM5 + '"/></g>');
-      parts.push('<g class="m-item' + activeM4 + keyIdleCls('MOUSE4') + '" data-code="MOUSE4"><ellipse class="v-bloom" cx="13" cy="97" rx="18" ry="24"/><path class="v-halo-far" d="' + pM4 + '"/><path class="v-halo" d="' + pM4 + '"/><path class="v-casing" d="' + pM4 + '"/><path class="v-shape" d="' + pM4 + '"/></g>');
-      parts.push('<g class="m-item' + activeM1 + keyIdleCls('MOUSE1') + '" data-code="MOUSE1"><ellipse class="v-bloom" cx="35" cy="34" rx="30" ry="38"/><path class="v-halo-far" d="' + pM1 + '"/><path class="v-halo" d="' + pM1 + '"/><path class="v-casing" d="' + pM1 + '"/><path class="v-shape" d="' + pM1 + '"/></g>');
-      parts.push('<g class="m-item' + activeM2 + keyIdleCls('MOUSE2') + '" data-code="MOUSE2"><ellipse class="v-bloom" cx="77" cy="34" rx="30" ry="38"/><path class="v-halo-far" d="' + pM2 + '"/><path class="v-halo" d="' + pM2 + '"/><path class="v-casing" d="' + pM2 + '"/><path class="v-shape" d="' + pM2 + '"/></g>');
-      parts.push('<g class="m-item' + activeM3 + keyIdleCls('MOUSE3') + '" data-code="MOUSE3"><ellipse class="v-bloom" cx="56" cy="34" rx="16" ry="26"/><rect x="50.4" y="18" width="11.2" height="32" rx="5.6" fill="rgba(3,6,14,0.85)"/><rect class="v-halo-far" x="52" y="20" width="8" height="28" rx="4"/><rect class="v-halo" x="52" y="20" width="8" height="28" rx="4"/><rect class="v-casing" x="52" y="20" width="8" height="28" rx="4"/><rect class="v-shape" x="52" y="20" width="8" height="28" rx="4"/><line class="m-seam" x1="53.6" y1="27.5" x2="58.4" y2="27.5"/><line class="m-seam" x1="53.6" y1="34" x2="58.4" y2="34"/><line class="m-seam" x1="53.6" y1="40.5" x2="58.4" y2="40.5"/></g>');
-      parts.push('<polygon id="wheel-up-tri" class="wheel-dir" points="56,10.5 52.8,15.2 59.2,15.2"/>');
-      parts.push('<polygon id="wheel-down-tri" class="wheel-dir" points="56,57.5 52.8,52.8 59.2,52.8"/>');
-      parts.push('<g class="m-item' + keyIdleCls('MOUSE_BODY') + '" data-code="MOUSE_BODY"><ellipse class="v-bloom" cx="56" cy="114" rx="58" ry="66"/><path class="v-halo-far" d="' + pBody + '"/><path class="v-halo" d="' + pBody + '"/><path class="v-casing" d="' + pBody + '"/><path class="v-shape" d="' + pBody + '"/><path class="m-seam" d="M 29,77 C 42,85 70,85 83,77"/></g>');
-      parts.push('<circle id="mouse-move-ring" cx="56" cy="114" r="14" style="' + moveDisplay + '"/>');
-      parts.push('<circle id="mouse-vector-dot" cx="56" cy="114" r="4"/>');
-      parts.push('</g>');
-    }
-
-    hudSvgEl.innerHTML = parts.join('');
-    lastGradAccent = gradColor;
-    wheelUpTriEl = document.getElementById('wheel-up-tri');
-    wheelDownTriEl = document.getElementById('wheel-down-tri');
-    moveDotEl = document.getElementById('mouse-vector-dot');
-    codeElsMap = new Map();
-    allCodeEls = [];
-    staticEls = [];
-    hudSvgEl.querySelectorAll('[data-code]').forEach(function (el) {
-      var code = el.getAttribute('data-code');
-      allCodeEls.push(el);
-      if (el.classList.contains('hud-static')) staticEls.push(el);
-      if (code) {
-        if (!codeElsMap.has(code)) codeElsMap.set(code, []);
-        codeElsMap.get(code).push(el);
-      }
-    });
-    refreshAllIdleStates(true);
-    if (staticClearRaf) cancelAnimationFrame(staticClearRaf);
-    staticClearRaf = requestAnimationFrame(function () {
-      staticClearRaf = 0;
-      for (var i = 0; i < staticEls.length; i++) {
-        staticEls[i].classList.remove('hud-static');
-      }
-      staticEls = [];
-    });
-  }
-
-  var currentEffAccent = cfg.accent || '#38bdf8';
-
-  function parseHexRgb(hex) {
-    var m = /^#([0-9a-fA-F]{6})$/.exec(String(hex || '').trim());
-    if (!m) return [56, 189, 248];
-    var v = parseInt(m[1], 16);
-    return [(v >> 16) & 255, (v >> 8) & 255, v & 255];
-  }
-
-  function toHexByte(n) {
-    var s = Math.max(0, Math.min(255, Math.round(n))).toString(16);
-    return s.length === 1 ? '0' + s : s;
-  }
-
-  function mixHex(hexA, hexB, weightB) {
-    var a = parseHexRgb(hexA);
-    var b = parseHexRgb(hexB);
-    var t = Math.max(0, Math.min(1, weightB));
-    return '#' + toHexByte(a[0] * (1 - t) + b[0] * t) + toHexByte(a[1] * (1 - t) + b[1] * t) + toHexByte(a[2] * (1 - t) + b[2] * t);
-  }
-
-  function pickContrastText(hex) {
-    var rgb = parseHexRgb(hex);
-    var lum = (0.299 * rgb[0] + 0.587 * rgb[1] + 0.114 * rgb[2]) / 255;
-    return lum > 0.56 ? '#061220' : '#ffffff';
-  }
+  var hudWrapEl = document.getElementById('hud-wrap'), hudSvgEl = document.getElementById('hud-svg');
+  var apmPillEl = document.getElementById('apm-pill'), kpsEl = document.getElementById('val-kps'), apmEl = document.getElementById('val-apm');
+  var toastEl = document.getElementById('toast'), fxCtrl = W.createInputFxController(document.getElementById('input-fx-canvas'));
 
   function resolveHrVisuals() {
     if (!cfg.bpmSync || liveStale || liveBpm <= 0) return null;
-    var tier = liveBpm >= liveHighBpm ? 'high' : (liveBpm >= liveMidBpm ? 'mid' : 'low');
-    var color = '#38bdf8';
-    var tierName = '冷静蓝';
-    var glowBonus = 8;
-    if (!liveZoneColor && /^#[0-9a-fA-F]{6}$/.test(liveCustomColor || '')) {
-      color = liveCustomColor;
-      tierName = '自定义心率色';
-      glowBonus = tier === 'high' ? 28 : (tier === 'mid' ? 16 : 8);
-    } else if (tier === 'high') {
-      color = '#ff3b6b';
-      tierName = '爆表红';
-      glowBonus = 28;
-    } else if (tier === 'mid') {
-      color = '#e879f9';
-      tierName = '升温紫';
-      glowBonus = 18;
-    }
-    return { tier: tier, tierName: tierName, color: color, glowBonus: glowBonus };
+    var hr = C.resolveHrTier(liveBpm, pulseStyle, false);
+    return { tier: hr.tier, tierName: hr.tierName, color: hr.accent, glowBonus: hr.glowBonus };
   }
 
-  function syncGlowGradientStops(accentHex) {
-    if (lastGradAccent === accentHex) return;
-    lastGradAccent = accentHex;
-    for (var i = 0; i < 4; i++) {
-      var st = document.getElementById('glow-stop-' + i);
-      if (st) st.setAttribute('stop-color', accentHex);
+  function decayMs() { var v = Number(cfg.idleDelayMs ?? 3000); return v <= 0 ? 280 : Math.max(280, Math.round(v)); }
+
+  function scheduleIdle(code, keepStatic) {
+    var els = codeElsMap.get(code) || [];
+    if (activeSet.has(code)) {
+      if (idleTimers.has(code)) { clearTimeout(idleTimers.get(code)); idleTimers.delete(code); }
+      els.forEach(function (el) { el.classList.remove('hud-static', 'is-idle'); el.classList.add('is-excited'); });
+      return;
     }
+    var rem = (excitedUntil.get(code) || 0) - Date.now();
+    if (rem > 8) {
+      els.forEach(function (el) { el.classList.remove('hud-static', 'is-idle'); el.classList.add('is-excited'); });
+      clearTimeout(idleTimers.get(code));
+      idleTimers.set(code, setTimeout(function () { idleTimers.delete(code); scheduleIdle(code, false); }, rem));
+      return;
+    }
+    els.forEach(function (el) { if (!keepStatic) el.classList.remove('hud-static'); el.classList.remove('is-excited'); el.classList.add('is-idle'); });
+  }
+
+  function exciteTransient(code, holdMs) {
+    var until = Date.now() + (holdMs || 75);
+    if (until > (excitedUntil.get(code) || 0)) excitedUntil.set(code, until);
+    scheduleIdle(code, false);
   }
 
   function applyThemeVars() {
-    var root = document.documentElement;
-    var hr = resolveHrVisuals();
-    var activeAccent = hr ? hr.color : cfg.accent;
-    var glowStrength = Number(cfg.glow ?? 65);
-    if (hr) {
-      glowStrength = glowStrength > 0
-        ? Math.max(52, Math.min(100, glowStrength + hr.glowBonus))
-        : hr.glowBonus * 2;
-    }
-    currentEffAccent = activeAccent;
-    lastBpmThemeKey = hr ? hr.tier : 'idle';
-
-    var pressBgEff = hr ? mixHex(hr.color, '#ffffff', 0.16) : cfg.pressBg;
-    var pressFgEff = hr ? pickContrastText(pressBgEff) : cfg.pressColor;
-    var pressStrokeEff = hr ? mixHex(hr.color, '#ffffff', 0.56) : mixHex(activeAccent, '#ffffff', 0.64);
-    var accentRgb = parseHexRgb(activeAccent);
-
-    root.style.setProperty('--accent', activeAccent);
-    root.style.setProperty('--press-bg', cfg.pressBg);
-    root.style.setProperty('--press-fg', cfg.pressColor);
+    var root = document.documentElement, hr = resolveHrVisuals(), activeAcc = hr ? hr.color : cfg.accent;
+    var gStr = Number(cfg.glow ?? 70); if (hr) gStr = gStr > 0 ? Math.max(52, Math.min(100, gStr + hr.glowBonus)) : hr.glowBonus * 2;
+    currentEffAccent = activeAcc; lastBpmThemeKey = hr ? hr.tier : 'idle';
+    var pressBgEff = hr ? C.mixHex(hr.color, '#ffffff', 0.16) : cfg.pressBg;
+    var pressFgEff = hr ? C.pickContrastText(pressBgEff) : cfg.pressColor;
+    var pressStrokeEff = C.mixHex(activeAcc, '#ffffff', hr ? 0.56 : 0.64);
+    var th = D.input.themes[cfg.theme] || D.input.themes['cyber-outline'];
+    root.style.setProperty('--accent', activeAcc);
     root.style.setProperty('--press-bg-eff', pressBgEff);
     root.style.setProperty('--press-fg-eff', pressFgEff);
     root.style.setProperty('--press-stroke', pressStrokeEff);
-    root.style.setProperty('--apm-border', 'rgba(' + accentRgb[0] + ', ' + accentRgb[1] + ', ' + accentRgb[2] + ', 0.55)');
+    root.style.setProperty('--apm-border', 'rgba(' + C.parseHexRgb(activeAcc).join(',') + ',0.55)');
     root.style.setProperty('--border-w', String(cfg.borderWidth));
+    root.style.setProperty('--idle-rgb', hr ? C.parseHexRgb(C.mixHex(hr.color, '#050914', 0.82)).join(', ') : th.idleRgb);
+    root.style.setProperty('--idle-stroke', hr ? C.mixHex(hr.color, '#ffffff', 0.28) : th.idleStroke);
+    root.style.setProperty('--idle-fg', hr ? C.mixHex(hr.color, '#ffffff', 0.62) : th.idleFg);
 
-    if (hr) {
-      var tintedBg = parseHexRgb(mixHex(hr.color, '#050914', 0.82));
-      root.style.setProperty('--idle-rgb', tintedBg.join(', '));
-      root.style.setProperty('--idle-stroke', mixHex(hr.color, '#ffffff', 0.28));
-      root.style.setProperty('--idle-fg', mixHex(hr.color, '#ffffff', 0.62));
-    } else if (cfg.theme === 'cyber-outline') {
-      root.style.setProperty('--idle-rgb', '4, 8, 16');
-      root.style.setProperty('--idle-stroke', 'rgba(255, 255, 255, 0.96)');
-      root.style.setProperty('--idle-fg', '#ffffff');
-    } else if (cfg.theme === 'glass-dark') {
-      root.style.setProperty('--idle-rgb', '12, 18, 30');
-      root.style.setProperty('--idle-stroke', 'rgba(203, 213, 225, 0.78)');
-      root.style.setProperty('--idle-fg', '#e2e8f0');
-    } else {
-      var baseDarkMap = {
-        'neon-purple': '22, 10, 42',
-        'yt-red': '22, 8, 12',
-        'val-cyan': '6, 20, 32'
-      };
-      var baseFgMap = {
-        'neon-purple': '#f3e8ff',
-        'yt-red': '#fff1f2',
-        'val-cyan': '#e0f2fe'
-      };
-      root.style.setProperty('--idle-rgb', baseDarkMap[cfg.theme] || '8, 12, 24');
-      root.style.setProperty('--idle-stroke', mixHex(activeAccent, '#ffffff', 0.16));
-      root.style.setProperty('--idle-fg', baseFgMap[cfg.theme] || '#f8fafc');
-    }
+    var gf = C.clamp(gStr / 100, 0, 1);
+    root.style.setProperty('--glow-spread', (gStr <= 0 ? 0 : 3 + gf * 7.8).toFixed(1) + 'px');
+    root.style.setProperty('--glow-op', (gStr <= 0 ? 0 : 0.46 + gf * 0.49).toFixed(2));
+    root.style.setProperty('--glow-far-op', (gStr <= 0 ? 0 : 0.14 + gf * 0.24).toFixed(2));
+    root.style.setProperty('--idle-glow-op', (gStr <= 0 ? 0 : 0.14 + gf * 0.26).toFixed(2));
+    root.style.setProperty('--idle-halo-far-op', (gStr <= 0 ? 0 : 0.04 + gf * 0.11).toFixed(2));
+    root.style.setProperty('--bloom-op', (gStr <= 0 ? 0 : 0.38 + gf * 0.54).toFixed(2));
+    root.style.setProperty('--idle-bloom-op', (gStr <= 0 ? 0 : 0.08 + gf * 0.18).toFixed(2));
 
-    if (glowStrength <= 0) {
-      root.style.setProperty('--glow-px', '0px');
-      root.style.setProperty('--glow-spread', '0px');
-      root.style.setProperty('--glow-op', '0');
-      root.style.setProperty('--glow-far-op', '0');
-      root.style.setProperty('--idle-glow-op', '0');
-      root.style.setProperty('--idle-halo-far-op', '0');
-      root.style.setProperty('--bloom-op', '0');
-      root.style.setProperty('--idle-bloom-op', '0');
-    } else {
-      var gf = Math.max(0, Math.min(1, glowStrength / 100));
-      root.style.setProperty('--glow-px', (4 + gf * 14).toFixed(1) + 'px');
-      root.style.setProperty('--glow-spread', (3.0 + gf * 7.8).toFixed(1) + 'px');
-      root.style.setProperty('--glow-op', (0.46 + gf * 0.49).toFixed(2));
-      root.style.setProperty('--glow-far-op', (0.14 + gf * 0.24).toFixed(2));
-      root.style.setProperty('--idle-glow-op', (0.14 + gf * 0.26).toFixed(2));
-      root.style.setProperty('--idle-halo-far-op', (0.04 + gf * 0.11).toFixed(2));
-      root.style.setProperty('--bloom-op', (0.38 + gf * 0.54).toFixed(2));
-      root.style.setProperty('--idle-bloom-op', (0.08 + gf * 0.18).toFixed(2));
-    }
-
-    var idleOpPct = Math.max(0, Math.min(100, Number(cfg.idleOpacity ?? 25)));
-    var bodyCapPct = Math.max(0, Math.min(50, Number(cfg.mouseBodyOpacity ?? 50)));
+    var idleOp = C.clamp(Number(cfg.idleOpacity ?? 25), 0, 100), bodyCap = C.clamp(Number(cfg.mouseBodyOpacity ?? 50), 0, D.input.mouseBodyMaxOpacity);
     root.style.setProperty('--master-op', (Number(cfg.overallOpacity ?? 100) / 100).toFixed(2));
-    root.style.setProperty('--idle-op', (idleOpPct / 100).toFixed(2));
-    root.style.setProperty('--mouse-body-op', (bodyCapPct / 100).toFixed(2));
-    root.style.setProperty('--mouse-body-idle-op', (Math.min(idleOpPct, bodyCapPct) / 100).toFixed(2));
-    root.style.setProperty('--decay-ms', getDecayDurationMs() + 'ms');
+    root.style.setProperty('--idle-op', (idleOp / 100).toFixed(2));
+    root.style.setProperty('--mouse-body-op', (bodyCap / 100).toFixed(2));
+    root.style.setProperty('--mouse-body-idle-op', (Math.min(idleOp, bodyCap) / 100).toFixed(2));
+    root.style.setProperty('--decay-ms', decayMs() + 'ms');
     root.style.setProperty('--idle-fill', (Number(cfg.idleFill ?? 8) / 100).toFixed(2));
-    root.style.setProperty('--fade-ms', cfg.fadeMs + 'ms');
+    root.style.setProperty('--fade-ms', (cfg.fadeMs ?? 75) + 'ms');
 
-    var shouldBeat = !!(hr && glowStrength > 0);
-    if (shouldBeat) {
-      if (Math.abs(liveBpm - lastBeatBpm) >= 3 || !hudWrapEl.classList.contains('bpm-beating')) {
-        lastBeatBpm = liveBpm;
-        var beatSec = 60 / Math.max(40, Math.min(200, liveBpm));
-        root.style.setProperty('--beat-dur', beatSec.toFixed(2) + 's');
-      }
-    } else {
-      lastBeatBpm = 0;
-    }
-    hudWrapEl.className = 'theme-' + cfg.theme + (shouldBeat ? ' bpm-beating' : '') + (!isObs && previewSolid100 ? ' preview-solid-100' : '');
-
-    syncGlowGradientStops(activeAccent);
+    var beat = !!(hr && gStr > 0);
+    if (beat) root.style.setProperty('--beat-dur', (60 / C.clamp(liveBpm, 40, 200)).toFixed(2) + 's');
+    hudWrapEl.className = 'theme-' + cfg.theme + (beat ? ' bpm-beating' : '') + (!isObs && previewSolid100 ? ' preview-solid-100' : '');
+    fxCtrl.setStyle(activeAcc, gStr);
     apmPillEl.classList.toggle('hidden', !cfg.showApm || partMode === 'mouse');
-    updateIdleDecayHint();
-    updateBpmSyncStatusUi(hr);
+    for (var i = 0; i < 4; i++) { var st = document.getElementById('glow-stop-' + i); if (st) st.setAttribute('stop-color', activeAcc); }
   }
 
-  function updateBpmSyncStatusUi(hr) {
-    var box = document.getElementById('bpm-sync-status');
-    if (!box) return;
-    if (!cfg.bpmSync) {
-      box.textContent = '关闭时仅使用上方静态固定配色（开启后即同步心率颜色与脉冲节奏）';
-      box.style.borderColor = 'rgba(148, 163, 184, 0.16)';
-      box.style.color = '#94a3b8';
-      return;
-    }
-    if (!hr) {
-      box.textContent = '⏳ 已开启心率同步 · 等待手环推送实时 BPM...';
-      box.style.borderColor = 'rgba(245, 158, 11, 0.35)';
-      box.style.color = '#fcd34d';
-      return;
-    }
-    var beatSec = (60 / Math.max(40, Math.min(200, liveBpm))).toFixed(2);
-    box.innerHTML = '<span style="display:inline-block;width:7px;height:7px;border-radius:50%;background:' + hr.color + ';box-shadow:0 0 8px ' + hr.color + ';margin-right:6px;vertical-align:1px;"></span>已实时同步：<b>' + liveBpm + ' BPM</b> · ' + hr.tierName + ' · ' + beatSec + 's/拍';
-    box.style.borderColor = hr.color;
-    box.style.color = '#f8fafc';
-  }
-
-  function updateIdleDecayHint() {
-    var hintEl = document.getElementById('idle-decay-hint');
-    if (!hintEl) return;
-    var op = Math.round(Number(cfg.idleOpacity ?? 25));
-    var secTxt = (getDecayDurationMs() / 1000).toFixed(1).replace(/\.0$/, '') + ' 秒';
-    if (op >= 85) {
-      hintEl.innerHTML = '<span style="color:#f59e0b">⚠ 当前底噪 ' + op + '% 接近满亮 100%，建议滑低至 0%–35% 即可看出慢慢变淡</span>';
-    } else {
-      hintEl.textContent = '按任意键冲到 100%，松手后 ' + secTxt + ' 内慢慢淡至 ' + op + '%';
-    }
-  }
-
-  function syncSidebarInputs() {
-    if (isObs) return;
-    document.querySelectorAll('#layout-grid .chip').forEach(function (b) {
-      b.classList.toggle('active', b.getAttribute('data-layout') === cfg.layout);
+  function renderHudSvg() {
+    var out = W.renderInputHudSvg(cfg, { part: partMode, effAccent: currentEffAccent, activeSet: activeSet, excitedUntil: excitedUntil, gradPrefix: 'hud' });
+    scaleMul = out.scaleFactor; codeCenters = out.centers; mouseCanvas = out.mouseCenterCanvas;
+    hudSvgEl.setAttribute('viewBox', '0 0 ' + out.vw + ' ' + out.vh);
+    hudSvgEl.setAttribute('width', String(out.dispW)); hudSvgEl.setAttribute('height', String(out.dispH));
+    hudSvgEl.innerHTML = out.markup;
+    fxCtrl.resize(out.dispW, out.dispH);
+    codeElsMap = new Map(); allCodeEls = [];
+    var staticEls = [];
+    hudSvgEl.querySelectorAll('[data-code]').forEach(function (el) {
+      var c = el.getAttribute('data-code'); allCodeEls.push(el);
+      if (el.classList.contains('hud-static')) staticEls.push(el);
+      if (!codeElsMap.has(c)) codeElsMap.set(c, []);
+      codeElsMap.get(c).push(el);
     });
-    document.querySelectorAll('#theme-grid .chip').forEach(function (b) {
-      b.classList.toggle('active', b.getAttribute('data-theme') === cfg.theme);
-    });
-    document.getElementById('cfg-accent').value = cfg.accent;
-    document.getElementById('cfg-press-bg').value = cfg.pressBg;
-    document.getElementById('cfg-press-fg').value = cfg.pressColor;
-    document.getElementById('cfg-scale').value = cfg.scale;
-    document.getElementById('lbl-scale').textContent = cfg.scale + '%';
-    var kScale = Math.max(50, Math.min(200, Number(cfg.keyboardScale ?? 100)));
-    document.getElementById('cfg-kbd-scale').value = kScale;
-    document.getElementById('lbl-kbd-scale').textContent = kScale + '%';
-    var mScalePct = Math.max(50, Math.min(200, Number(cfg.mouseScale ?? 100)));
-    document.getElementById('cfg-mouse-scale').value = mScalePct;
-    document.getElementById('lbl-mouse-scale').textContent = mScalePct + '%';
-    document.getElementById('cfg-slant').value = cfg.slant;
-    document.getElementById('lbl-slant').textContent = cfg.slant + '°';
-    var mGap = cfg.mouseGap ?? 20;
-    document.getElementById('cfg-mouse-gap').value = mGap;
-    document.getElementById('lbl-mouse-gap').textContent = mGap + ' px';
-    document.getElementById('cfg-border').value = cfg.borderWidth;
-    document.getElementById('lbl-border').textContent = cfg.borderWidth + ' px';
-    document.getElementById('cfg-glow').value = cfg.glow;
-    document.getElementById('lbl-glow').textContent = cfg.glow;
-    var masterOp = cfg.overallOpacity ?? 100;
-    document.getElementById('cfg-master-opacity').value = masterOp;
-    document.getElementById('lbl-master-opacity').textContent = masterOp + '%';
-    document.getElementById('cfg-opacity').value = cfg.idleOpacity;
-    document.getElementById('lbl-opacity').textContent = cfg.idleOpacity + '%';
-    var delayMs = cfg.idleDelayMs ?? 3000;
-    document.getElementById('cfg-idle-delay').value = delayMs;
-    document.getElementById('lbl-idle-delay').textContent = delayMs <= 0 ? '0.3 秒 (快淡)' : (delayMs / 1000).toFixed(1) + ' 秒';
-    updateIdleDecayHint();
-    var fillVal = cfg.idleFill ?? 8;
-    document.getElementById('cfg-fill').value = fillVal;
-    document.getElementById('lbl-fill').textContent = fillVal + '%';
-    var bodyCap = Math.max(0, Math.min(50, Number(cfg.mouseBodyOpacity ?? 50)));
-    document.getElementById('cfg-mouse-body-op').value = bodyCap;
-    document.getElementById('lbl-mouse-body-op').textContent = bodyCap + '%';
-    var moveSens = cfg.moveSensitivity ?? 100;
-    document.getElementById('cfg-move-sens').value = moveSens;
-    document.getElementById('lbl-move-sens').textContent = moveSens + '%';
-    document.getElementById('cfg-fade').value = cfg.fadeMs;
-    document.getElementById('lbl-fade').textContent = cfg.fadeMs + ' ms';
-    document.getElementById('cfg-mouse').checked = !!cfg.showMouse;
-    document.getElementById('cfg-move').checked = !!cfg.showMove;
-    document.getElementById('cfg-apm').checked = !!cfg.showApm;
-    document.getElementById('cfg-bpm-sync').checked = !!cfg.bpmSync;
+    for (var k of codeElsMap.keys()) scheduleIdle(k, true);
+    cancelAnimationFrame(staticClearRaf);
+    staticClearRaf = requestAnimationFrame(function () { staticEls.forEach(function (x) { x.classList.remove('hud-static'); }); });
   }
 
-  function exciteTransient(code, holdMs, nowMs) {
-    var now = typeof nowMs === 'number' ? nowMs : Date.now();
-    lastUsedTs.set(code, now);
-    var nextUntil = now + (holdMs || 75);
-    if (nextUntil > (excitedUntil.get(code) || 0)) {
-      excitedUntil.set(code, nextUntil);
-    }
-    schedulePerKeyIdle(code, false, now);
-  }
-
-  function setCodeActive(code, active, nowMs) {
-    var now = typeof nowMs === 'number' ? nowMs : Date.now();
-    lastUsedTs.set(code, now);
-    if (active) {
-      activeSet.add(code);
-      excitedUntil.set(code, now + 75);
-    } else {
-      activeSet.delete(code);
-    }
-    var els = codeElsMap.get(code) || [];
-    for (var i = 0; i < els.length; i++) {
-      els[i].classList.toggle('active', !!active);
-    }
-    schedulePerKeyIdle(code, false, now);
-    if (code.indexOf('MOUSE') === 0 && code !== 'MOUSE_BODY') {
-      exciteTransient('MOUSE_BODY', 85, now);
-    }
-  }
-
-  function pulseWheel(dirCode, nowMs) {
-    var now = typeof nowMs === 'number' ? nowMs : Date.now();
-    var tri = dirCode === 'WHEEL_UP' ? wheelUpTriEl : wheelDownTriEl;
-    var mmbList = codeElsMap.get('MOUSE3') || [];
-    var mmb = mmbList[0] || null;
-    exciteTransient('MOUSE3', 120, now);
-    exciteTransient('MOUSE_BODY', 85, now);
-    if (tri) {
-      tri.classList.add('active');
-      clearTimeout(wheelTimers[dirCode]);
-      wheelTimers[dirCode] = setTimeout(function () { tri.classList.remove('active'); }, 150);
-    }
-    if (mmb) {
-      mmb.classList.add('active');
-      clearTimeout(wheelTimers.mmb);
-      wheelTimers.mmb = setTimeout(function () { mmb.classList.remove('active'); }, 120);
-    }
-  }
-
-  function syncApmDom(kps, apm) {
-    if (!cfg.showApm) return;
-    if (typeof kps === 'number' && kps !== lastDisplayedKps) {
-      lastDisplayedKps = kps;
-      kpsValEl.textContent = String(kps);
-    }
-    if (typeof apm === 'number' && apm !== lastDisplayedApm) {
-      lastDisplayedApm = apm;
-      apmValEl.textContent = String(apm);
-    }
-  }
-
-  function handleInputEvent(ev) {
-    if (!ev || typeof ev.code !== 'string') return;
-    var now = Date.now();
-    if (ev.kind === 'wheel' || ev.code === 'WHEEL_UP' || ev.code === 'WHEEL_DOWN') {
-      pulseWheel(ev.code, now);
-    } else {
-      setCodeActive(ev.code, !!ev.down, now);
-    }
-    syncApmDom(ev.kps, ev.apm);
-  }
-
-  function flushMouseDotFrame() {
-    moveDotRaf = 0;
-    if (!moveDotEl) return;
-    moveDotEl.setAttribute('cx', (57 + pendingDotDx).toFixed(1));
-    moveDotEl.setAttribute('cy', (116 + pendingDotDy).toFixed(1));
-    moveDotEl.classList.add('moving');
-  }
-
-  function handleMouseMove(ev) {
-    if (!cfg.showMove || !ev) return;
-    exciteTransient('MOUSE_BODY', 140);
-    if (!moveDotEl) return;
-    var sensFactor = 0.4 * (Math.max(20, Math.min(300, Number(cfg.moveSensitivity ?? 100))) / 100);
-    pendingDotDx = Math.max(-11, Math.min(11, (Number(ev.dx) || 0) * sensFactor));
-    pendingDotDy = Math.max(-11, Math.min(11, (Number(ev.dy) || 0) * sensFactor));
-    if (!moveDotRaf) {
-      moveDotRaf = requestAnimationFrame(flushMouseDotFrame);
-    }
-    clearTimeout(moveResetTimer);
-    moveResetTimer = setTimeout(function () {
-      if (moveDotRaf) {
-        cancelAnimationFrame(moveDotRaf);
-        moveDotRaf = 0;
-      }
-      if (moveDotEl) {
-        moveDotEl.setAttribute('cx', '57');
-        moveDotEl.setAttribute('cy', '116');
-        moveDotEl.classList.remove('moving');
-      }
-    }, 160);
+  function setCodeActive(code, active) {
+    var was = activeSet.has(code);
+    if (active) { activeSet.add(code); excitedUntil.set(code, Date.now() + 75); if (!was) fxCtrl.spawnBurst(codeCenters.get(code), scaleMul, code.indexOf('MOUSE') === 0); }
+    else activeSet.delete(code);
+    (codeElsMap.get(code) || []).forEach(function (el) { el.classList.toggle('active', !!active); });
+    scheduleIdle(code, false);
+    if (code.indexOf('MOUSE') === 0 && code !== 'MOUSE_BODY') exciteTransient('MOUSE_BODY', 85);
   }
 
   function applyStatus(st) {
-    if (!st || typeof st !== 'object') return;
-    syncApmDom(st.kps, st.apm);
-    if (Array.isArray(st.activeCodes)) {
-      activeSet = new Set(st.activeCodes);
-      for (var i = 0; i < allCodeEls.length; i++) {
-        allCodeEls[i].classList.remove('active');
-      }
-      st.activeCodes.forEach(function (c) { setCodeActive(c, true); });
-    }
+    if (!st) return;
+    if (Array.isArray(st.activeCodes)) { activeSet = new Set(st.activeCodes); allCodeEls.forEach(function (el) { var act = activeSet.has(el.getAttribute('data-code')); el.classList.toggle('active', act); }); for (var c of codeElsMap.keys()) scheduleIdle(c, false); }
+    if (typeof st.kps === 'number') kpsEl.textContent = String(st.kps);
+    if (typeof st.apm === 'number') apmEl.textContent = String(st.apm);
     if (isObs) return;
-    if (st.agentBinaryPath) {
-      lastAgentCmd = '"' + st.agentBinaryPath + '" --hide-console';
-    }
-    dotEl.className = 'status-dot';
-    if (st.desktopWarning) {
-      dotEl.classList.add('warn');
-      statusTxtEl.textContent = st.desktopWarning;
-      if (copyCmdBtn) copyCmdBtn.style.display = 'inline-flex';
-    } else if (st.agentConnected && st.registered) {
-      dotEl.classList.add('live');
-      statusTxtEl.textContent = '🟢 Raw Input 采集在线 (' + (st.desktop || 'Default') + ') · 已采集 ' + (st.eventCount || 0) + ' 次事件';
-      if (copyCmdBtn) copyCmdBtn.style.display = 'none';
-    } else if (st.agentConnected) {
-      dotEl.classList.add('live');
-      statusTxtEl.textContent = '🟢 代理已连接 (' + (st.mode || 'ws') + ') · 事件数 ' + (st.eventCount || 0);
-      if (copyCmdBtn) copyCmdBtn.style.display = 'none';
-    } else {
-      statusTxtEl.textContent = '⚠ 桌面键鼠采集代理未启动（请按 Win+R 粘贴启动命令后进游戏即亮灯）';
-      if (copyCmdBtn) copyCmdBtn.style.display = 'inline-flex';
-    }
+    var dot = document.getElementById('agent-dot'), txt = document.getElementById('agent-status-text');
+    dot.className = 'status-dot' + (st.desktopWarning ? ' warn' : (st.agentConnected ? ' live' : ''));
+    txt.textContent = st.desktopWarning || (st.agentConnected ? ('🟢 Raw Input 在线 (' + (st.desktop || 'Default') + ') · 事件 ' + (st.eventCount || 0)) : '⚠ 桌面采集代理未启动');
   }
+
+  var ws = C.connectSuiteWs('/ws?role=input', function (d) {
+    if (d.type === 'input_event') {
+      if (d.kind === 'wheel' || d.code === 'WHEEL_UP' || d.code === 'WHEEL_DOWN') {
+        var tri = document.getElementById(d.code === 'WHEEL_UP' ? 'wheel-up-tri' : 'wheel-down-tri');
+        if (tri) { tri.classList.add('active'); clearTimeout(wheelTimers[d.code]); wheelTimers[d.code] = setTimeout(function () { tri.classList.remove('active'); }, 150); }
+        exciteTransient('MOUSE3', 120); exciteTransient('MOUSE_BODY', 85);
+        fxCtrl.spawnBurst(codeCenters.get('MOUSE3'), scaleMul, true);
+      } else setCodeActive(d.code, !!d.down);
+      if (typeof d.kps === 'number') kpsEl.textContent = String(d.kps);
+      if (typeof d.apm === 'number') apmEl.textContent = String(d.apm);
+    } else if (d.type === 'input_move' && cfg.showMove) {
+      exciteTransient('MOUSE_BODY', 140);
+      var dot = document.getElementById('mouse-vector-dot'), sens = 0.4 * ((cfg.moveSensitivity ?? 100) / 100);
+      var dx = C.clamp((d.dx || 0) * sens, -11, 11), dy = C.clamp((d.dy || 0) * sens, -11, 11);
+      if (dot) { dot.setAttribute('cx', (56 + dx).toFixed(1)); dot.setAttribute('cy', (114 + dy).toFixed(1)); dot.classList.add('moving'); }
+      fxCtrl.pushTrail(mouseCanvas.x + dx * mouseCanvas.scale, mouseCanvas.y + dy * mouseCanvas.scale);
+      clearTimeout(moveResetTimer);
+      moveResetTimer = setTimeout(function () { if (dot) { dot.setAttribute('cx', '56'); dot.setAttribute('cy', '114'); dot.classList.remove('moving'); } }, 160);
+    } else if (d.type === 'input_clear') {
+      activeSet.clear(); allCodeEls.forEach(function (el) { el.classList.remove('active'); });
+    } else if (d.type === 'input_config' && d.config) {
+      if (!isObs && d.config.editorId === CLIENT_ID) return;
+      Object.assign(cfg, d.config); applyThemeVars(); renderHudSvg(); syncUi();
+    } else if (d.type === 'input_status' && d.status) applyStatus(d.status);
+    else if (d.type === 'style' && d.style) { pulseStyle = d.style; if (cfg.bpmSync) applyThemeVars(); }
+    else if (typeof d.bpm === 'number' || typeof d.heart_rate === 'number') { liveBpm = d.bpm || d.heart_rate || 0; liveStale = d.stale === true || liveBpm <= 0; if (cfg.bpmSync) applyThemeVars(); }
+  });
 
   function pushConfig(immediate) {
     if (isObs) return;
     var payload = Object.assign({}, cfg, { editorId: CLIENT_ID });
-    if (wsConn && wsConn.readyState === 1) {
-      try { wsConn.send(JSON.stringify({ type: 'input_config', config: payload })); } catch (e) {}
-    }
-    if (immediate) {
-      clearTimeout(saveTimer);
-      fetch('/api/input-config', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(payload)
-      }).catch(function () {});
-    } else {
-      clearTimeout(saveTimer);
-      saveTimer = setTimeout(function () {
-        fetch('/api/input-config', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify(payload)
-        }).catch(function () {});
-      }, 70);
-    }
+    ws.send({ type: 'input_config', config: payload });
+    clearTimeout(saveTimer);
+    saveTimer = setTimeout(function () { fetch('/api/input-config', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) }).catch(function () {}); }, immediate ? 0 : 70);
   }
 
-  function applyExternalConfig(incoming) {
-    if (!incoming || typeof incoming !== 'object') return;
-    if (!isObs && incoming.editorId && incoming.editorId === CLIENT_ID) return;
-    if (incoming.updatedAt && incoming.updatedAt < lastUpdatedAt) return;
-    lastUpdatedAt = incoming.updatedAt || Date.now();
-    var geomChanged =
-      incoming.layout !== cfg.layout ||
-      incoming.slant !== cfg.slant ||
-      incoming.mouseGap !== cfg.mouseGap ||
-      incoming.scale !== cfg.scale ||
-      incoming.keyboardScale !== cfg.keyboardScale ||
-      incoming.mouseScale !== cfg.mouseScale ||
-      incoming.showMouse !== cfg.showMouse ||
-      incoming.showMove !== cfg.showMove;
-    Object.assign(cfg, incoming);
-    applyThemeVars();
-    if (geomChanged) renderHudSvg();
-    else refreshAllIdleStates();
-    syncSidebarInputs();
+  function syncUi() {
+    if (isObs) return;
+    document.querySelectorAll('#layout-grid .chip').forEach(function (b) { b.classList.toggle('active', b.dataset.layout === cfg.layout); });
+    document.querySelectorAll('#theme-grid .chip').forEach(function (b) { b.classList.toggle('active', b.dataset.theme === cfg.theme); });
+    document.getElementById('cfg-accent').value = cfg.accent; document.getElementById('cfg-press-bg').value = cfg.pressBg; document.getElementById('cfg-press-fg').value = cfg.pressColor;
+    [['cfg-scale', 'scale', 'lbl-scale', '%'], ['cfg-kbd-scale', 'keyboardScale', 'lbl-kbd-scale', '%'], ['cfg-mouse-scale', 'mouseScale', 'lbl-mouse-scale', '%'], ['cfg-slant', 'slant', 'lbl-slant', '°'], ['cfg-mouse-gap', 'mouseGap', 'lbl-mouse-gap', ' px'], ['cfg-border', 'borderWidth', 'lbl-border', ' px'], ['cfg-glow', 'glow', 'lbl-glow', ''], ['cfg-master-opacity', 'overallOpacity', 'lbl-master-opacity', '%'], ['cfg-opacity', 'idleOpacity', 'lbl-opacity', '%'], ['cfg-idle-delay', 'idleDelayMs', 'lbl-idle-delay', ''], ['cfg-fill', 'idleFill', 'lbl-fill', '%'], ['cfg-mouse-body-op', 'mouseBodyOpacity', 'lbl-mouse-body-op', '%'], ['cfg-move-sens', 'moveSensitivity', 'lbl-move-sens', '%'], ['cfg-fade', 'fadeMs', 'lbl-fade', ' ms']].forEach(function (r) {
+      var val = cfg[r[1]] ?? (r[1] === 'mouseBodyOpacity' ? 50 : 100);
+      document.getElementById(r[0]).value = val;
+      document.getElementById(r[2]).textContent = r[1] === 'idleDelayMs' ? (val <= 0 ? '0.3 秒' : (val / 1000).toFixed(1) + ' 秒') : (val + r[3]);
+    });
+    [['cfg-mouse', 'showMouse'], ['cfg-move', 'showMove'], ['cfg-apm', 'showApm'], ['cfg-bpm-sync', 'bpmSync']].forEach(function (c) { document.getElementById(c[0]).checked = !!cfg[c[1]]; });
   }
 
-  function startWs() {
-    if (location.protocol !== 'http:' && location.protocol !== 'https:') return;
-    try {
-      var wsProto = location.protocol === 'https:' ? 'wss://' : 'ws://';
-      var ws = new WebSocket(wsProto + location.host + '/ws?role=input');
-      wsConn = ws;
-      ws.onmessage = function (ev) {
-        try {
-          var d = JSON.parse(ev.data);
-          if (d.type === 'input_event') return handleInputEvent(d);
-          if (d.type === 'input_move') return handleMouseMove(d);
-          if (d.type === 'input_clear') {
-            activeSet.clear();
-            for (var i = 0; i < allCodeEls.length; i++) {
-              allCodeEls[i].classList.remove('active');
-            }
-            return;
-          }
-          if (d.type === 'input_config' && d.config) return applyExternalConfig(d.config);
-          if (d.type === 'input_status' && d.status) return applyStatus(d.status);
-          if (d.type === 'style' && d.style) {
-            if (typeof d.style.midBpm === 'number') liveMidBpm = d.style.midBpm;
-            if (typeof d.style.highBpm === 'number') liveHighBpm = d.style.highBpm;
-            if (typeof d.style.zoneColor === 'boolean') liveZoneColor = d.style.zoneColor;
-            if (typeof d.style.customColor === 'string') liveCustomColor = d.style.customColor;
-            if (cfg.bpmSync) applyThemeVars();
-            return;
-          }
-          if (typeof d.bpm === 'number' || typeof d.heart_rate === 'number') {
-            var nextBpm = typeof d.bpm === 'number' ? d.bpm : d.heart_rate;
-            liveBpm = nextBpm;
-            liveStale = d.stale === true || nextBpm <= 0;
-            if (cfg.bpmSync) {
-              var hrNow = resolveHrVisuals();
-              var nextKey = hrNow ? hrNow.tier : 'idle';
-              if (nextKey !== lastBpmThemeKey || (hrNow && Math.abs(liveBpm - lastBeatBpm) >= 3)) {
-                applyThemeVars();
-              } else if (!isObs) {
-                updateBpmSyncStatusUi(hrNow);
-              }
-            }
-          }
-        } catch (e) {}
-      };
-      ws.onclose = function () {
-        if (wsConn === ws) wsConn = null;
-        setTimeout(startWs, 2000);
-      };
-      ws.onerror = function () { try { ws.close(); } catch (e) {} };
-    } catch (e) {}
-  }
+  document.getElementById('layout-grid').addEventListener('click', function (e) { var b = e.target.closest('[data-layout]'); if (b) { cfg.layout = b.dataset.layout; renderHudSvg(); syncUi(); pushConfig(true); } });
+  document.getElementById('theme-grid').addEventListener('click', function (e) { var b = e.target.closest('[data-theme]'); if (b && D.input.themes[b.dataset.theme]) { cfg.theme = b.dataset.theme; Object.assign(cfg, { accent: D.input.themes[cfg.theme].accent, pressBg: D.input.themes[cfg.theme].pressBg, pressColor: D.input.themes[cfg.theme].pressColor }); applyThemeVars(); renderHudSvg(); syncUi(); pushConfig(true); } });
+  [['cfg-accent', 'accent'], ['cfg-press-bg', 'pressBg'], ['cfg-press-fg', 'pressColor']].forEach(function (x) { document.getElementById(x[0]).addEventListener('input', function () { cfg[x[1]] = this.value; applyThemeVars(); pushConfig(false); }); });
+  [['cfg-scale', 'scale', true], ['cfg-kbd-scale', 'keyboardScale', true], ['cfg-mouse-scale', 'mouseScale', true], ['cfg-slant', 'slant', true], ['cfg-mouse-gap', 'mouseGap', true], ['cfg-border', 'borderWidth', false], ['cfg-glow', 'glow', false], ['cfg-master-opacity', 'overallOpacity', false], ['cfg-opacity', 'idleOpacity', false], ['cfg-idle-delay', 'idleDelayMs', false], ['cfg-fill', 'idleFill', false], ['cfg-mouse-body-op', 'mouseBodyOpacity', false], ['cfg-move-sens', 'moveSensitivity', false], ['cfg-fade', 'fadeMs', false]].forEach(function (r) {
+    document.getElementById(r[0]).addEventListener('input', function () { cfg[r[1]] = Number(this.value); syncUi(); applyThemeVars(); if (r[2]) renderHudSvg(); pushConfig(false); });
+  });
+  [['cfg-mouse', 'showMouse', true], ['cfg-move', 'showMove', true], ['cfg-apm', 'showApm', false], ['cfg-bpm-sync', 'bpmSync', false]].forEach(function (c) {
+    document.getElementById(c[0]).addEventListener('change', function () { cfg[c[1]] = this.checked; applyThemeVars(); if (c[2]) renderHudSvg(); pushConfig(true); });
+  });
+  document.getElementById('btn-preview-solid').addEventListener('click', function () {
+    previewSolid100 = !previewSolid100; this.classList.toggle('active', previewSolid100); this.textContent = previewSolid100 ? '👁 100% 预览: 开' : '👁 100% 预览: 关'; applyThemeVars();
+  });
+  document.getElementById('btn-test-burst').addEventListener('click', function () {
+    ['W', 'A', 'SPACE', 'MOUSE1', 'D', 'MOUSE2'].forEach(function (code, i) {
+      setTimeout(function () { setCodeActive(code, true); setTimeout(function () { setCodeActive(code, false); }, 110); }, i * 85);
+    });
+  });
+  document.getElementById('btn-stealth-preset').addEventListener('click', function () {
+    Object.assign(cfg, { theme: 'cyber-outline', idleFill: 0, idleOpacity: 14, overallOpacity: 85, borderWidth: 1.5, glow: 55 }); applyThemeVars(); renderHudSvg(); syncUi(); pushConfig(true);
+  });
+  document.getElementById('btn-copy-obs').addEventListener('click', function () {
+    C.copyText(location.origin + '/input?' + (partMode !== 'all' ? 'part=' + partMode + '&' : '') + 'obs=1', function (m) { toastTimer = C.showToast(toastEl, m, toastTimer); });
+  });
 
-  if (!isObs) {
-    function syncPreviewSolidUi() {
-      var on = !!previewSolid100;
-      hudWrapEl.classList.toggle('preview-solid-100', on);
-      if (previewSolidBtn) {
-        previewSolidBtn.classList.toggle('active', on);
-        previewSolidBtn.setAttribute('aria-pressed', on ? 'true' : 'false');
-        previewSolidBtn.textContent = on ? '👁 100% 预览: 开' : '👁 100% 预览: 关';
-      }
-      if (bannerHintEl) {
-        bannerHintEl.textContent = on
-          ? '当前为工作台 100% 全亮预览（不影响 OBS 与真实透明度）'
-          : '在空白画布按键/点击可预览亮灯';
-      }
-    }
-    if (previewSolidBtn) {
-      previewSolidBtn.addEventListener('click', function () {
-        previewSolid100 = !previewSolid100;
-        syncPreviewSolidUi();
-        showToast(previewSolid100 ? '已开启工作台 100% 全亮预览（仅工作台生效，OBS 保持原透明度）' : '已恢复真实透明度显示');
-      });
-    }
-    document.querySelectorAll('#layout-grid .chip').forEach(function (btn) {
-      btn.addEventListener('click', function () {
-        cfg.layout = btn.getAttribute('data-layout');
-        renderHudSvg();
-        syncSidebarInputs();
-        pushConfig(true);
-      });
-    });
-    document.querySelectorAll('#theme-grid .chip').forEach(function (btn) {
-      btn.addEventListener('click', function () {
-        var t = btn.getAttribute('data-theme');
-        cfg.theme = t;
-        var presets = {
-          'cyber-outline': { accent: '#38bdf8', pressBg: '#ffffff', pressColor: '#07101d' },
-          'neon-purple': { accent: '#c084fc', pressBg: '#a855f7', pressColor: '#ffffff' },
-          'yt-red': { accent: '#ff2e55', pressBg: '#ff0033', pressColor: '#ffffff' },
-          'val-cyan': { accent: '#22d3ee', pressBg: '#06b6d4', pressColor: '#04121d' },
-          'glass-dark': { accent: '#e2e8f0', pressBg: '#f8fafc', pressColor: '#0f172a' }
-        };
-        if (presets[t]) Object.assign(cfg, presets[t]);
-        applyThemeVars();
-        syncSidebarInputs();
-        pushConfig(true);
-      });
-    });
-
-    function bindRange(id, prop, valId, suffix, needsGeom) {
-      document.getElementById(id).addEventListener('input', function () {
-        cfg[prop] = Number(this.value);
-        document.getElementById(valId).textContent = cfg[prop] + suffix;
-        applyThemeVars();
-        if (needsGeom) renderHudSvg();
-        pushConfig(false);
-      });
-    }
-    bindRange('cfg-scale', 'scale', 'lbl-scale', '%', true);
-    bindRange('cfg-kbd-scale', 'keyboardScale', 'lbl-kbd-scale', '%', true);
-    bindRange('cfg-mouse-scale', 'mouseScale', 'lbl-mouse-scale', '%', true);
-    bindRange('cfg-slant', 'slant', 'lbl-slant', '°', true);
-    bindRange('cfg-mouse-gap', 'mouseGap', 'lbl-mouse-gap', ' px', true);
-    bindRange('cfg-border', 'borderWidth', 'lbl-border', ' px', false);
-    bindRange('cfg-glow', 'glow', 'lbl-glow', '', false);
-    bindRange('cfg-master-opacity', 'overallOpacity', 'lbl-master-opacity', '%', false);
-    document.getElementById('cfg-opacity').addEventListener('input', function () {
-      cfg.idleOpacity = Number(this.value);
-      document.getElementById('lbl-opacity').textContent = cfg.idleOpacity + '%';
-      hudSvgEl.classList.add('preview-idle-floor');
-      clearTimeout(floorPreviewTimer);
-      floorPreviewTimer = setTimeout(function () {
-        hudSvgEl.classList.remove('preview-idle-floor');
-      }, 240);
-      applyThemeVars();
-      pushConfig(false);
-    });
-    document.getElementById('cfg-idle-delay').addEventListener('input', function () {
-      cfg.idleDelayMs = Number(this.value);
-      document.getElementById('lbl-idle-delay').textContent = cfg.idleDelayMs <= 0 ? '0.3 秒 (快淡)' : (cfg.idleDelayMs / 1000).toFixed(1) + ' 秒';
-      applyThemeVars();
-      pushConfig(false);
-    });
-    bindRange('cfg-fill', 'idleFill', 'lbl-fill', '%', false);
-    bindRange('cfg-mouse-body-op', 'mouseBodyOpacity', 'lbl-mouse-body-op', '%', false);
-    bindRange('cfg-move-sens', 'moveSensitivity', 'lbl-move-sens', '%', false);
-    bindRange('cfg-fade', 'fadeMs', 'lbl-fade', ' ms', false);
-
-    document.getElementById('btn-stealth-preset').addEventListener('click', function () {
-      Object.assign(cfg, {
-        theme: 'cyber-outline',
-        accent: '#38bdf8',
-        pressBg: '#ffffff',
-        pressColor: '#07101d',
-        scale: 90,
-        borderWidth: 1.5,
-        glow: 65,
-        overallOpacity: 100,
-        idleOpacity: 18,
-        idleDelayMs: 3500,
-        idleFill: 4,
-        showMove: false,
-        showApm: false
-      });
-      hudSvgEl.classList.add('preview-idle-floor');
-      clearTimeout(floorPreviewTimer);
-      floorPreviewTimer = setTimeout(function () {
-        hudSvgEl.classList.remove('preview-idle-floor');
-      }, 240);
-      applyThemeVars();
-      renderHudSvg();
-      syncSidebarInputs();
-      pushConfig(true);
-      showToast('已切换单键渐隐模式：按键激发 100%，松手 3.5 秒内慢慢淡至 18%');
-    });
-
-    document.getElementById('cfg-accent').addEventListener('input', function () { cfg.accent = this.value; applyThemeVars(); pushConfig(false); });
-    document.getElementById('cfg-press-bg').addEventListener('input', function () { cfg.pressBg = this.value; applyThemeVars(); pushConfig(false); });
-    document.getElementById('cfg-press-fg').addEventListener('input', function () { cfg.pressColor = this.value; applyThemeVars(); pushConfig(false); });
-
-    document.getElementById('cfg-mouse').addEventListener('change', function () { cfg.showMouse = this.checked; renderHudSvg(); pushConfig(true); });
-    document.getElementById('cfg-move').addEventListener('change', function () { cfg.showMove = this.checked; renderHudSvg(); pushConfig(true); });
-    document.getElementById('cfg-apm').addEventListener('change', function () { cfg.showApm = this.checked; applyThemeVars(); pushConfig(true); });
-    document.getElementById('cfg-bpm-sync').addEventListener('change', function () { cfg.bpmSync = this.checked; applyThemeVars(); pushConfig(true); });
-
-    document.getElementById('btn-copy-obs').addEventListener('click', function () {
-      pushConfig(true);
-      var url = location.href.split('?')[0] + '?obs=1';
-      if (navigator.clipboard && navigator.clipboard.writeText) {
-        navigator.clipboard.writeText(url).then(function () {
-          showToast('已复制 OBS 纯透明矢量链接（/input?obs=1）');
-        }).catch(function () { showToast(url); });
-      } else {
-        showToast(url);
-      }
-    });
-
-    document.getElementById('btn-test-burst').addEventListener('click', function () {
-      var seq = [
-        ['W', 'key', true, 0],
-        ['Q', 'key', true, 70],
-        ['LSHIFT', 'key', true, 130],
-        ['MOUSE1', 'mouse', true, 190],
-        ['MOUSE4', 'mouse', true, 250],
-        ['WHEEL_UP', 'wheel', true, 310],
-        ['SPACE', 'key', true, 370],
-        ['Q', 'key', false, 440],
-        ['MOUSE1', 'mouse', false, 500],
-        ['MOUSE4', 'mouse', false, 550],
-        ['LSHIFT', 'key', false, 600],
-        ['SPACE', 'key', false, 650],
-        ['W', 'key', false, 700]
-      ];
-      seq.forEach(function (step) {
-        setTimeout(function () {
-          var ev = { type: 'input_event', code: step[0], kind: step[1], down: step[2] };
-          if (wsConn && wsConn.readyState === 1) {
-            try { wsConn.send(JSON.stringify(ev)); } catch (e) {}
-          } else {
-            handleInputEvent(ev);
-          }
-        }, step[3]);
-      });
-      showToast('正在回放技能连招测试序列（OBS 源同步亮灯）');
-    });
-
-    function mapDomCode(e) {
-      if (e.code && e.code.indexOf('Key') === 0) return e.code.slice(3);
-      if (e.code && e.code.indexOf('Digit') === 0) return e.code.slice(5);
-      var table = { ShiftLeft: 'LSHIFT', ControlLeft: 'LCTRL', AltLeft: 'LALT', Space: 'SPACE', Tab: 'TAB' };
-      return table[e.code] || null;
-    }
-    window.addEventListener('keydown', function (e) {
-      if (e.target && (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA')) return;
-      var code = mapDomCode(e);
-      if (code) setCodeActive(code, true);
-    });
-    window.addEventListener('keyup', function (e) {
-      var code = mapDomCode(e);
-      if (code) setCodeActive(code, false);
-    });
-
-    var stageEl = document.getElementById('stage');
-    function mapDomMouse(btn) {
-      var m = { 0: 'MOUSE1', 1: 'MOUSE3', 2: 'MOUSE2', 3: 'MOUSE4', 4: 'MOUSE5' };
-      return m[btn] || null;
-    }
-    stageEl.addEventListener('mousedown', function (e) {
-      if (e.target && e.target.closest && e.target.closest('#stage-banner')) return;
-      var mc = mapDomMouse(e.button);
-      if (mc) setCodeActive(mc, true);
-    });
-    window.addEventListener('mouseup', function (e) {
-      var mc = mapDomMouse(e.button);
-      if (mc) setCodeActive(mc, false);
-    });
-    stageEl.addEventListener('wheel', function (e) {
-      pulseWheel(e.deltaY < 0 ? 'WHEEL_UP' : 'WHEEL_DOWN');
-    }, { passive: true });
-    stageEl.addEventListener('contextmenu', function (e) {
-      if (e.target && e.target.closest && !e.target.closest('#stage-banner')) e.preventDefault();
-    });
-    if (copyCmdBtn) {
-      copyCmdBtn.addEventListener('click', function () {
-        if (navigator.clipboard && navigator.clipboard.writeText) {
-          navigator.clipboard.writeText(lastAgentCmd).then(function () {
-            showToast('已复制命令，按 Win+R 粘贴回车即可静默开启桌面键鼠采集');
-          }).catch(function () { showToast(lastAgentCmd); });
-        } else {
-          showToast(lastAgentCmd);
-        }
-      });
-    }
-  } else {
-    setInterval(function () {
-      if (!document.hidden && (!wsConn || wsConn.readyState !== 1)) {
-        fetch('/api/input-config', { cache: 'no-store' })
-          .then(function (r) { return r.ok ? r.json() : null; })
-          .then(function (d) { if (d) applyExternalConfig(d); })
-          .catch(function () {});
-      }
-    }, 5000);
-  }
-
-  applyThemeVars();
-  renderHudSvg();
-  syncSidebarInputs();
   if (window.__INPUT_STATUS__) applyStatus(window.__INPUT_STATUS__);
-  startWs();
+  applyThemeVars(); renderHudSvg(); syncUi();
 })();
 </script>
 </body>

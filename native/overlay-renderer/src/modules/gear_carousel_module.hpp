@@ -5,6 +5,7 @@
 #include <string>
 #include <vector>
 
+#include "d2d_kit.hpp"
 #include "module_interface.hpp"
 #include "suite/gear_model.hpp"
 #include "suite/theme_palette.hpp"
@@ -120,15 +121,9 @@ class GearCarouselModule : public IOverlayModule {
 
     UINT32 pxW = std::max(440u, static_cast<UINT32>(std::ceil(cardW * 2.0f)));
     UINT32 pxH = 88u;
-    if (!tickerSprite_ || pxW != cachedSpritePxW_) {
-      tickerSprite_.Reset();
-      D2D1_BITMAP_PROPERTIES1 bp = D2D1::BitmapProperties1(
-          D2D1_BITMAP_OPTIONS_TARGET,
-          D2D1::PixelFormat(DXGI_FORMAT_B8G8R8A8_UNORM, D2D1_ALPHA_MODE_PREMULTIPLIED));
-      if (FAILED(ctx.d2d->CreateBitmap(D2D1::SizeU(pxW, pxH), nullptr, 0, bp, &tickerSprite_))) {
-        return;
-      }
-      cachedSpritePxW_ = pxW;
+    UINT32 dummyH = pxH;
+    if (!d2dkit::EnsureTargetBitmap(ctx.d2d, pxW, pxH, cachedSpritePxW_, dummyH, tickerSprite_)) {
+      return;
     }
     tickerSpriteW_ = static_cast<float>(pxW) * 0.5f;
 
@@ -141,8 +136,8 @@ class GearCarouselModule : public IOverlayModule {
 
     if (tagLayout_ && solidBrush2_) {
       solidBrush2_->SetColor(ToD2D(MixColor(accent, Rgba{1, 1, 1, 1}, 0.30f), 1.0f));
-      DrawOutlinedLayout(ctx.d2d, brush, tagLayout_.Get(), tagStartX, 2.0f,
-                         solidBrush2_.Get(), 1.25f, 1.0f, &accent);
+      d2dkit::DrawExtrudedTextLayout(ctx.d2d, brush, tagLayout_.Get(), tagStartX, 2.0f,
+                                     solidBrush2_.Get(), 1.25f, 1.0f, &accent);
     }
 
     if (!isBare) {
@@ -173,6 +168,9 @@ class GearCarouselModule : public IOverlayModule {
     }
 
     if (valLayout_) {
+      brush->SetColor(D2D1::ColorF(2.0f / 255.0f, 5.0f / 255.0f, 12.0f / 255.0f, 0.72f));
+      ctx.d2d->DrawTextLayout(D2D1::Point2F(cachedValX_ + 1.8f, 4.4f), valLayout_.Get(), brush,
+                              D2D1_DRAW_TEXT_OPTIONS_NONE);
       ID2D1Brush* fillPtr = nullptr;
       if (valGradBrush_) {
         valGradBrush_->SetStartPoint(D2D1::Point2F(cachedValX_, 11.0f));
@@ -184,15 +182,15 @@ class GearCarouselModule : public IOverlayModule {
         fillPtr = solidBrush2_.Get();
       }
       if (fillPtr) {
-        DrawOutlinedLayout(ctx.d2d, brush, valLayout_.Get(), cachedValX_, 2.0f,
-                           fillPtr, 1.45f, 1.0f, nullptr);
+        d2dkit::DrawExtrudedTextLayout(ctx.d2d, brush, valLayout_.Get(), cachedValX_, 2.0f,
+                                       fillPtr, 1.45f, 1.0f, nullptr);
       }
     }
 
     if (subLayout_ && solidBrush2_) {
       solidBrush2_->SetColor(ToD2D(MixColor(accent2, Rgba{1, 1, 1, 1}, 0.56f), 1.0f));
-      DrawOutlinedLayout(ctx.d2d, brush, subLayout_.Get(), cachedSubX_, 3.2f,
-                         solidBrush2_.Get(), 1.15f, 1.0f, nullptr);
+      d2dkit::DrawExtrudedTextLayout(ctx.d2d, brush, subLayout_.Get(), cachedSubX_, 3.2f,
+                                     solidBrush2_.Get(), 1.15f, 1.0f, nullptr);
     }
 
     ctx.d2d->EndDraw();
@@ -244,6 +242,8 @@ class GearCarouselModule : public IOverlayModule {
 
     brush->SetColor(ToD2D(accent, 0.56f * op));
     ctx.d2d->DrawRoundedRectangle(cardRect, brush, 1.5f);
+    brush->SetColor(D2D1::ColorF(1.0f, 1.0f, 1.0f, 0.26f * op));
+    ctx.d2d->DrawLine(D2D1::Point2F(12.0f, 5.2f), D2D1::Point2F(cardW - 12.0f, 5.2f), brush, 1.0f);
 
     // Top accent bar
     brush->SetColor(ToD2D(accent, op));
@@ -391,12 +391,7 @@ class GearCarouselModule : public IOverlayModule {
   }
 
  private:
-  static uint32_t PackRgb(const Rgba& c) {
-    auto ch = [](float v) -> uint32_t {
-      return static_cast<uint32_t>(std::clamp(static_cast<int>(std::round(v * 255.0f)), 0, 255));
-    };
-    return (ch(c.r) << 16) | (ch(c.g) << 8) | ch(c.b);
-  }
+  static uint32_t PackRgb(const Rgba& c) { return d2dkit::PackRgb(c); }
 
   static Rgba ResolveAccentPair(const GearConfig& cfg, const Rgba& accent, const HrVisuals& hr) {
     if (cfg.bpmSync && hr.active) {
@@ -407,46 +402,6 @@ class GearCarouselModule : public IOverlayModule {
       return ParseHexColor("#c084fc");
     }
     return MixColor(accent, Rgba{1.0f, 1.0f, 1.0f, 1.0f}, 0.45f);
-  }
-
-  static void DrawOutlinedLayout(
-      ID2D1DeviceContext* d2d,
-      ID2D1SolidColorBrush* solidBrush,
-      IDWriteTextLayout* layout,
-      float originX,
-      float originY,
-      ID2D1Brush* fillBrush,
-      float contourRadius,
-      float alpha,
-      const Rgba* neonGlowOpt = nullptr) {
-    if (!layout || alpha <= 0.005f) return;
-
-    if (neonGlowOpt) {
-      solidBrush->SetColor(ToD2D(*neonGlowOpt, 0.28f * alpha));
-      const float gx[4] = {-1.4f, 1.4f, 0.0f, 0.0f};
-      const float gy[4] = {0.0f, 0.0f, -1.4f, 1.4f};
-      for (int i = 0; i < 4; ++i) {
-        d2d->DrawTextLayout(D2D1::Point2F(originX + gx[i], originY + gy[i]), layout, solidBrush,
-                            D2D1_DRAW_TEXT_OPTIONS_NONE);
-      }
-    }
-
-    // Soft diffuse drop shadow for depth
-    solidBrush->SetColor(D2D1::ColorF(2.0f / 255.0f, 5.0f / 255.0f, 12.0f / 255.0f, 0.34f * alpha));
-    d2d->DrawTextLayout(D2D1::Point2F(originX, originY + 1.8f), layout, solidBrush, D2D1_DRAW_TEXT_OPTIONS_NONE);
-    solidBrush->SetColor(D2D1::ColorF(2.0f / 255.0f, 5.0f / 255.0f, 12.0f / 255.0f, 0.52f * alpha));
-    d2d->DrawTextLayout(D2D1::Point2F(originX + 1.5f, originY + 2.4f), layout, solidBrush, D2D1_DRAW_TEXT_OPTIONS_NONE);
-
-    // Crisp 4-direction cardinal dark contour for bright/dark gameplay legibility
-    const float cx[4] = {-contourRadius, contourRadius, 0.0f, 0.0f};
-    const float cy[4] = {0.0f, 0.0f, -contourRadius, contourRadius};
-    solidBrush->SetColor(D2D1::ColorF(3.0f / 255.0f, 7.0f / 255.0f, 18.0f / 255.0f, 0.90f * alpha));
-    for (int i = 0; i < 4; ++i) {
-      d2d->DrawTextLayout(D2D1::Point2F(originX + cx[i], originY + cy[i]), layout, solidBrush,
-                          D2D1_DRAW_TEXT_OPTIONS_NONE);
-    }
-
-    d2d->DrawTextLayout(D2D1::Point2F(originX, originY), layout, fillBrush, D2D1_DRAW_TEXT_OPTIONS_NONE);
   }
 
   void RenderTickerStrip(
@@ -481,21 +436,19 @@ class GearCarouselModule : public IOverlayModule {
     // 1. SOURCE_OVER base geometry + clipped pre-baked 2x text sprite
     if (!isBare) {
       if (bladeGeo_) {
+        D2D1_MATRIX_3X2_F bladeSaved{};
+        ctx.d2d->GetTransform(&bladeSaved);
+        ctx.d2d->SetTransform(D2D1::Matrix3x2F::Translation(design::kGearBladeShadowDx, design::kGearBladeShadowDy) * bladeSaved);
+        brush->SetColor(d2dkit::DesignColor(design::kShadowRgb, 0.72f * op));
+        ctx.d2d->FillGeometry(bladeGeo_.Get(), brush);
+        ctx.d2d->SetTransform(bladeSaved);
+
         brush->SetColor(D2D1::ColorF(3.0f / 255.0f, 7.0f / 255.0f, 18.0f / 255.0f, 0.78f * op));
         ctx.d2d->DrawGeometry(bladeGeo_.Get(), brush, 2.0f, roundCapStroke_.Get());
 
         if (ctx.d2d && (!bladeGradBrush_ || cachedBladeGradKey_ != gradKey)) {
-          bladeGradBrush_.Reset();
-          D2D1_GRADIENT_STOP bStops[2] = {
-              {0.0f, ToD2D(accent, 1.0f)},
-              {1.0f, ToD2D(accent2, 1.0f)},
-          };
-          Microsoft::WRL::ComPtr<ID2D1GradientStopCollection> gsc;
-          if (SUCCEEDED(ctx.d2d->CreateGradientStopCollection(bStops, 2, &gsc))) {
-            ctx.d2d->CreateLinearGradientBrush(
-                D2D1::LinearGradientBrushProperties(D2D1::Point2F(16.0f, 9.5f), D2D1::Point2F(14.5f, 35.5f)),
-                gsc.Get(), &bladeGradBrush_);
-          }
+          d2dkit::MakeLinearGrad(ctx.d2d, D2D1::Point2F(16.0f, 9.5f), D2D1::Point2F(14.5f, 35.5f),
+                                 {{0.0f, ToD2D(accent, 1.0f)}, {1.0f, ToD2D(accent2, 1.0f)}}, bladeGradBrush_);
           cachedBladeGradKey_ = gradKey;
         }
         if (bladeGradBrush_) {
@@ -534,18 +487,9 @@ class GearCarouselModule : public IOverlayModule {
       float bloomRx = 16.5f * (1.0f + beatPulse * 0.18f);
       float bloomRy = 22.5f * (1.0f + beatPulse * 0.18f);
       if (ctx.d2d && (!bladeBloomBrush_ || cachedBladeRgb_ != accentRgb)) {
-        bladeBloomBrush_.Reset();
-        D2D1_GRADIENT_STOP bloomStops[3] = {
-            {0.0f, ToD2D(accent, 1.0f)},
-            {0.55f, ToD2D(accent, 0.30f)},
-            {1.0f, ToD2D(accent, 0.0f)},
-        };
-        Microsoft::WRL::ComPtr<ID2D1GradientStopCollection> bsc;
-        if (SUCCEEDED(ctx.d2d->CreateGradientStopCollection(bloomStops, 3, &bsc))) {
-          ctx.d2d->CreateRadialGradientBrush(
-              D2D1::RadialGradientBrushProperties(D2D1::Point2F(15.2f, 22.5f), D2D1::Point2F(0, 0), bloomRx, bloomRy),
-              bsc.Get(), &bladeBloomBrush_);
-        }
+        d2dkit::MakeRadialGrad(ctx.d2d, D2D1::Point2F(15.2f, 22.5f), bloomRx, bloomRy,
+                               {{0.0f, ToD2D(accent, 1.0f)}, {0.55f, ToD2D(accent, 0.30f)}, {1.0f, ToD2D(accent, 0.0f)}},
+                               bladeBloomBrush_);
         cachedBladeRgb_ = accentRgb;
       }
       if (bladeBloomBrush_) {
@@ -639,16 +583,10 @@ class GearCarouselModule : public IOverlayModule {
       ctx.d2d->CreateSolidColorBrush(D2D1::ColorF(1, 1, 1, 1), &solidBrush2_);
     }
     if (ctx.d2d && !valGradBrush_) {
-      D2D1_GRADIENT_STOP valStops[2] = {
-          {0.0f, D2D1::ColorF(1.0f, 1.0f, 1.0f, 1.0f)},
-          {1.0f, D2D1::ColorF(226.0f / 255.0f, 238.0f / 255.0f, 1.0f, 1.0f)},
-      };
-      Microsoft::WRL::ComPtr<ID2D1GradientStopCollection> vsc;
-      if (SUCCEEDED(ctx.d2d->CreateGradientStopCollection(valStops, 2, &vsc))) {
-        ctx.d2d->CreateLinearGradientBrush(
-            D2D1::LinearGradientBrushProperties(D2D1::Point2F(0.0f, 11.0f), D2D1::Point2F(0.0f, 31.0f)),
-            vsc.Get(), &valGradBrush_);
-      }
+      d2dkit::MakeLinearGrad(ctx.d2d, D2D1::Point2F(0.0f, 11.0f), D2D1::Point2F(0.0f, 31.0f),
+                             {{0.0f, D2D1::ColorF(1.0f, 1.0f, 1.0f, 1.0f)},
+                              {1.0f, D2D1::ColorF(226.0f / 255.0f, 238.0f / 255.0f, 1.0f, 1.0f)}},
+                             valGradBrush_);
     }
     ID2D1Factory* factory = ctx.d2dFactory;
     IDWriteFactory* dw = ctx.dwrite;

@@ -5,6 +5,7 @@
 #include <string>
 #include <vector>
 
+#include "d2d_kit.hpp"
 #include "module_interface.hpp"
 #include "suite/cam_geometry.hpp"
 
@@ -85,29 +86,11 @@ class CamFrameModule : public IOverlayModule {
     UINT32 haloH = static_cast<UINT32>((std::max)(1.0f, std::ceil(g.H + 2.0f * kHaloPad)));
     UINT32 chromeW = static_cast<UINT32>((std::max)(1.0f, std::ceil(g.W)));
     UINT32 chromeH = static_cast<UINT32>((std::max)(1.0f, std::ceil(g.H)));
-    if (!camHaloSprite_ || cachedHaloPxW_ != haloW || cachedHaloPxH_ != haloH) {
-      camHaloSprite_.Reset();
-      D2D1_BITMAP_PROPERTIES1 bp = D2D1::BitmapProperties1(
-          D2D1_BITMAP_OPTIONS_TARGET,
-          D2D1::PixelFormat(DXGI_FORMAT_B8G8R8A8_UNORM, D2D1_ALPHA_MODE_PREMULTIPLIED));
-      if (SUCCEEDED(ctx.d2d->CreateBitmap(D2D1::SizeU(haloW, haloH), nullptr, 0, bp, &camHaloSprite_))) {
-        cachedHaloPxW_ = haloW;
-        cachedHaloPxH_ = haloH;
-      }
-    }
+    d2dkit::EnsureTargetBitmap(ctx.d2d, haloW, haloH, cachedHaloPxW_, cachedHaloPxH_, camHaloSprite_);
     camHaloW_ = static_cast<float>(cachedHaloPxW_);
     camHaloH_ = static_cast<float>(cachedHaloPxH_);
 
-    if (!camChromeSprite_ || cachedChromePxW_ != chromeW || cachedChromePxH_ != chromeH) {
-      camChromeSprite_.Reset();
-      D2D1_BITMAP_PROPERTIES1 bp = D2D1::BitmapProperties1(
-          D2D1_BITMAP_OPTIONS_TARGET,
-          D2D1::PixelFormat(DXGI_FORMAT_B8G8R8A8_UNORM, D2D1_ALPHA_MODE_PREMULTIPLIED));
-      if (SUCCEEDED(ctx.d2d->CreateBitmap(D2D1::SizeU(chromeW, chromeH), nullptr, 0, bp, &camChromeSprite_))) {
-        cachedChromePxW_ = chromeW;
-        cachedChromePxH_ = chromeH;
-      }
-    }
+    d2dkit::EnsureTargetBitmap(ctx.d2d, chromeW, chromeH, cachedChromePxW_, cachedChromePxH_, camChromeSprite_);
     camChromeW_ = static_cast<float>(cachedChromePxW_);
     camChromeH_ = static_cast<float>(cachedChromePxH_);
 
@@ -120,25 +103,16 @@ class CamFrameModule : public IOverlayModule {
       ctx.d2d->SetPrimitiveBlend(D2D1_PRIMITIVE_BLEND_ADD);
       ID2D1StrokeStyle* haloStroke = bevelStroke_ ? bevelStroke_.Get() : roundStroke_.Get();
       Rgba hotHalo = MixColor(g.baseC1, Rgba{1.0f, 1.0f, 1.0f, 1.0f}, 0.45f);
-      if (cfg.corner == "round") {
-        D2D1_ROUNDED_RECT rrOuter = D2D1::RoundedRect(D2D1::RectF(g.pad, g.pad, g.pad + g.fw, g.pad + g.fh), g.cs, g.cs);
-        brush->SetColor(ToD2D(g.baseC2, 0.07f));
-        ctx.d2d->DrawRoundedRectangle(rrOuter, brush, g.T + 28.0f);
-        brush->SetColor(ToD2D(g.baseC1, 0.15f));
-        ctx.d2d->DrawRoundedRectangle(rrOuter, brush, g.T + 15.0f);
-        brush->SetColor(ToD2D(g.baseC1, 0.24f));
-        ctx.d2d->DrawRoundedRectangle(rrOuter, brush, g.T + 7.5f);
-        brush->SetColor(ToD2D(hotHalo, 0.36f));
-        ctx.d2d->DrawRoundedRectangle(rrOuter, brush, g.T + 3.2f);
-      } else {
-        brush->SetColor(ToD2D(g.baseC2, 0.07f));
-        ctx.d2d->DrawGeometry(outerGeo_.Get(), brush, g.T + 28.0f, haloStroke);
-        brush->SetColor(ToD2D(g.baseC1, 0.15f));
-        ctx.d2d->DrawGeometry(outerGeo_.Get(), brush, g.T + 15.0f, haloStroke);
-        brush->SetColor(ToD2D(g.baseC1, 0.24f));
-        ctx.d2d->DrawGeometry(outerGeo_.Get(), brush, g.T + 7.5f, haloStroke);
-        brush->SetColor(ToD2D(hotHalo, 0.36f));
-        ctx.d2d->DrawGeometry(outerGeo_.Get(), brush, g.T + 3.2f, haloStroke);
+      D2D1_ROUNDED_RECT rrOuter = D2D1::RoundedRect(D2D1::RectF(g.pad, g.pad, g.pad + g.fw, g.pad + g.fh), g.cs, g.cs);
+      for (size_t hi = 0; hi < 4; ++hi) {
+        const auto& hl = design::kCamHaloLayers[hi];
+        const Rgba& hCol = (hi == 0) ? g.baseC2 : (hi == 3 ? hotHalo : g.baseC1);
+        brush->SetColor(ToD2D(hCol, hl.alpha));
+        if (cfg.corner == "round") {
+          ctx.d2d->DrawRoundedRectangle(rrOuter, brush, g.T + hl.addWidth);
+        } else {
+          ctx.d2d->DrawGeometry(outerGeo_.Get(), brush, g.T + hl.addWidth, haloStroke);
+        }
       }
       if (g.showBrackets) {
         for (size_t i = 0; i < accentGeos_.size(); ++i) {
@@ -162,7 +136,13 @@ class CamFrameModule : public IOverlayModule {
       ctx.d2d->SetPrimitiveBlend(D2D1_PRIMITIVE_BLEND_SOURCE_OVER);
 
       if (innerGeo_ && cfg.corner != "round") {
-        brush->SetColor(D2D1::ColorF(1, 1, 1, 0.28f));
+        brush->SetColor(D2D1::ColorF(2.0f / 255.0f, 4.0f / 255.0f, 10.0f / 255.0f, 0.50f));
+        D2D1_MATRIX_3X2_F innerSaved{};
+        ctx.d2d->GetTransform(&innerSaved);
+        ctx.d2d->SetTransform(D2D1::Matrix3x2F::Translation(0.8f, 0.8f) * innerSaved);
+        ctx.d2d->DrawGeometry(innerGeo_.Get(), brush, 1.2f);
+        ctx.d2d->SetTransform(innerSaved);
+        brush->SetColor(D2D1::ColorF(1, 1, 1, 0.38f));
         ctx.d2d->DrawGeometry(innerGeo_.Get(), brush, 1.0f);
       }
       if (g.showBrackets) {
@@ -177,6 +157,21 @@ class CamFrameModule : public IOverlayModule {
             ctx.d2d->DrawGeometry(accentGeos_[i].Get(), brush, 2.0f, bracketStroke_.Get());
           }
         }
+        if (cfg.corner != "round") {
+          float bOff = std::clamp(std::max(2.8f, g.T * 0.52f), 2.8f, 12.0f) * 0.5f;
+          const float rPts[4][2] = {
+              {bOff + 5.0f, bOff + 5.0f},
+              {g.W - bOff - 5.0f, bOff + 5.0f},
+              {bOff + 5.0f, g.H - bOff - 5.0f},
+              {g.W - bOff - 5.0f, g.H - bOff - 5.0f},
+          };
+          for (int ri = 0; ri < 4; ++ri) {
+            brush->SetColor(d2dkit::DesignColor(design::kShadowRgb, 0.82f));
+            ctx.d2d->FillEllipse(D2D1::Ellipse(D2D1::Point2F(rPts[ri][0], rPts[ri][1]), design::kCamRivetOuterR, design::kCamRivetOuterR), brush);
+            brush->SetColor(D2D1::ColorF(0.96f, 0.98f, 1.0f, 0.90f));
+            ctx.d2d->FillEllipse(D2D1::Ellipse(D2D1::Point2F(rPts[ri][0], rPts[ri][1]), design::kCamRivetInnerR, design::kCamRivetInnerR), brush);
+          }
+        }
       }
       if (g.showLive) {
         D2D1_ROUNDED_RECT pill = D2D1::RoundedRect(
@@ -184,6 +179,12 @@ class CamFrameModule : public IOverlayModule {
             6.0f, 6.0f);
         brush->SetColor(ToD2D(g.baseC1));
         ctx.d2d->FillRoundedRectangle(pill, brush);
+        D2D1_ROUNDED_RECT pillGloss = D2D1::RoundedRect(
+            D2D1::RectF(g.livePill.x + 2.0f, g.livePill.y + 1.5f,
+                        g.livePill.x + g.livePill.w - 2.0f, g.livePill.y + 1.5f + g.livePill.h * 0.42f),
+            4.0f, 4.0f);
+        brush->SetColor(D2D1::ColorF(1.0f, 1.0f, 1.0f, 0.24f));
+        ctx.d2d->FillRoundedRectangle(pillGloss, brush);
         brush->SetColor(D2D1::ColorF(15.0f / 255.0f, 17.0f / 255.0f, 24.0f / 255.0f, 1.0f));
         ctx.d2d->DrawRoundedRectangle(pill, brush, 2.0f);
         brush->SetColor(D2D1::ColorF(1, 1, 1, 1.0f));
@@ -221,13 +222,15 @@ class CamFrameModule : public IOverlayModule {
             D2D1::Ellipse(D2D1::Point2F(g.barKnobCenter.x - 1.2f, g.barKnobCenter.y - 1.2f), 1.6f, 1.6f), brush);
       }
       if (!g.displayTag.empty() && tagPlateGeo_) {
-        float tx = g.tagPlate.x, ty = g.tagPlate.y, th = g.tagPlate.h;
+        float tx = g.tagPlate.x, ty = g.tagPlate.y, tw = g.tagPlate.w, th = g.tagPlate.h;
         brush->SetColor(D2D1::ColorF(17.0f / 255.0f, 19.0f / 255.0f, 26.0f / 255.0f, 0.95f));
         ctx.d2d->FillGeometry(tagPlateGeo_.Get(), brush);
         brush->SetColor(ToD2D(g.baseC1));
         ctx.d2d->DrawGeometry(tagPlateGeo_.Get(), brush, 1.8f);
         ctx.d2d->FillRoundedRectangle(
             D2D1::RoundedRect(D2D1::RectF(tx + 8, ty + 6, tx + 11, ty + th - 6), 1.5f, 1.5f), brush);
+        brush->SetColor(D2D1::ColorF(1.0f, 1.0f, 1.0f, 0.38f));
+        ctx.d2d->DrawLine(D2D1::Point2F(tx + 8.0f, ty + 1.2f), D2D1::Point2F(tx + tw - 4.0f, ty + 1.2f), brush, 1.0f);
         if (tagLayout_) {
           brush->SetColor(D2D1::ColorF(0.97f, 0.98f, 0.99f, 1.0f));
           ctx.d2d->DrawTextLayout(
@@ -434,10 +437,7 @@ class CamFrameModule : public IOverlayModule {
   }
 
  private:
-  static uint32_t PackRgb(const Rgba& c) {
-    auto b = [](float v) -> uint32_t { return static_cast<uint32_t>(std::clamp(static_cast<int>(std::round(v * 255.0f)), 0, 255)); };
-    return (b(c.r) << 16) | (b(c.g) << 8) | b(c.b);
-  }
+  static uint32_t PackRgb(const Rgba& c) { return d2dkit::PackRgb(c); }
 
   void EnsureGeometryCache(
       ID2D1Factory* factory,
@@ -541,21 +541,12 @@ class CamFrameModule : public IOverlayModule {
     uint64_t colKey = (static_cast<uint64_t>(PackRgb(g.baseC1)) << 32) | static_cast<uint64_t>(PackRgb(g.baseC2));
     if (!rimGradBrush_ || colKey != cachedRimColorKey_) {
       cachedRimColorKey_ = colKey;
-      rimGradBrush_.Reset();
       Rgba hotCore = MixColor(g.baseC2, Rgba{1.0f, 1.0f, 1.0f, 1.0f}, 0.60f);
-      D2D1_GRADIENT_STOP stops[5] = {
-          {0.00f, ToD2D(g.baseC1)},
-          {0.28f, ToD2D(g.baseC2)},
-          {0.50f, ToD2D(hotCore)},
-          {0.72f, ToD2D(g.baseC2)},
-          {1.00f, ToD2D(g.baseC1)},
-      };
-      Microsoft::WRL::ComPtr<ID2D1GradientStopCollection> sc;
-      if (SUCCEEDED(d2d->CreateGradientStopCollection(stops, 5, &sc))) {
-        d2d->CreateLinearGradientBrush(
-            D2D1::LinearGradientBrushProperties(D2D1::Point2F(0.0f, 0.0f), D2D1::Point2F(g.W, g.H)),
-            sc.Get(), &rimGradBrush_);
-      }
+      d2dkit::MakeLinearGrad(
+          d2d, D2D1::Point2F(0.0f, 0.0f), D2D1::Point2F(g.W, g.H),
+          {{0.00f, ToD2D(g.baseC1)}, {0.28f, ToD2D(g.baseC2)}, {0.50f, ToD2D(hotCore)},
+           {0.72f, ToD2D(g.baseC2)}, {1.00f, ToD2D(g.baseC1)}},
+          rimGradBrush_);
     }
     if (rimGradBrush_) {
       double period = (g.hrActive && g.camSpeedSec > 0.1f) ? static_cast<double>(g.camSpeedSec) : 6.4;
@@ -594,19 +585,13 @@ class CamFrameModule : public IOverlayModule {
       d2d->CreateSolidColorBrush(D2D1::ColorF(1, 1, 1, 1), &solidBrush_);
     }
     if (factory && !roundStroke_) {
-      D2D1_STROKE_STYLE_PROPERTIES props = D2D1::StrokeStyleProperties(
-          D2D1_CAP_STYLE_ROUND, D2D1_CAP_STYLE_ROUND, D2D1_CAP_STYLE_ROUND, D2D1_LINE_JOIN_ROUND);
-      factory->CreateStrokeStyle(props, nullptr, 0, &roundStroke_);
+      d2dkit::MakeStrokeStyle(factory, D2D1_CAP_STYLE_ROUND, D2D1_LINE_JOIN_ROUND, nullptr, 0, roundStroke_);
     }
     if (factory && !bevelStroke_) {
-      D2D1_STROKE_STYLE_PROPERTIES props = D2D1::StrokeStyleProperties(
-          D2D1_CAP_STYLE_ROUND, D2D1_CAP_STYLE_ROUND, D2D1_CAP_STYLE_ROUND, D2D1_LINE_JOIN_BEVEL);
-      factory->CreateStrokeStyle(props, nullptr, 0, &bevelStroke_);
+      d2dkit::MakeStrokeStyle(factory, D2D1_CAP_STYLE_ROUND, D2D1_LINE_JOIN_BEVEL, nullptr, 0, bevelStroke_);
     }
     if (factory && !bracketStroke_) {
-      D2D1_STROKE_STYLE_PROPERTIES props = D2D1::StrokeStyleProperties(
-          D2D1_CAP_STYLE_SQUARE, D2D1_CAP_STYLE_SQUARE, D2D1_CAP_STYLE_FLAT, D2D1_LINE_JOIN_MITER, 10.0f);
-      factory->CreateStrokeStyle(props, nullptr, 0, &bracketStroke_);
+      d2dkit::MakeStrokeStyle(factory, D2D1_CAP_STYLE_SQUARE, D2D1_LINE_JOIN_MITER, nullptr, 0, bracketStroke_);
     }
     if (dw && !liveFmt_) {
       dw->CreateTextFormat(L"Bahnschrift", nullptr, DWRITE_FONT_WEIGHT_BLACK, DWRITE_FONT_STYLE_NORMAL,

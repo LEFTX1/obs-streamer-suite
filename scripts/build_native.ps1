@@ -7,6 +7,16 @@ param(
 $ErrorActionPreference = "Stop"
 $RepoRoot = Split-Path -Parent $PSScriptRoot
 
+if (Get-Command python -ErrorAction SilentlyContinue) {
+  $SyncScript = Join-Path $RepoRoot "scripts\sync_design.py"
+  if (Test-Path $SyncScript) {
+    & python $SyncScript --check
+    if ($LASTEXITCODE -ne 0) {
+      throw "Design tokens out of sync. Run: python scripts/sync_design.py"
+    }
+  }
+}
+
 $VcVars = @(
   "C:\Program Files (x86)\Microsoft Visual Studio\2022\BuildTools\VC\Auxiliary\Build\vcvars64.bat",
   "C:\Program Files\Microsoft Visual Studio\2022\Community\VC\Auxiliary\Build\vcvars64.bat",
