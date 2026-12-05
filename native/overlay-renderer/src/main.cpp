@@ -6,7 +6,9 @@
 #endif
 #include <windows.h>
 
+#include <algorithm>
 #include <chrono>
+#include <cmath>
 #include <cstdio>
 #include <memory>
 #include <string>
@@ -344,13 +346,13 @@ int main(int argc, char** argv) {
 
     bool activeAnim = mod->Tick(nowSec);
     double intervalSec = 1.0;
-    DWORD waitMs = 250;
-    if (dirty || host.EditMode() || !pulseClock.stale) {
+    bool iconic = (host.Hwnd() && IsIconic(host.Hwnd()) != 0);
+    if (iconic) {
+      intervalSec = 0.1;  // Low-power 10 FPS when minimized to taskbar
+    } else if (dirty || host.EditMode() || !pulseClock.stale) {
       intervalSec = 1.0 / 60.0;
-      waitMs = 6;
     } else if (activeAnim) {
       intervalSec = 1.0 / 30.0;
-      waitMs = 20;
     }
     if (dirty || (nowSec - lastPresentSec) >= intervalSec) {
       host.RenderAndPresent(nowSec, pulseClock, assetsDir, *mod);
@@ -358,6 +360,8 @@ int main(int argc, char** argv) {
       dirty = false;
     }
 
+    double remainMs = (lastPresentSec < 0.0) ? 0.0 : ((intervalSec - (SteadySec() - lastPresentSec)) * 1000.0);
+    DWORD waitMs = dirty ? 0 : static_cast<DWORD>(std::clamp(std::floor(remainMs), 1.0, iconic ? 100.0 : 250.0));
     HANDLE wakeEv = ws.WakeEvent();
     MsgWaitForMultipleObjectsEx(wakeEv ? 1 : 0, wakeEv ? &wakeEv : nullptr, waitMs, QS_ALLINPUT, MWMO_INPUTAVAILABLE);
   }

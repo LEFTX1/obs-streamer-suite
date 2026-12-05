@@ -84,6 +84,7 @@ class IOverlayModule {
   virtual void OnMessage(const JsonValue& msg, double nowSec) = 0;
   virtual bool Tick(double nowSec) = 0;
   virtual D2D1_SIZE_F MeasurePreferredSize() const = 0;
+  virtual void PrepareFrame(const RenderContext& /*ctx*/) {}
   virtual void Render(const RenderContext& ctx) = 0;
 
   virtual void EnableDemo(double /*nowSec*/) {}

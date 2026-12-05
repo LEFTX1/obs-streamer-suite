@@ -121,6 +121,8 @@ struct CamLayoutGeometry {
   std::string displayTag;
   Rgba effC1;
   Rgba effC2;
+  Rgba baseC1;
+  Rgba baseC2;
   float effGlow = 0.7f;
   float hrBeat = 0.0f;
   float pulseBoost = 0.0f;
@@ -240,6 +242,8 @@ class CamModel {
     float baseGlow = static_cast<float>(cfg_.glow) / 100.0f;
     float hrGlowAdd = g.hrActive ? (hrBeat * (g.hrGlowBonus / 100.0f) * 0.85f) : 0.0f;
     g.effGlow = std::clamp(baseGlow + pBoost * 0.35f + hrGlowAdd, 0.0f, 1.0f);
+    g.baseC1 = g.effC1;
+    g.baseC2 = g.effC2;
     if (pBoost > 0.01f || hrBeat > 0.05f) {
       g.effC1 = MixColor(g.effC1, Rgba{1.0f, 1.0f, 1.0f, 1.0f}, std::clamp(pBoost * 0.28f + hrBeat * 0.14f, 0.0f, 0.36f));
     }

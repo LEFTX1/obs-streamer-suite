@@ -154,10 +154,6 @@ class D3dD2dHost {
 
   bool RenderAndPresent(double nowSec, const SharedPulseClock& pulse, const std::wstring& assetsDir, IOverlayModule& mod) {
     if (!d2dContext_ || !d2dTargetBitmap_) return false;
-    d2dContext_->SetTarget(d2dTargetBitmap_.Get());
-    d2dContext_->BeginDraw();
-    d2dContext_->SetTransform(D2D1::Matrix3x2F::Identity());
-    d2dContext_->Clear(D2D1::ColorF(0.0f, 0.0f, 0.0f, 0.0f));
 
     RenderContext ctx;
     ctx.d2d = d2dContext_.Get();
@@ -171,8 +167,17 @@ class D3dD2dHost {
     ctx.editMode = editMode_;
     ctx.pulse = pulse;
 
+    mod.PrepareFrame(ctx);
+
+    d2dContext_->SetTarget(d2dTargetBitmap_.Get());
+    d2dContext_->BeginDraw();
+    d2dContext_->SetPrimitiveBlend(D2D1_PRIMITIVE_BLEND_SOURCE_OVER);
+    d2dContext_->SetTransform(D2D1::Matrix3x2F::Identity());
+    d2dContext_->Clear(D2D1::ColorF(0.0f, 0.0f, 0.0f, 0.0f));
+
     mod.Render(ctx);
 
+    d2dContext_->SetPrimitiveBlend(D2D1_PRIMITIVE_BLEND_SOURCE_OVER);
     HRESULT hr = d2dContext_->EndDraw();
     if (FAILED(hr)) return false;
 
@@ -509,7 +514,9 @@ class D3dD2dHost {
     Microsoft::WRL::ComPtr<IDXGIDevice> dxgiDevice;
     if (FAILED(d3dDevice_.As(&dxgiDevice))) return false;
     if (FAILED(d2dFactory_->CreateDevice(dxgiDevice.Get(), &d2dDevice_))) return false;
-    if (FAILED(d2dDevice_->CreateDeviceContext(D2D1_DEVICE_CONTEXT_OPTIONS_NONE, &d2dContext_))) return false;
+    if (FAILED(d2dDevice_->CreateDeviceContext(D2D1_DEVICE_CONTEXT_OPTIONS_NONE, &d2dContext_))) {
+      return false;
+    }
     d2dContext_->SetTextAntialiasMode(D2D1_TEXT_ANTIALIAS_MODE_GRAYSCALE);
 
     if (FAILED(DWriteCreateFactory(DWRITE_FACTORY_TYPE_SHARED, __uuidof(IDWriteFactory),

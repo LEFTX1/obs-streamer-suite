@@ -35,6 +35,150 @@ class PulseHeartModule : public IOverlayModule {
 
   bool Tick(double nowSec) override { return model_.Tick(nowSec); }
 
+  void PrepareFrame(const RenderContext& ctx) override {
+    const PulseStyleConfig& st = model_.Style();
+    HrVisuals hr = model_.Visuals();
+    EnsureResources(ctx);
+    if (!ctx.d2d || !ctx.dwrite || !bpmFmt_ || !solidBrush_) return;
+
+    float u = BaseUnit(st);
+    Rgba accent = hr.active ? hr.accent : ParseHexColor("#38bdf8");
+    bool isStale = model_.Stale() || model_.Bpm() <= 0;
+    int targetFs = std::clamp(st.fontSize, 36, 110);
+    int keyBpmVal = isStale ? -1 : model_.Bpm();
+    uint32_t accentRgb = PackRgb(accent);
+
+    if (!bpmLayout_ || cachedBpmLayoutFs_ != targetFs || cachedBpmLayoutVal_ != keyBpmVal) {
+      bpmLayout_.Reset();
+      pipGeo_.Reset();
+      std::wstring bpmStr = !isStale ? std::to_wstring(model_.Bpm()) : L"--";
+      if (SUCCEEDED(ctx.dwrite->CreateTextLayout(
+              bpmStr.c_str(), static_cast<UINT32>(bpmStr.size()),
+              bpmFmt_.Get(), u * 2.2f, u * 1.05f, &bpmLayout_))) {
+        DWRITE_TEXT_METRICS tm{};
+        cachedBpmNumW_ = u * 1.10f;
+        cachedBpmNumH_ = u * 0.92f;
+        if (SUCCEEDED(bpmLayout_->GetMetrics(&tm))) {
+          cachedBpmNumW_ = std::max(u * 0.72f, tm.width);
+          cachedBpmNumH_ = std::max(u * 0.80f, tm.height);
+        }
+        cachedBpmLayoutFs_ = targetFs;
+        cachedBpmLayoutVal_ = keyBpmVal;
+      }
+    }
+    if (!bpmLayout_) return;
+
+    if (bpmSprite_ && cachedSpriteFs_ == targetFs && cachedSpriteBpm_ == keyBpmVal &&
+        cachedSpriteRgb_ == accentRgb && cachedSpriteUnit_ == st.showUnit) {
+      return;
+    }
+
+    float pad = kSpritePad;
+    float numW = cachedBpmNumW_;
+    float numH = cachedBpmNumH_;
+    float wLog = numW + (st.showUnit ? (u * 0.09f + u * 0.95f) : 0.0f) + pad * 2.0f;
+    float hLog = std::max(numH, u * 0.96f) + pad * 2.0f;
+    UINT32 pxW = static_cast<UINT32>(std::ceil(wLog * 2.0f));
+    UINT32 pxH = static_cast<UINT32>(std::ceil(hLog * 2.0f));
+    if (!bpmSprite_ || pxW != cachedSpritePxW_ || pxH != cachedSpritePxH_) {
+      bpmSprite_.Reset();
+      D2D1_BITMAP_PROPERTIES1 bp = D2D1::BitmapProperties1(
+          D2D1_BITMAP_OPTIONS_TARGET,
+          D2D1::PixelFormat(DXGI_FORMAT_B8G8R8A8_UNORM, D2D1_ALPHA_MODE_PREMULTIPLIED));
+      if (FAILED(ctx.d2d->CreateBitmap(D2D1::SizeU(pxW, pxH), nullptr, 0, bp, &bpmSprite_))) {
+        return;
+      }
+      cachedSpritePxW_ = pxW;
+      cachedSpritePxH_ = pxH;
+    }
+    bpmSpriteW_ = static_cast<float>(pxW) * 0.5f;
+    bpmSpriteH_ = static_cast<float>(pxH) * 0.5f;
+
+    if (!bpmFillGrad_ || cachedSpriteRgb_ != accentRgb || cachedSpriteFs_ != targetFs) {
+      bpmFillGrad_.Reset();
+      Rgba botCol = MixColor(accent, Rgba{1.0f, 1.0f, 1.0f, 1.0f}, 0.78f);
+      D2D1_GRADIENT_STOP stops[2] = {
+          {0.0f, D2D1::ColorF(0.99f, 0.995f, 1.0f, 1.0f)},
+          {1.0f, ToD2D(botCol, 1.0f)},
+      };
+      Microsoft::WRL::ComPtr<ID2D1GradientStopCollection> sc;
+      if (SUCCEEDED(ctx.d2d->CreateGradientStopCollection(stops, 2, &sc))) {
+        ctx.d2d->CreateLinearGradientBrush(
+            D2D1::LinearGradientBrushProperties(D2D1::Point2F(0, pad), D2D1::Point2F(0, pad + numH)),
+            sc.Get(), &bpmFillGrad_);
+      }
+    }
+
+    float pipS = std::max(2.6f, u * 0.055f);
+    float localUx = pad + numW + u * 0.09f;
+    float localUy = pad + numH - u * 0.28f;
+    float pipCx = localUx + pipS;
+    float pipCy = localUy + u * 0.12f;
+    if (st.showUnit && (!pipGeo_ || std::abs(cachedPipCx_ - pipCx) > 0.1f ||
+                        std::abs(cachedPipCy_ - pipCy) > 0.1f || std::abs(cachedPipS_ - pipS) > 0.1f)) {
+      pipGeo_.Reset();
+      std::vector<D2D1_POINT_2F> pip = {
+          {pipCx, pipCy - pipS}, {pipCx + pipS, pipCy}, {pipCx, pipCy + pipS}, {pipCx - pipS, pipCy}};
+      CreatePolygonGeometry(ctx.d2dFactory, pip, true, pipGeo_);
+      cachedPipCx_ = pipCx;
+      cachedPipCy_ = pipCy;
+      cachedPipS_ = pipS;
+    }
+
+    ID2D1SolidColorBrush* brush = solidBrush_.Get();
+    ctx.d2d->SetTarget(bpmSprite_.Get());
+    ctx.d2d->BeginDraw();
+    ctx.d2d->SetPrimitiveBlend(D2D1_PRIMITIVE_BLEND_SOURCE_OVER);
+    ctx.d2d->SetTransform(D2D1::Matrix3x2F::Scale(2.0f, 2.0f));
+    ctx.d2d->Clear(D2D1::ColorF(0.0f, 0.0f, 0.0f, 0.0f));
+
+    brush->SetColor(ToD2D(accent, 0.36f));
+    const float glowPts[8][2] = {
+        {-2.8f, 0.0f}, {2.8f, 0.0f}, {0.0f, -2.8f}, {0.0f, 2.8f},
+        {-2.0f, -2.0f}, {2.0f, -2.0f}, {-2.0f, 2.0f}, {2.0f, 2.0f}};
+    for (int k = 0; k < 8; ++k) {
+      ctx.d2d->DrawTextLayout(D2D1::Point2F(pad + glowPts[k][0], pad + glowPts[k][1]),
+                              bpmLayout_.Get(), brush, D2D1_DRAW_TEXT_OPTIONS_NONE);
+    }
+    brush->SetColor(D2D1::ColorF(8.0f / 255.0f, 6.0f / 255.0f, 18.0f / 255.0f, 0.94f));
+    const float darkPts[5][2] = {{-1.4f, 0.0f}, {1.4f, 0.0f}, {0.0f, -1.4f}, {0.0f, 1.4f}, {1.6f, 2.3f}};
+    for (int k = 0; k < 5; ++k) {
+      ctx.d2d->DrawTextLayout(D2D1::Point2F(pad + darkPts[k][0], pad + darkPts[k][1]),
+                              bpmLayout_.Get(), brush, D2D1_DRAW_TEXT_OPTIONS_NONE);
+    }
+    if (bpmFillGrad_) {
+      bpmFillGrad_->SetStartPoint(D2D1::Point2F(0, pad));
+      bpmFillGrad_->SetEndPoint(D2D1::Point2F(0, pad + numH));
+      ctx.d2d->DrawTextLayout(D2D1::Point2F(pad, pad), bpmLayout_.Get(), bpmFillGrad_.Get(),
+                              D2D1_DRAW_TEXT_OPTIONS_NONE);
+    } else {
+      brush->SetColor(D2D1::ColorF(0.98f, 0.99f, 1.0f, 1.0f));
+      ctx.d2d->DrawTextLayout(D2D1::Point2F(pad, pad), bpmLayout_.Get(), brush,
+                              D2D1_DRAW_TEXT_OPTIONS_NONE);
+    }
+
+    if (st.showUnit && unitLayout_) {
+      if (pipGeo_) {
+        brush->SetColor(ToD2D(accent, 0.98f));
+        ctx.d2d->FillGeometry(pipGeo_.Get(), brush);
+      }
+      brush->SetColor(D2D1::ColorF(8.0f / 255.0f, 6.0f / 255.0f, 18.0f / 255.0f, 0.90f));
+      ctx.d2d->DrawTextLayout(D2D1::Point2F(localUx + pipS * 2.5f + 1.0f, localUy + 1.5f), unitLayout_.Get(),
+                              brush, D2D1_DRAW_TEXT_OPTIONS_NONE);
+      brush->SetColor(ToD2D(accent, 0.98f));
+      ctx.d2d->DrawTextLayout(D2D1::Point2F(localUx + pipS * 2.5f, localUy), unitLayout_.Get(),
+                              brush, D2D1_DRAW_TEXT_OPTIONS_NONE);
+    }
+
+    ctx.d2d->EndDraw();
+    ctx.d2d->SetTarget(nullptr);
+
+    cachedSpriteFs_ = targetFs;
+    cachedSpriteBpm_ = keyBpmVal;
+    cachedSpriteRgb_ = accentRgb;
+    cachedSpriteUnit_ = st.showUnit;
+  }
+
   D2D1_SIZE_F MeasurePreferredSize() const override {
     const PulseStyleConfig& st = model_.Style();
     float s = static_cast<float>(st.scale) / 100.0f;
@@ -139,18 +283,19 @@ class PulseHeartModule : public IOverlayModule {
         }
         cachedAuraRgb_ = accentRgb;
       }
+      ctx.d2d->SetPrimitiveBlend(D2D1_PRIMITIVE_BLEND_ADD);
       if (auraRadBrush_) {
         auraRadBrush_->SetCenter(D2D1::Point2F(cx, cy));
         auraRadBrush_->SetRadiusX(auraRad);
         auraRadBrush_->SetRadiusY(auraRad);
-        auraRadBrush_->SetOpacity(std::min(1.0f, (0.34f + beatPulse * 0.18f) / 0.90f));
+        auraRadBrush_->SetOpacity(std::min(1.0f, (0.38f + beatPulse * 0.22f) / 0.90f));
         ctx.d2d->FillEllipse(D2D1::Ellipse(D2D1::Point2F(cx, cy), auraRad, auraRad), auraRadBrush_.Get());
       }
 
-      // Rotating dashed diamond aura ring (#clove-aura-ring) + systolic shockwave ring
+      // Rotating dashed diamond aura ring (#clove-aura-ring) + dual lub-dub shockwave rings + orbiting plasma motes
       float tierOpacity = (hr.tier == HrTier::High && !isStale)
-                              ? 0.62f
-                              : ((hr.tier == HrTier::Mid && !isStale) ? 0.38f : 0.18f);
+                              ? 0.68f
+                              : ((hr.tier == HrTier::Mid && !isStale) ? 0.44f : 0.22f);
       float auraScale = 0.96f + 0.08f * beatPulse + ((hr.tier == HrTier::High && !isStale) ? 0.05f : 0.0f);
       float ringR = slotW * 0.42f * auraScale;
       float baseDiaR = slotW * 0.42f * 0.94f;
@@ -167,26 +312,29 @@ class PulseHeartModule : public IOverlayModule {
 
       if (!isStale) {
         double bp = model_.BeatPhase();
-        if (bp >= 0.20 && bp < 0.72) {
-          float swT = static_cast<float>((bp - 0.20) / 0.52);
+        auto drawShockRing = [&](double startP, double durP, float baseR, float spanR, float maxAlpha, float maxW) {
+          if (bp < startP || bp >= startP + durP) return;
+          float swT = static_cast<float>((bp - startP) / durP);
           float swE = 1.0f - (1.0f - swT) * (1.0f - swT);
-          float swR = slotW * (0.34f + 0.34f * swE);
+          float swR = slotW * (baseR + spanR * swE);
           float swFade = (1.0f - swT) * (1.0f - swT);
-          brush->SetColor(ToD2D(accent, 0.22f * swFade));
-          ctx.d2d->DrawEllipse(D2D1::Ellipse(D2D1::Point2F(cx, cy), swR, swR), brush, 5.2f);
-          brush->SetColor(ToD2D(MixColor(accent, Rgba{1.0f, 1.0f, 1.0f, 1.0f}, 0.38f), 0.64f * swFade));
-          ctx.d2d->DrawEllipse(D2D1::Ellipse(D2D1::Point2F(cx, cy), swR, swR), brush, 2.0f * (1.0f - 0.45f * swT));
-        }
+          brush->SetColor(ToD2D(accent, maxAlpha * 0.36f * swFade));
+          ctx.d2d->DrawEllipse(D2D1::Ellipse(D2D1::Point2F(cx, cy), swR, swR), brush, maxW * 2.4f);
+          brush->SetColor(ToD2D(MixColor(accent, Rgba{1.0f, 1.0f, 1.0f, 1.0f}, 0.44f), maxAlpha * swFade));
+          ctx.d2d->DrawEllipse(D2D1::Ellipse(D2D1::Point2F(cx, cy), swR, swR), brush, maxW * (1.0f - 0.45f * swT));
+        };
+        drawShockRing(0.20, 0.54, 0.34f, 0.36f, 0.68f, 2.0f);  // Lub shockwave
+        drawShockRing(0.38, 0.50, 0.31f, 0.28f, 0.44f, 1.6f);  // Dub echo wave
       }
 
-      double rotSpeed = (hr.tier == HrTier::High && !isStale) ? 24.0 : 14.0;
+      double rotSpeed = (hr.tier == HrTier::High && !isStale) ? 28.0 : ((hr.tier == HrTier::Mid && !isStale) ? 18.0 : 12.0);
       float rotAngle = static_cast<float>(std::fmod(ctx.nowSec * rotSpeed, 360.0));
       D2D1_MATRIX_3X2_F auraMat =
           D2D1::Matrix3x2F::Rotation(rotAngle, D2D1::Point2F(cx, cy)) *
           D2D1::Matrix3x2F::Scale(s, s) * saved;
       ctx.d2d->SetTransform(auraMat);
       brush->SetColor(ToD2D(accent, tierOpacity));
-      ctx.d2d->DrawEllipse(D2D1::Ellipse(D2D1::Point2F(cx, cy), ringR, ringR), brush, 1.6f, dashStroke_.Get());
+      ctx.d2d->DrawEllipse(D2D1::Ellipse(D2D1::Point2F(cx, cy), ringR, ringR), brush, 1.7f, dashStroke_.Get());
       if (auraDiaGeo_) {
         float counterAngle = -static_cast<float>(std::fmod(ctx.nowSec * (rotSpeed * 0.72), 360.0));
         D2D1_MATRIX_3X2_F diaMat =
@@ -194,9 +342,26 @@ class PulseHeartModule : public IOverlayModule {
             D2D1::Matrix3x2F::Rotation(counterAngle, D2D1::Point2F(cx, cy)) *
             D2D1::Matrix3x2F::Scale(s, s) * saved;
         ctx.d2d->SetTransform(diaMat);
-        brush->SetColor(ToD2D(accent, tierOpacity * 0.62f));
+        brush->SetColor(ToD2D(accent, tierOpacity * 0.68f));
         ctx.d2d->DrawGeometry(auraDiaGeo_.Get(), brush, 1.2f);
       }
+
+      // 6 orbiting bio-plasma motes around Clove (zero allocation)
+      ctx.d2d->SetTransform(D2D1::Matrix3x2F::Scale(s, s) * saved);
+      double moteSpeed = (hr.tier == HrTier::High && !isStale) ? 2.8 : ((hr.tier == HrTier::Mid && !isStale) ? 1.8 : 1.0);
+      for (int mi = 0; mi < 6; ++mi) {
+        float phase = static_cast<float>(ctx.nowSec * moteSpeed * (mi % 2 == 0 ? 1.0 : -0.82) + static_cast<double>(mi) * 1.0471975);
+        float rx = slotW * (0.43f + 0.04f * static_cast<float>(mi % 3)) * (1.0f + 0.06f * beatPulse);
+        float ry = slotH * (0.37f + 0.03f * static_cast<float>((mi + 1) % 3)) * (1.0f + 0.06f * beatPulse);
+        float mx = cx + std::cos(phase) * rx;
+        float my = cy + std::sin(phase) * ry;
+        float mOp = (isStale ? 0.35f : 0.78f) * (0.55f + 0.45f * std::sin(phase * 2.0f));
+        brush->SetColor(ToD2D(accent, mOp * 0.45f));
+        ctx.d2d->FillEllipse(D2D1::Ellipse(D2D1::Point2F(mx, my), 3.6f, 3.6f), brush);
+        brush->SetColor(D2D1::ColorF(1, 1, 1, mOp));
+        ctx.d2d->FillEllipse(D2D1::Ellipse(D2D1::Point2F(mx, my), 1.5f, 1.5f), brush);
+      }
+      ctx.d2d->SetPrimitiveBlend(D2D1_PRIMITIVE_BLEND_SOURCE_OVER);
 
       if (st.theme == "ring") {
         float arcR = slotW * 0.45f;
@@ -266,7 +431,7 @@ class PulseHeartModule : public IOverlayModule {
       ID2D1Bitmap* bmp = cloveBitmaps_[tierIdx].Get();
       if (bmp) {
         D2D1_RECT_F dst = D2D1::RectF(cx - slotW * 0.5f, cy - slotH * 0.5f, cx + slotW * 0.5f, cy + slotH * 0.5f);
-        ctx.d2d->DrawBitmap(bmp, dst, 1.0f, D2D1_INTERPOLATION_MODE_HIGH_QUALITY_CUBIC);
+        ctx.d2d->DrawBitmap(bmp, dst, 1.0f, D2D1_INTERPOLATION_MODE_LINEAR);
       } else {
         brush->SetColor(ToD2D(accent, 0.9f));
         ctx.d2d->DrawEllipse(D2D1::Ellipse(D2D1::Point2F(cx, cy), slotW * 0.36f, slotW * 0.36f), brush, 3.0f);
@@ -276,82 +441,27 @@ class PulseHeartModule : public IOverlayModule {
       curX += slotW + u * 0.20f;
     }
 
-    // 2. Center Readout: [BPM + Diamond-Pip BPM Unit] / [3-Bar Slanted Tier Meter]
+    // 2. Center Readout: pre-baked 2x supersampled luminous BPM + Unit sprite (single DrawBitmap)
     float readoutTop = midY - (st.showMeta ? u * 0.56f : u * 0.44f);
     float readoutEndX = curX + u * 0.85f;
-    std::wstring bpmStr = !isStale ? std::to_wstring(model_.Bpm()) : L"--";
-
-    if (ctx.dwrite && bpmFmt_) {
-      int targetFs = std::clamp(model_.Style().fontSize, 36, 110);
-      int keyBpmVal = isStale ? -1 : model_.Bpm();
-      if (!bpmLayout_ || cachedBpmLayoutFs_ != targetFs || cachedBpmLayoutVal_ != keyBpmVal) {
-        bpmLayout_.Reset();
-        pipGeo_.Reset();
-        if (SUCCEEDED(ctx.dwrite->CreateTextLayout(
-                bpmStr.c_str(), static_cast<UINT32>(bpmStr.size()),
-                bpmFmt_.Get(), u * 2.2f, u * 1.05f, &bpmLayout_))) {
-          DWRITE_TEXT_METRICS tm{};
-          cachedBpmNumW_ = u * 1.10f;
-          cachedBpmNumH_ = u * 0.92f;
-          if (SUCCEEDED(bpmLayout_->GetMetrics(&tm))) {
-            cachedBpmNumW_ = std::max(u * 0.72f, tm.width);
-            cachedBpmNumH_ = std::max(u * 0.80f, tm.height);
-          }
-          cachedBpmLayoutFs_ = targetFs;
-          cachedBpmLayoutVal_ = keyBpmVal;
-        }
+    if (bpmSprite_) {
+      float numW = cachedBpmNumW_;
+      float numH = cachedBpmNumH_;
+      float pad = kSpritePad;
+      if (!isStale && beatPulse > 0.02f) {
+        float ts = 1.0f + 0.022f * std::min(1.0f, beatPulse);
+        ctx.d2d->SetTransform(
+            D2D1::Matrix3x2F::Scale(ts, ts, D2D1::Point2F(curX + numW * 0.45f, readoutTop + numH * 0.5f)) *
+            D2D1::Matrix3x2F::Scale(s, s) * saved);
       }
-      if (bpmLayout_) {
-        float numW = cachedBpmNumW_;
-        float numH = cachedBpmNumH_;
-
-        // Accent neon glow behind numerals
-        brush->SetColor(ToD2D(accent, 0.34f));
-        const float glowPts[4][2] = {{-2.2f, 0.0f}, {2.2f, 0.0f}, {0.0f, -2.2f}, {0.0f, 2.2f}};
-        for (int k = 0; k < 4; ++k) {
-          ctx.d2d->DrawTextLayout(D2D1::Point2F(curX + glowPts[k][0], readoutTop + glowPts[k][1]),
-                                  bpmLayout_.Get(), brush, D2D1_DRAW_TEXT_OPTIONS_NONE);
-        }
-        // Dark contrast edge + shadow
-        brush->SetColor(D2D1::ColorF(10.0f / 255.0f, 8.0f / 255.0f, 22.0f / 255.0f, 0.92f));
-        const float darkPts[5][2] = {{-1.4f, 0.0f}, {1.4f, 0.0f}, {0.0f, -1.4f}, {0.0f, 1.4f}, {1.6f, 2.2f}};
-        for (int k = 0; k < 5; ++k) {
-          ctx.d2d->DrawTextLayout(D2D1::Point2F(curX + darkPts[k][0], readoutTop + darkPts[k][1]),
-                                  bpmLayout_.Get(), brush, D2D1_DRAW_TEXT_OPTIONS_NONE);
-        }
-        brush->SetColor(D2D1::ColorF(0.973f, 0.980f, 0.988f, 1.0f));
-        ctx.d2d->DrawTextLayout(D2D1::Point2F(curX, readoutTop), bpmLayout_.Get(), brush,
-                                D2D1_DRAW_TEXT_OPTIONS_NONE);
-
-        readoutEndX = curX + numW;
-        if (st.showUnit && unitLayout_) {
-          float ux = curX + numW + u * 0.09f;
-          float uy = readoutTop + numH - u * 0.28f;
-          float pipS = std::max(2.6f, u * 0.055f);
-          float pipCx = ux + pipS;
-          float pipCy = uy + u * 0.12f;
-          if (!pipGeo_ || std::abs(cachedPipCx_ - pipCx) > 0.1f ||
-              std::abs(cachedPipCy_ - pipCy) > 0.1f || std::abs(cachedPipS_ - pipS) > 0.1f) {
-            pipGeo_.Reset();
-            std::vector<D2D1_POINT_2F> pip = {
-                {pipCx, pipCy - pipS}, {pipCx + pipS, pipCy}, {pipCx, pipCy + pipS}, {pipCx - pipS, pipCy}};
-            CreatePolygonGeometry(ctx.d2dFactory, pip, true, pipGeo_);
-            cachedPipCx_ = pipCx;
-            cachedPipCy_ = pipCy;
-            cachedPipS_ = pipS;
-          }
-          if (pipGeo_) {
-            brush->SetColor(ToD2D(accent, 0.96f));
-            ctx.d2d->FillGeometry(pipGeo_.Get(), brush);
-          }
-          brush->SetColor(D2D1::ColorF(10.0f / 255.0f, 8.0f / 255.0f, 22.0f / 255.0f, 0.88f));
-          ctx.d2d->DrawTextLayout(D2D1::Point2F(ux + pipS * 2.5f + 1.0f, uy + 1.5f), unitLayout_.Get(),
-                                  brush, D2D1_DRAW_TEXT_OPTIONS_NONE);
-          brush->SetColor(ToD2D(accent, 0.98f));
-          ctx.d2d->DrawTextLayout(D2D1::Point2F(ux + pipS * 2.5f, uy), unitLayout_.Get(),
-                                  brush, D2D1_DRAW_TEXT_OPTIONS_NONE);
-          readoutEndX = std::max(readoutEndX, ux + u * 0.66f);
-        }
+      ctx.d2d->DrawBitmap(
+          bpmSprite_.Get(),
+          D2D1::RectF(curX - pad, readoutTop - pad, curX - pad + bpmSpriteW_, readoutTop - pad + bpmSpriteH_),
+          1.0f, D2D1_INTERPOLATION_MODE_LINEAR);
+      ctx.d2d->SetTransform(D2D1::Matrix3x2F::Scale(s, s) * saved);
+      readoutEndX = curX + numW;
+      if (st.showUnit) {
+        readoutEndX = std::max(readoutEndX, curX + numW + u * 0.09f + u * 0.66f);
       }
     }
 
@@ -537,16 +647,18 @@ class PulseHeartModule : public IOverlayModule {
         ecgGradBrush_->SetEndPoint(D2D1::Point2F(ecgX + ecgW, ecgMidY));
       }
 
+      ID2D1StrokeStyle* glowStroke = bevelStroke_ ? bevelStroke_.Get() : roundStroke_.Get();
+      ctx.d2d->SetPrimitiveBlend(D2D1_PRIMITIVE_BLEND_ADD);
       if (ecgGeo_) {
         if (ecgGradBrush_) {
-          brush->SetColor(ToD2D(accent, 0.13f));
-          ctx.d2d->DrawGeometry(ecgGeo_.Get(), brush, 11.0f, roundStroke_.Get());
-          brush->SetColor(ToD2D(accent, 0.34f));
-          ctx.d2d->DrawGeometry(ecgGeo_.Get(), brush, 4.8f, roundStroke_.Get());
-          ctx.d2d->DrawGeometry(ecgGeo_.Get(), ecgGradBrush_.Get(), 2.3f, roundStroke_.Get());
+          brush->SetColor(ToD2D(accent, 0.12f));
+          ctx.d2d->DrawGeometry(ecgGeo_.Get(), brush, 13.5f, glowStroke);
+          brush->SetColor(ToD2D(accent, 0.30f));
+          ctx.d2d->DrawGeometry(ecgGeo_.Get(), brush, 6.0f, glowStroke);
+          ctx.d2d->DrawGeometry(ecgGeo_.Get(), ecgGradBrush_.Get(), 2.2f, roundStroke_.Get());
         } else {
           brush->SetColor(ToD2D(accent, 0.96f));
-          ctx.d2d->DrawGeometry(ecgGeo_.Get(), brush, 2.3f, roundStroke_.Get());
+          ctx.d2d->DrawGeometry(ecgGeo_.Get(), brush, 2.2f, roundStroke_.Get());
         }
       }
 
@@ -562,21 +674,31 @@ class PulseHeartModule : public IOverlayModule {
           Microsoft::WRL::ComPtr<ID2D1GradientStopCollection> sgsc;
           if (SUCCEEDED(ctx.d2d->CreateGradientStopCollection(sStops, 3, &sgsc))) {
             ctx.d2d->CreateRadialGradientBrush(
-                D2D1::RadialGradientBrushProperties(head, D2D1::Point2F(0, 0), 10.5f, 10.5f),
+                D2D1::RadialGradientBrushProperties(head, D2D1::Point2F(0, 0), 11.5f, 11.5f),
                 sgsc.Get(), &sparkGlowBrush_);
           }
           cachedSparkRgb_ = ecgRgb;
         }
-        float sparkR = 10.5f * (1.0f + 0.28f * beatPulse);
+        float sparkR = 11.5f * (1.0f + 0.30f * beatPulse);
         if (sparkGlowBrush_) {
           sparkGlowBrush_->SetCenter(head);
           sparkGlowBrush_->SetRadiusX(sparkR);
           sparkGlowBrush_->SetRadiusY(sparkR);
           ctx.d2d->FillEllipse(D2D1::Ellipse(head, sparkR, sparkR), sparkGlowBrush_.Get());
         } else {
-          brush->SetColor(ToD2D(accent, 0.42f));
-          ctx.d2d->FillEllipse(D2D1::Ellipse(head, 6.0f, 6.0f), brush);
+          brush->SetColor(ToD2D(accent, 0.46f));
+          ctx.d2d->FillEllipse(D2D1::Ellipse(head, 6.4f, 6.4f), brush);
         }
+        // Star lens-flare spikes on the active ECG tracer tip
+        float flH = 10.5f + 3.5f * beatPulse;
+        float flV = 6.5f + 2.5f * beatPulse;
+        brush->SetColor(D2D1::ColorF(1, 1, 1, 0.72f + 0.28f * std::min(1.0f, beatPulse)));
+        ctx.d2d->DrawLine(D2D1::Point2F(head.x - flH, head.y), D2D1::Point2F(head.x + flH, head.y),
+                          brush, 1.15f, roundStroke_.Get());
+        ctx.d2d->DrawLine(D2D1::Point2F(head.x, head.y - flV), D2D1::Point2F(head.x, head.y + flV),
+                          brush, 1.15f, roundStroke_.Get());
+        ctx.d2d->SetPrimitiveBlend(D2D1_PRIMITIVE_BLEND_SOURCE_OVER);
+
         if (unitSparkGeo_) {
           float spScale = 1.0f + 0.25f * beatPulse;
           ctx.d2d->SetTransform(
@@ -610,13 +732,21 @@ class PulseHeartModule : public IOverlayModule {
     unitSparkGeo_.Reset();
     bpmLayout_.Reset();
     unitLayout_.Reset();
+    bpmSprite_.Reset();
+    bpmFillGrad_.Reset();
     dashStroke_.Reset();
     roundStroke_.Reset();
+    bevelStroke_.Reset();
     bpmFmt_.Reset();
     unitFmt_.Reset();
     cachedFontSize_ = -1;
     cachedBpmLayoutFs_ = -1;
     cachedBpmLayoutVal_ = -999;
+    cachedSpriteFs_ = -1;
+    cachedSpriteBpm_ = -999;
+    cachedSpriteRgb_ = 0xFFFFFFFFu;
+    cachedSpritePxW_ = 0;
+    cachedSpritePxH_ = 0;
     cachedAuraRgb_ = 0xFFFFFFFFu;
     cachedSparkRgb_ = 0xFFFFFFFFu;
     cachedBarGradKey_ = 0xFFFFFFFFFFFFFFFFull;
@@ -690,6 +820,11 @@ class PulseHeartModule : public IOverlayModule {
           D2D1_CAP_STYLE_ROUND, D2D1_CAP_STYLE_ROUND, D2D1_CAP_STYLE_ROUND, D2D1_LINE_JOIN_ROUND);
       ctx.d2dFactory->CreateStrokeStyle(props, nullptr, 0, &roundStroke_);
     }
+    if (ctx.d2dFactory && !bevelStroke_) {
+      D2D1_STROKE_STYLE_PROPERTIES props = D2D1::StrokeStyleProperties(
+          D2D1_CAP_STYLE_ROUND, D2D1_CAP_STYLE_ROUND, D2D1_CAP_STYLE_ROUND, D2D1_LINE_JOIN_BEVEL);
+      ctx.d2dFactory->CreateStrokeStyle(props, nullptr, 0, &bevelStroke_);
+    }
     if (!assetsLoaded_ && ctx.wic && ctx.d2d && !ctx.assetsDir.empty()) {
       assetsLoaded_ = true;
       const wchar_t* names[3] = {L"clove_low.png", L"clove_mid.png", L"clove_high.png"};
@@ -723,11 +858,20 @@ class PulseHeartModule : public IOverlayModule {
     d2d->CreateBitmapFromWicBitmap(conv.Get(), nullptr, &outBmp);
   }
 
+  static constexpr float kSpritePad = 10.0f;
   PulseModel model_;
   bool assetsLoaded_ = false;
   int cachedFontSize_ = -1;
   int cachedBpmLayoutFs_ = -1;
   int cachedBpmLayoutVal_ = -999;
+  int cachedSpriteFs_ = -1;
+  int cachedSpriteBpm_ = -999;
+  uint32_t cachedSpriteRgb_ = 0xFFFFFFFFu;
+  bool cachedSpriteUnit_ = true;
+  UINT32 cachedSpritePxW_ = 0;
+  UINT32 cachedSpritePxH_ = 0;
+  float bpmSpriteW_ = 0.0f;
+  float bpmSpriteH_ = 0.0f;
   uint32_t cachedAuraRgb_ = 0xFFFFFFFFu;
   uint32_t cachedSparkRgb_ = 0xFFFFFFFFu;
   uint64_t cachedBarGradKey_ = 0xFFFFFFFFFFFFFFFFull;
@@ -769,9 +913,12 @@ class PulseHeartModule : public IOverlayModule {
   Microsoft::WRL::ComPtr<ID2D1PathGeometry> unitSparkGeo_;
   Microsoft::WRL::ComPtr<IDWriteTextLayout> bpmLayout_;
   Microsoft::WRL::ComPtr<IDWriteTextLayout> unitLayout_;
+  Microsoft::WRL::ComPtr<ID2D1Bitmap1> bpmSprite_;
+  Microsoft::WRL::ComPtr<ID2D1LinearGradientBrush> bpmFillGrad_;
   Microsoft::WRL::ComPtr<ID2D1Bitmap> cloveBitmaps_[3];
   Microsoft::WRL::ComPtr<ID2D1StrokeStyle> dashStroke_;
   Microsoft::WRL::ComPtr<ID2D1StrokeStyle> roundStroke_;
+  Microsoft::WRL::ComPtr<ID2D1StrokeStyle> bevelStroke_;
   Microsoft::WRL::ComPtr<IDWriteTextFormat> bpmFmt_;
   Microsoft::WRL::ComPtr<IDWriteTextFormat> unitFmt_;
 };

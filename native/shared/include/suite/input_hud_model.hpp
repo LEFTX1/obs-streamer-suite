@@ -444,6 +444,11 @@ class InputHudModel {
     return static_cast<float>(dt / 0.24);
   }
 
+  double PressedAt(const std::string& code) const {
+    auto it = pressedAt_.find(code);
+    return it == pressedAt_.end() ? -1.0 : it->second;
+  }
+
   float ReleaseRebound(const std::string& code, double nowSec) const {
     if (IsActive(code)) return -1.0f;
     auto it = releasedAt_.find(code);

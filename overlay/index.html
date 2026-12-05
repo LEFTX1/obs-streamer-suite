@@ -1756,13 +1756,14 @@
       else ecgCtx.lineTo(px, py);
     }
 
-    // 3-layer volumetric laser trace glow + crisp core trace
+    // 3-layer additive volumetric laser trace glow + crisp core trace
+    ecgCtx.globalCompositeOperation = 'lighter';
     ecgCtx.strokeStyle = ecgStrokeGrad;
-    ecgCtx.globalAlpha = 0.14;
+    ecgCtx.globalAlpha = 0.16;
     ecgCtx.lineWidth = 10.5 * scale;
     ecgCtx.stroke();
 
-    ecgCtx.globalAlpha = 0.34;
+    ecgCtx.globalAlpha = 0.36;
     ecgCtx.lineWidth = 4.8 * scale;
     ecgCtx.stroke();
 
@@ -1781,6 +1782,20 @@
     ecgCtx.beginPath();
     ecgCtx.arc(rightX, headY, 5.8 * scale, 0, Math.PI * 2);
     ecgCtx.fill();
+
+    // Cross-star lens flare on diamond spark head
+    ecgCtx.strokeStyle = '#ffffff';
+    ecgCtx.globalAlpha = 0.72;
+    ecgCtx.lineWidth = 1.3 * scale;
+    ecgCtx.beginPath();
+    ecgCtx.moveTo(rightX - 10 * scale, headY);
+    ecgCtx.lineTo(rightX + 10 * scale, headY);
+    ecgCtx.moveTo(rightX, headY - 6 * scale);
+    ecgCtx.lineTo(rightX, headY + 6 * scale);
+    ecgCtx.stroke();
+
+    ecgCtx.globalAlpha = 1;
+    ecgCtx.globalCompositeOperation = 'source-over';
 
     var rDot = 4.0 * scale;
     ecgCtx.fillStyle = '#ffffff';

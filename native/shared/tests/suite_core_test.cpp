@@ -94,6 +94,8 @@ int main() {
     hud.ApplyInputEventJson(wireKeyDown, 20.0);
     assert(hud.IsActive("W"));
     assert(hud.Kps() == 5 && hud.Apm() == 90);
+    assert(std::fabs(hud.PressedAt("W") - 20.0) < 1e-6);
+    assert(hud.PressedAt("Z") < 0.0);
     assert(hud.ComputeElementOpacity("W", 20.0) > 0.99f);
     assert(hud.PressImpact("W", 20.06) > 0.2f && hud.PressImpact("W", 20.06) < 0.3f);
     assert(hud.PressImpact("W", 20.30) < 0.0f);

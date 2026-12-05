@@ -30,6 +30,7 @@ class CompositeStageModule : public IOverlayModule {
     camHand_ = ch.get();
     children_["cam-hand"] = std::move(ch);
     children_["gear"] = std::make_unique<GearCarouselModule>();
+    RebuildRenderOrder();
   }
 
   const char* Name() const override { return "composite"; }
@@ -40,6 +41,7 @@ class CompositeStageModule : public IOverlayModule {
       bool prevEdit = stage_.Config().editMode;
       if (!dragging_) {
         stage_.ApplyConfigJson(msg);
+        RebuildRenderOrder();
       } else {
         bool nextEdit = msg.Find("config") ? msg.Find("config")->GetBool("editMode", prevEdit) : prevEdit;
         stage_.MutableConfig().editMode = nextEdit;
@@ -79,14 +81,22 @@ class CompositeStageModule : public IOverlayModule {
 
   bool Tick(double nowSec) override {
     bool any = stage_.Config().editMode || dragging_;
-    for (const auto& slot : stage_.Config().widgets) {
-      if (!slot.enabled) continue;
-      auto it = children_.find(slot.id);
-      if (it != children_.end() && it->second->Tick(nowSec)) {
+    const auto& widgets = stage_.Config().widgets;
+    for (const auto& bs : renderOrder_) {
+      if (bs.index >= widgets.size() || !widgets[bs.index].enabled) continue;
+      if (bs.mod && bs.mod->Tick(nowSec)) {
         any = true;
       }
     }
     return any;
+  }
+
+  void PrepareFrame(const RenderContext& ctx) override {
+    const auto& widgets = stage_.Config().widgets;
+    for (const auto& bs : renderOrder_) {
+      if (bs.index >= widgets.size() || !widgets[bs.index].enabled) continue;
+      if (bs.mod) bs.mod->PrepareFrame(ctx);
+    }
   }
 
   D2D1_SIZE_F MeasurePreferredSize() const override {
@@ -324,25 +334,22 @@ class CompositeStageModule : public IOverlayModule {
   }
 
   void Render(const RenderContext& ctx) override {
-    std::vector<StageWidgetSlot> ordered = stage_.Config().widgets;
-    std::sort(ordered.begin(), ordered.end(), [](const StageWidgetSlot& a, const StageWidgetSlot& b) {
-      return a.zIndex < b.zIndex;
-    });
-
+    const auto& widgets = stage_.Config().widgets;
     D2D1_MATRIX_3X2_F baseXform{};
     ctx.d2d->GetTransform(&baseXform);
 
-    for (const auto& slot : ordered) {
-      if (!slot.enabled) continue;
-      auto it = children_.find(slot.id);
-      if (it == children_.end()) continue;
+    for (const auto& bs : renderOrder_) {
+      if (bs.index >= widgets.size()) continue;
+      const auto& slot = widgets[bs.index];
+      if (!slot.enabled || !bs.mod) continue;
 
       D2D1_MATRIX_3X2_F childMat =
           D2D1::Matrix3x2F::Scale(slot.scaleX, slot.scaleY) *
           D2D1::Matrix3x2F::Translation(slot.x, slot.y) *
           baseXform;
       ctx.d2d->SetTransform(childMat);
-      it->second->Render(ctx);
+      bs.mod->Render(ctx);
+      ctx.d2d->SetPrimitiveBlend(D2D1_PRIMITIVE_BLEND_SOURCE_OVER);
     }
 
     ctx.d2d->SetTransform(baseXform);
@@ -353,6 +360,26 @@ class CompositeStageModule : public IOverlayModule {
   }
 
  private:
+  struct BoundSlot {
+    size_t index = 0;
+    IOverlayModule* mod = nullptr;
+  };
+
+  void RebuildRenderOrder() {
+    renderOrder_.clear();
+    const auto& widgets = stage_.Config().widgets;
+    renderOrder_.reserve(widgets.size());
+    for (size_t i = 0; i < widgets.size(); ++i) {
+      auto it = children_.find(widgets[i].id);
+      if (it != children_.end()) {
+        renderOrder_.push_back(BoundSlot{i, it->second.get()});
+      }
+    }
+    std::stable_sort(renderOrder_.begin(), renderOrder_.end(), [&](const BoundSlot& a, const BoundSlot& b) {
+      return widgets[a.index].zIndex < widgets[b.index].zIndex;
+    });
+  }
+
   enum class DragKind { None, Move, N, S, E, W, NW, NE, SW, SE };
 
   CamFrameModule* CamModuleForId(const std::string& id) const {
@@ -521,6 +548,7 @@ class CompositeStageModule : public IOverlayModule {
 
   StageModel stage_;
   std::unordered_map<std::string, std::unique_ptr<IOverlayModule>> children_;
+  std::vector<BoundSlot> renderOrder_;
   CamFrameModule* camMain_ = nullptr;
   CamFrameModule* camHand_ = nullptr;
   bool dragging_ = false;
