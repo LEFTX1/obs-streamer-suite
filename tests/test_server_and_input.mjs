@@ -194,6 +194,10 @@ test("sanitizeInputConfig clamps ranges and validates themes/layouts", () => {
   assert.equal(clean.moveSensitivity, 300);
   assert.equal(clean.showMouse, false);
   assert.equal(clean.bpmSync, true);
+  assert.equal(DEFAULT_INPUT_CONFIG.obsFit, false);
+  const scaleObsClean = sanitizeInputConfig({ scale: 10, obsFit: true }, DEFAULT_INPUT_CONFIG);
+  assert.equal(scaleObsClean.scale, 20);
+  assert.equal(scaleObsClean.obsFit, true);
   assert.equal(clean.editorId, "inp-test-client");
 });
 
@@ -371,8 +375,12 @@ test("unified overlay server integrates /, /cam, /input, /ws-input, and /api/inp
     assert.ok(rootHtml.includes("widgetEl.getBoundingClientRect()"));
     assert.ok(!camHtml.includes("Math.min(1, vw /"));
     assert.ok(inputHtml.includes("fitScale"));
+    assert.ok(inputHtml.includes("cfg-obs-fit"));
+    assert.ok(inputHtml.includes("Math.min(out.scaleFactor, fitScale)"));
     assert.ok(inputHtml.includes("window.addEventListener('resize'"));
     assert.ok(gearHtml.includes("fitScale"));
+    assert.ok(gearHtml.includes("cfg-obs-fit"));
+    assert.ok(gearHtml.includes("Math.min(userScale, fitScale)"));
     assert.ok(gearHtml.includes("window.addEventListener('resize'"));
     assert.ok(camHtml.includes('lastCamRenderKey'));
     assert.ok(camHtml.includes('window.__PULSE_SNAPSHOT__='));
@@ -598,14 +606,17 @@ test("sanitizeGearConfig, sanitizeCamSlot, and sanitizeStageConfig enforce bound
   assert.equal(cam.inputPulse, true);
 
   const gear = sanitizeGearConfig(
-    { displayMode: "bare", intervalSec: 1, opacity: 5, width: 999, games: [{ id: "g1", name: "Test", dpi: 999999, sens: 0 }] },
+    { displayMode: "bare", intervalSec: 1, opacity: 5, width: 999, scale: 10, obsFit: true, games: [{ id: "g1", name: "Test", dpi: 999999, sens: 0 }] },
     DEFAULT_GEAR_CONFIG
   );
   assert.equal(DEFAULT_GEAR_CONFIG.displayMode, "ticker");
+  assert.equal(DEFAULT_GEAR_CONFIG.obsFit, false);
   assert.equal(gear.displayMode, "bare");
   assert.equal(gear.intervalSec, 2);
   assert.equal(gear.opacity, 20);
   assert.equal(gear.width, 560);
+  assert.equal(gear.scale, 25);
+  assert.equal(gear.obsFit, true);
   assert.equal(gear.games[0].dpi, 32000);
   assert.equal(gear.games[0].sens, 0.01);
 

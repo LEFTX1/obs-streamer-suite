@@ -78,7 +78,7 @@
         <div class="sec"><div class="sec-title">当前游戏与灵敏度</div><div class="f-grid-3" id="game-grid"></div><label class="field">游戏名称<input type="text" id="inp-game-name"/></label><div class="f-grid-3"><label class="field">DPI<input type="number" id="inp-dpi" min="100" max="32000"/></label><label class="field">灵敏度<input type="number" id="inp-sens" step="0.01" min="0.01" max="200"/></label><label class="field">Yaw<input type="number" id="inp-yaw" step="0.001" min="0.001" max="1"/></label></div><div class="f-grid-2"><label class="field">备注<input type="text" id="inp-scope-note"/></label><label class="field">准星码<input type="text" id="inp-crosshair"/></label></div></div>
         <div class="sec"><div class="sec-title">外设清单</div><label class="field">鼠标<input type="text" id="inp-mouse"/></label><label class="field">键盘<input type="text" id="inp-keyboard"/></label><label class="field">鼠标垫<input type="text" id="inp-mousepad"/></label><div class="f-grid-2"><label class="field">耳机<input type="text" id="inp-headset"/></label><label class="field">显示器<input type="text" id="inp-monitor"/></label></div></div>
         <div class="sec"><div class="sec-title">轮播控制与战绩</div><label class="toggle-row"><span>启用灵敏度页</span><input type="checkbox" id="pg-sens" checked/></label><label class="toggle-row"><span>启用外设硬件页</span><input type="checkbox" id="pg-gear" checked/></label><label class="toggle-row"><span>启用战绩与峰值页</span><input type="checkbox" id="pg-stats"/></label><div class="f-grid-2"><button type="button" class="chip" id="btn-win-plus">🏆 +1 胜 (<span id="lbl-wins">0</span>)</button><button type="button" class="chip" id="btn-loss-plus">💀 +1 负 (<span id="lbl-losses">0</span>)</button></div><button type="button" class="chip" id="btn-stats-reset">重置战绩</button><div class="ctrl-row"><div class="ctrl-label"><span>轮播间隔</span><span class="ctrl-val" id="lbl-interval">5 秒</span></div><input type="range" id="cfg-interval" min="2" max="30" value="5"/></div></div>
-        <div class="sec"><div class="sec-title">显示样式与外观</div><div class="f-grid-3" id="mode-grid"><button type="button" class="chip active" data-mode="ticker">悬浮霓虹条</button><button type="button" class="chip" data-mode="bare">纯字无边</button><button type="button" class="chip" data-mode="card">完整卡片</button></div><div id="gear-obs-hint" style="font-size:11px;color:#7dd3fc;font-family:var(--font-mono);background:rgba(14,165,233,0.1);border:1px solid rgba(56,189,248,0.24);border-radius:7px;padding:5px 8px;">建议 OBS 源尺寸: 380 × 60 px</div><div class="ctrl-row"><div class="ctrl-label"><span>整体缩放</span><span class="ctrl-val" id="lbl-scale">100%</span></div><input type="range" id="cfg-scale" min="50" max="200" step="5" value="100"/></div><div class="ctrl-row"><div class="ctrl-label"><span>宽度</span><span class="ctrl-val" id="lbl-width">360 px</span></div><input type="range" id="cfg-width" min="220" max="560" step="10" value="360"/></div><div class="ctrl-row"><div class="ctrl-label"><span>不透明度</span><span class="ctrl-val" id="lbl-opacity">92%</span></div><input type="range" id="cfg-opacity" min="25" max="100" step="2" value="92"/></div><label class="toggle-row"><span>强调色</span><input type="color" id="cfg-accent" value="#38bdf8"/></label><label class="toggle-row"><span>💓 联动心率变色</span><input type="checkbox" id="cfg-bpmsync" checked/></label><label class="toggle-row"><span>实底卡片</span><input type="checkbox" id="cfg-solid"/></label></div>
+        <div class="sec"><div class="sec-title">显示样式与外观</div><div class="f-grid-3" id="mode-grid"><button type="button" class="chip active" data-mode="ticker">悬浮霓虹条</button><button type="button" class="chip" data-mode="bare">纯字无边</button><button type="button" class="chip" data-mode="card">完整卡片</button></div><div id="gear-obs-hint" style="font-size:11px;color:#7dd3fc;font-family:var(--font-mono);background:rgba(14,165,233,0.1);border:1px solid rgba(56,189,248,0.24);border-radius:7px;padding:5px 8px;">建议 OBS 源尺寸: 380 × 60 px</div><label class="toggle-row"><span>OBS 自动撑满红框</span><input type="checkbox" id="cfg-obs-fit"/></label><div class="ctrl-row"><div class="ctrl-label"><span>整体缩放</span><span class="ctrl-val" id="lbl-scale">100%</span></div><input type="range" id="cfg-scale" min="25" max="200" step="5" value="100"/></div><div class="ctrl-row"><div class="ctrl-label"><span>宽度</span><span class="ctrl-val" id="lbl-width">360 px</span></div><input type="range" id="cfg-width" min="220" max="560" step="10" value="360"/></div><div class="ctrl-row"><div class="ctrl-label"><span>不透明度</span><span class="ctrl-val" id="lbl-opacity">92%</span></div><input type="range" id="cfg-opacity" min="25" max="100" step="2" value="92"/></div><label class="toggle-row"><span>强调色</span><input type="color" id="cfg-accent" value="#38bdf8"/></label><label class="toggle-row"><span>💓 联动心率变色</span><input type="checkbox" id="cfg-bpmsync" checked/></label><label class="toggle-row"><span>实底卡片</span><input type="checkbox" id="cfg-solid"/></label></div>
       </aside>
     </div>
   </div>
@@ -90,7 +90,7 @@
   var params = new URLSearchParams(location.search), isObs = C.applyCleanObsClass();
   if (params.get('chroma') === 'green') document.body.classList.add('chroma-green');
   var CLIENT_ID = 'gear-' + Math.random().toString(36).slice(2, 10), gearProfile = window.__PROFILE__ || params.get('profile') || 'obs';
-  var cfg = Object.assign({ displayMode: 'ticker', activeGameId: 'valorant', games: [{ id: 'valorant', name: 'VALORANT', dpi: 800, sens: 0.3, yaw: 0.07, scopeNote: '', crosshair: '' }], peripherals: {}, stats: { showStats: false, wins: 0, losses: 0 }, pages: ['sens', 'gear'], intervalSec: 5, width: 360, scale: 100, opacity: 92, accent: '#38bdf8', bpmSync: true, solidBg: params.get('solid') === '1' }, window.__GEAR_CONFIG__ || {});
+  var cfg = Object.assign({ displayMode: 'ticker', activeGameId: 'valorant', games: [{ id: 'valorant', name: 'VALORANT', dpi: 800, sens: 0.3, yaw: 0.07, scopeNote: '', crosshair: '' }], peripherals: {}, stats: { showStats: false, wins: 0, losses: 0 }, pages: ['sens', 'gear'], intervalSec: 5, width: 360, scale: 100, obsFit: false, opacity: 92, accent: '#38bdf8', bpmSync: true, solidBg: params.get('solid') === '1' }, window.__GEAR_CONFIG__ || {});
   var pulseStyle = window.__PULSE_STYLE__ || { midBpm: 92, highBpm: 105, zoneColor: true, customColor: '#ff3b6b' };
   var liveBpm = Number(window.__PULSE_SNAPSHOT__?.bpm || 0), liveStale = window.__PULSE_SNAPSHOT__?.stale !== false || liveBpm <= 0;
   var peakBpm = liveStale ? 0 : liveBpm, peakKps = Number(window.__INPUT_STATUS__?.kps || 0), pageIdx = 0, lastRenderedIdx = -1;
@@ -117,13 +117,13 @@
     dotsEl.innerHTML = res.dotsHtml; bodyEl.innerHTML = res.bodyHtml;
     var natW = Math.max(180, Number(cfg.width) || 360);
     wrapEl.style.width = natW + 'px';
-    var userScale = C.clamp(Number(cfg.scale) || 100, 50, 200) / 100;
+    var userScale = C.clamp(Number(cfg.scale) || 100, 25, 200) / 100;
     var natH = Math.max(36, cardEl.offsetHeight || ((cfg.displayMode || 'ticker') === 'card' ? 168 : 44));
     if (isObs) {
       var vw = Math.max(120, (window.innerWidth || natW) - 8);
       var vh = Math.max(36, (window.innerHeight || natH) - 8);
       var fitScale = Math.min(vw / natW, vh / natH);
-      var effScale = fitScale * C.clamp(userScale, 0.5, 1.0);
+      var effScale = cfg.obsFit ? (fitScale * C.clamp(userScale, 0.25, 1.0)) : Math.min(userScale, fitScale);
       wrapEl.style.transformOrigin = '50% 50%';
       wrapEl.style.transform = 'scale(' + effScale.toFixed(3) + ')';
     } else {
@@ -162,7 +162,7 @@
     document.getElementById('cfg-scale').value = cfg.scale || 100; document.getElementById('lbl-scale').textContent = (cfg.scale || 100) + '%';
     document.getElementById('cfg-width').value = cfg.width; document.getElementById('lbl-width').textContent = cfg.width + ' px';
     document.getElementById('cfg-opacity').value = cfg.opacity; document.getElementById('lbl-opacity').textContent = cfg.opacity + '%';
-    document.getElementById('cfg-accent').value = cfg.accent || '#38bdf8'; document.getElementById('cfg-bpmsync').checked = !!cfg.bpmSync; document.getElementById('cfg-solid').checked = !!cfg.solidBg;
+    document.getElementById('cfg-accent').value = cfg.accent || '#38bdf8'; document.getElementById('cfg-bpmsync').checked = !!cfg.bpmSync; document.getElementById('cfg-solid').checked = !!cfg.solidBg; document.getElementById('cfg-obs-fit').checked = !!cfg.obsFit;
     document.querySelectorAll('#mode-grid [data-mode]').forEach(function (b) { b.classList.toggle('active', b.dataset.mode === (cfg.displayMode || 'ticker')); });
   }
 
@@ -205,6 +205,7 @@
   document.getElementById('cfg-accent').addEventListener('input', function () { cfg.accent = this.value; renderCard(); pushConfig(false); });
   document.getElementById('cfg-bpmsync').addEventListener('change', function () { cfg.bpmSync = this.checked; renderCard(); pushConfig(true); });
   document.getElementById('cfg-solid').addEventListener('change', function () { cfg.solidBg = this.checked; renderCard(); pushConfig(true); });
+  document.getElementById('cfg-obs-fit').addEventListener('change', function () { cfg.obsFit = this.checked; renderCard(); pushConfig(true); });
   document.getElementById('btn-next-page').addEventListener('click', function () {
     var total = (cfg.displayMode || 'ticker') === 'card' ? cfg.pages.length : W.buildGearTickerLines(cfg, peakBpm).length;
     pageIdx = (pageIdx + 1) % Math.max(1, total); renderCard(); resetRotationTimer();

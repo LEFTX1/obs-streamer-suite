@@ -82,7 +82,8 @@
         <div class="sec">
           <div class="sec-title">矢量尺寸与光效</div>
           <div id="input-obs-hint" style="font-size:11px;color:#7dd3fc;font-family:var(--font-mono);background:rgba(14,165,233,0.1);border:1px solid rgba(56,189,248,0.24);border-radius:7px;padding:5px 8px;">建议 OBS 源尺寸: --</div>
-          <div class="ctrl-row"><div class="ctrl-label"><span>整体缩放</span><span class="ctrl-val" id="lbl-scale">90%</span></div><input type="range" id="cfg-scale" min="50" max="200" step="5" value="90"/></div>
+          <label class="toggle-row"><span>OBS 自动撑满红框（适合小尺寸源）</span><input type="checkbox" id="cfg-obs-fit"/></label>
+          <div class="ctrl-row"><div class="ctrl-label"><span>整体缩放</span><span class="ctrl-val" id="lbl-scale">90%</span></div><input type="range" id="cfg-scale" min="20" max="200" step="5" value="90"/></div>
           <div class="ctrl-row"><div class="ctrl-label"><span>键盘缩放</span><span class="ctrl-val" id="lbl-kbd-scale">100%</span></div><input type="range" id="cfg-kbd-scale" min="50" max="200" step="5" value="100"/></div>
           <div class="ctrl-row"><div class="ctrl-label"><span>鼠标缩放</span><span class="ctrl-val" id="lbl-mouse-scale">100%</span></div><input type="range" id="cfg-mouse-scale" min="50" max="200" step="5" value="100"/></div>
           <div class="ctrl-row"><div class="ctrl-label"><span>斜切倾角</span><span class="ctrl-val" id="lbl-slant">10°</span></div><input type="range" id="cfg-slant" min="0" max="18" step="1" value="10"/></div>
@@ -115,7 +116,7 @@
   var params = new URLSearchParams(location.search);
   var isObs = C.applyCleanObsClass(), partMode = params.get('part') === 'kbd' ? 'kbd' : (params.get('part') === 'mouse' ? 'mouse' : 'all');
   var CLIENT_ID = 'inp-' + Math.random().toString(36).slice(2, 10), inputProfile = window.__PROFILE__ || params.get('profile') || 'obs';
-  var cfg = Object.assign({ layout: 'wasd-minimal', theme: 'cyber-outline', accent: '#38bdf8', pressColor: '#07101d', pressBg: '#ffffff', scale: 90, keyboardScale: 100, mouseScale: 100, slant: 10, mouseGap: 20, borderWidth: 1.5, glow: 70, overallOpacity: 100, idleOpacity: 25, idleDelayMs: 3000, idleFill: 8, mouseBodyOpacity: 50, showMouse: true, showMove: false, moveSensitivity: 100, showApm: false, bpmSync: false, fadeMs: 75 }, window.__INPUT_CONFIG__ || {});
+  var cfg = Object.assign({ layout: 'wasd-minimal', theme: 'cyber-outline', accent: '#38bdf8', pressColor: '#07101d', pressBg: '#ffffff', scale: 90, keyboardScale: 100, mouseScale: 100, slant: 10, mouseGap: 20, borderWidth: 1.5, glow: 70, overallOpacity: 100, idleOpacity: 25, idleDelayMs: 3000, idleFill: 8, mouseBodyOpacity: 50, showMouse: true, showMove: false, moveSensitivity: 100, showApm: false, bpmSync: false, obsFit: false, fadeMs: 75 }, window.__INPUT_CONFIG__ || {});
   var pulseStyle = window.__PULSE_STYLE__ || { midBpm: 92, highBpm: 105, zoneColor: true, customColor: '#ff3b6b' };
   var liveBpm = Number(window.__PULSE_SNAPSHOT__?.bpm || 0), liveStale = window.__PULSE_SNAPSHOT__?.stale !== false || liveBpm <= 0;
   var activeSet = new Set(), excitedUntil = new Map(), idleTimers = new Map(), codeElsMap = new Map(), allCodeEls = [], codeCenters = new Map();
@@ -208,8 +209,12 @@
       var vwWin = Math.max(120, (window.innerWidth || out.dispW) - 8);
       var vhWin = Math.max(60, (window.innerHeight || out.dispH) - 8 - (cfg.showApm && partMode !== 'mouse' ? 30 : 0));
       var fitScale = Math.min(vwWin / Math.max(1, out.vw), vhWin / Math.max(1, out.vh));
-      var relScale = C.clamp((Number(cfg.scale) || 100) / 100, 0.5, 1.0);
-      effScale = fitScale * relScale;
+      if (cfg.obsFit) {
+        var relScale = C.clamp((Number(cfg.scale) || 100) / 100, 0.2, 1.0);
+        effScale = fitScale * relScale;
+      } else {
+        effScale = Math.min(out.scaleFactor, fitScale);
+      }
       renderW = Math.max(40, Math.round(out.vw * effScale));
       renderH = Math.max(30, Math.round(out.vh * effScale));
       var ratioK = out.scaleFactor > 0 ? (effScale / out.scaleFactor) : 1;
@@ -307,7 +312,7 @@
       document.getElementById(r[0]).value = val;
       document.getElementById(r[2]).textContent = r[1] === 'idleDelayMs' ? (val <= 0 ? '0.3 秒' : (val / 1000).toFixed(1) + ' 秒') : (val + r[3]);
     });
-    [['cfg-mouse', 'showMouse'], ['cfg-move', 'showMove'], ['cfg-apm', 'showApm'], ['cfg-bpm-sync', 'bpmSync']].forEach(function (c) { document.getElementById(c[0]).checked = !!cfg[c[1]]; });
+    [['cfg-mouse', 'showMouse'], ['cfg-move', 'showMove'], ['cfg-apm', 'showApm'], ['cfg-bpm-sync', 'bpmSync'], ['cfg-obs-fit', 'obsFit']].forEach(function (c) { document.getElementById(c[0]).checked = !!cfg[c[1]]; });
   }
 
   document.getElementById('layout-grid').addEventListener('click', function (e) { var b = e.target.closest('[data-layout]'); if (b) { cfg.layout = b.dataset.layout; renderHudSvg(); syncUi(); pushConfig(true); } });
@@ -316,7 +321,7 @@
   [['cfg-scale', 'scale', true], ['cfg-kbd-scale', 'keyboardScale', true], ['cfg-mouse-scale', 'mouseScale', true], ['cfg-slant', 'slant', true], ['cfg-mouse-gap', 'mouseGap', true], ['cfg-border', 'borderWidth', false], ['cfg-glow', 'glow', false], ['cfg-master-opacity', 'overallOpacity', false], ['cfg-opacity', 'idleOpacity', false], ['cfg-idle-delay', 'idleDelayMs', false], ['cfg-fill', 'idleFill', false], ['cfg-mouse-body-op', 'mouseBodyOpacity', false], ['cfg-move-sens', 'moveSensitivity', false], ['cfg-fade', 'fadeMs', false]].forEach(function (r) {
     document.getElementById(r[0]).addEventListener('input', function () { cfg[r[1]] = Number(this.value); syncUi(); applyThemeVars(); if (r[2]) renderHudSvg(); pushConfig(false); });
   });
-  [['cfg-mouse', 'showMouse', true], ['cfg-move', 'showMove', true], ['cfg-apm', 'showApm', false], ['cfg-bpm-sync', 'bpmSync', false]].forEach(function (c) {
+  [['cfg-mouse', 'showMouse', true], ['cfg-move', 'showMove', true], ['cfg-apm', 'showApm', false], ['cfg-bpm-sync', 'bpmSync', false], ['cfg-obs-fit', 'obsFit', true]].forEach(function (c) {
     document.getElementById(c[0]).addEventListener('change', function () { cfg[c[1]] = this.checked; applyThemeVars(); if (c[2]) renderHudSvg(); pushConfig(true); });
   });
   document.getElementById('btn-preview-solid').addEventListener('click', function () {
@@ -335,7 +340,9 @@
     Object.assign(cfg, { theme: 'cyber-outline', idleFill: 0, idleOpacity: 14, overallOpacity: 85, borderWidth: 1.5, glow: 55 }); applyThemeVars(); renderHudSvg(); syncUi(); pushConfig(true);
   });
   document.getElementById('btn-copy-obs').addEventListener('click', function () {
-    C.copyText(location.origin + '/input?' + (partMode !== 'all' ? 'part=' + partMode + '&' : '') + 'obs=1', function (m) { toastTimer = C.showToast(toastEl, m, toastTimer); });
+    var hintTxt = (document.getElementById('input-obs-hint')?.textContent || '').replace('建议 OBS 源尺寸: ', '');
+    var rec = hintTxt && hintTxt !== '--' ? ('（建议 OBS 源 ' + hintTxt + '）') : '';
+    C.copyText(location.origin + '/input?' + (partMode !== 'all' ? 'part=' + partMode + '&' : '') + 'obs=1', function (m) { toastTimer = C.showToast(toastEl, m + rec, toastTimer); });
   });
   var copyCmdBtn = document.getElementById('btn-copy-agent-cmd');
   if (copyCmdBtn) copyCmdBtn.addEventListener('click', function () {

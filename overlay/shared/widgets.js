@@ -289,7 +289,7 @@
       vh = Math.ceil(padY * 2 + contentH);
     }
 
-    var totalScale = C.clamp((Number(cfg.scale) || 100) / 100, 0.5, 2.0);
+    var totalScale = C.clamp((Number(cfg.scale) || 100) / 100, 0.2, 2.0);
     var dispW = Math.round(vw * totalScale), dispH = Math.round(vh * totalScale);
     var gid = (opts && opts.gradPrefix) || 'hud';
     var gradColor = (opts && opts.effAccent) || cfg.accent || '#38bdf8';
