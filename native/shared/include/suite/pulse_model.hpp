@@ -74,7 +74,7 @@ class PulseModel {
   bool Tick(double nowSec) {
     if (lastTickSec_ <= 0.0) {
       lastTickSec_ = nowSec;
-      return !stale_ && bpm_ > 0 || style_.showHeart;
+      return (!stale_ && bpm_ > 0) || style_.showHeart;
     }
     double dt = std::clamp(nowSec - lastTickSec_, 0.0, 0.1);
     lastTickSec_ = nowSec;
