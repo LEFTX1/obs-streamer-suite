@@ -84,6 +84,7 @@ try {
     Write-Host "Done! Next steps / 下一步:" -ForegroundColor Cyan
     Write-Host "  1. Run (console): $TargetDir\start-suite.bat"
     Write-Host "     Or enable silent logon auto-start: powershell -ExecutionPolicy Bypass -File `"$TargetDir\scripts\install-autostart.ps1`""
+    Write-Host "     Or create Desktop quick-launch icon: powershell -ExecutionPolicy Bypass -File `"$TargetDir\scripts\install-desktop-shortcuts.ps1`""
     Write-Host "  2. OBS Browser Sources (transparent overlays):"
     Write-Host "     - MiBand Pulse HR : http://127.0.0.1:3030/?obs=1"
     Write-Host "     - Adaptive Cam    : http://127.0.0.1:3030/cam?obs=1"

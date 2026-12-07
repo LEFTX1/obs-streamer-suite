@@ -4,6 +4,7 @@ import os from "node:os";
 import path from "node:path";
 import crypto from "node:crypto";
 import dgram from "node:dgram";
+import { execFile } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { createInputHub, DEFAULT_INPUT_CONFIG, sanitizeInputConfig, sanitizeProfile } from "./lib/input-hub.mjs";
 import { createNativeOverlayManager } from "./lib/native-overlay-manager.mjs";
@@ -623,6 +624,19 @@ const server = http.createServer(async (req, res) => {
     stageStore.update({ ...cur, editMode: nextEdit });
     broadcastRole(null, { type: "stage_config", config: stageStore.get() });
     sendJson(res, 200, { editMode: stageStore.get().editMode, stage: stageStore.get(), overlay: nativeOverlayMgr.getStatus() }); return;
+  }
+  if (p === "/api/desktop-shortcut" && req.method === "POST") {
+    if (process.platform !== "win32") { sendJson(res, 400, { ok: false, error: "仅支持 Windows 创建桌面快捷方式" }); return; }
+    const body = (await readJsonBody(req)) || {};
+    const scriptPath = path.resolve(__dirname, "../scripts/install-desktop-shortcuts.ps1");
+    const args = ["-NoProfile", "-ExecutionPolicy", "Bypass", "-File", scriptPath];
+    if (process.env.DESKTOP_SHORTCUT_DIR) args.push("-DesktopDir", process.env.DESKTOP_SHORTCUT_DIR);
+    if (body.includeConsole === true) args.push("-IncludeConsole");
+    execFile("powershell.exe", args, { windowsHide: true, timeout: 10000 }, (err, stdout, stderr) => {
+      if (err) sendJson(res, 500, { ok: false, error: (stderr || err.message || "创建桌面快捷方式失败").trim() });
+      else sendJson(res, 200, { ok: true, shortcutName: "启动直播伴侣透明屏.lnk", output: String(stdout || "").trim() });
+    });
+    return;
   }
   if (p === "/api/input-config") {
     let prof = sanitizeProfile(url.searchParams.get("profile"));

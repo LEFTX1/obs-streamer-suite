@@ -366,6 +366,7 @@ test("unified overlay server integrates /, /cam, /input, /ws-input, and /api/inp
     assert.ok(stageHtml.includes('data-act="cam-h"'));
     assert.ok(stageHtml.includes('data-act="wid-w"'));
     assert.ok(stageHtml.includes('data-act="bpm-sync"'));
+    assert.ok(stageHtml.includes('id="btn-create-desktop-shortcut"'));
     assert.equal(typeof health.nativeOverlay, "object");
 
     assert.ok(rootHtml.includes('id="input-btn"'));
@@ -1152,5 +1153,70 @@ test("obs-sync connects to OBS WebSocket v5, syncs sizes, resets transforms, and
     for (const s of mockSockets) s.destroy();
     await new Promise((resolve) => mockObs.close(() => resolve()));
     fs.rmSync(tmpDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
+  }
+});
+
+test("POST /api/desktop-shortcut creates Windows shortcut in configured directory", async () => {
+  if (process.platform !== "win32") return;
+  const tmpData = fs.mkdtempSync(path.join(os.tmpdir(), "oss-lnk-data-"));
+  const tmpDesktop = fs.mkdtempSync(path.join(os.tmpdir(), "oss-lnk-desk-"));
+  const proc = spawn(process.execPath, [path.join(REPO_ROOT, "overlay", "server.mjs")], {
+    cwd: REPO_ROOT,
+    env: {
+      ...process.env,
+      PORT: "0",
+      HISTORY_DIR: tmpData,
+      DESKTOP_SHORTCUT_DIR: tmpDesktop,
+      DISABLE_UDP_DISCOVERY: "1",
+      AUTO_SPAWN_INPUT_AGENT: "0",
+      DISABLE_NATIVE_OVERLAY: "1",
+      DISABLE_OBS_SYNC: "1",
+    },
+    stdio: ["ignore", "pipe", "pipe"],
+  });
+  try {
+    const port = await new Promise((resolve, reject) => {
+      let stdout = "";
+      const timer = setTimeout(() => reject(new Error(`Server boot timeout. out=${stdout}`)), 6000);
+      proc.stdout.setEncoding("utf8");
+      proc.stdout.on("data", (chunk) => {
+        stdout += chunk;
+        const m = stdout.match(/running on port (\d+)/);
+        if (m) {
+          clearTimeout(timer);
+          resolve(Number(m[1]));
+        }
+      });
+    });
+    const res = await fetch(`http://127.0.0.1:${port}/api/desktop-shortcut`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: "{}",
+    });
+    assert.equal(res.status, 200);
+    const body = await res.json();
+    assert.equal(body.ok, true);
+    assert.equal(body.shortcutName, "启动直播伴侣透明屏.lnk");
+    const lnkPath = path.join(tmpDesktop, "启动直播伴侣透明屏.lnk");
+    assert.ok(fs.existsSync(lnkPath));
+    const lnkBuf = fs.readFileSync(lnkPath);
+    assert.ok(
+      lnkBuf.includes(Buffer.from("launch-companion-screen.vbs", "utf16le")) ||
+        lnkBuf.includes(Buffer.from("launch-companion-screen.vbs", "latin1")),
+      "Shortcut must include launch-companion-screen.vbs in its arguments"
+    );
+  } finally {
+    if (proc.exitCode === null && proc.signalCode === null) {
+      proc.kill();
+      await new Promise((resolve) => {
+        const timer = setTimeout(resolve, 2000);
+        proc.once("exit", () => {
+          clearTimeout(timer);
+          resolve();
+        });
+      });
+    }
+    fs.rmSync(tmpData, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
+    fs.rmSync(tmpDesktop, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   }
 });

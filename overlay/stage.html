@@ -313,6 +313,7 @@
           <label class="toggle-row"><span>启动时自动拉起透明层</span><input type="checkbox" id="cfg-auto-launch" /></label>
           <button type="button" class="tb-btn" id="btn-sync-from-obs" style="justify-content:center;width:100%;">📥 从 OBS 复制参数</button>
           <button type="button" class="tb-btn" id="btn-reset-stage" style="justify-content:center;width:100%;">↺ 重置为推荐布局</button>
+          <button type="button" class="tb-btn" id="btn-create-desktop-shortcut" style="justify-content:center;width:100%;">🖥 创建桌面快捷启动</button>
           <details class="guide-details">
             <summary>OBS / 抖音伴侣双端接入</summary>
             <div style="margin-top:5px;">
@@ -1048,6 +1049,14 @@
         }).catch(function () { showToast('复制 OBS 参数失败'); });
     });
     document.getElementById('btn-reset-stage').addEventListener('click', function () { cfg.widgets = {}; normalizeStageWidgets(cfg); renderStageBoxes(); renderLayersDock(); renderInspector(); pushConfig(true); showToast('已恢复推荐位置布局'); });
+    document.getElementById('btn-create-desktop-shortcut').addEventListener('click', function () {
+      var btn = this; btn.disabled = true;
+      fetch('/api/desktop-shortcut', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' })
+        .then(function (r) { return r.json(); })
+        .then(function (res) { showToast(res && res.ok ? '已创建桌面快捷方式：启动直播伴侣透明屏' : ((res && res.error) || '创建失败')); })
+        .catch(function () { showToast('创建桌面快捷方式失败'); })
+        .finally(function () { btn.disabled = false; });
+    });
 
     /* ---- Presets CRUD ---- */
     var syncStorePayload = function (d) { if (d && typeof d === 'object') presetStore = { version: 1, activePresetId: d.activePresetId || '', presets: Array.isArray(d.presets) ? d.presets : [] }; };
