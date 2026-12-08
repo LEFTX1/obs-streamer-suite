@@ -1,6 +1,7 @@
 ﻿[CmdletBinding()]
 param(
     [string]$DesktopDir = [Environment]::GetFolderPath("Desktop"),
+    [switch]$ScreenOnly,
     [switch]$IncludeConsole,
     [switch]$Remove
 )
@@ -65,7 +66,7 @@ New-DesktopLnk `
     -Description "一键启动抖音直播伴侣全屏透明屏（再次双击可打开控制台或关闭透明屏）"
 Write-Host "[OK] Created desktop shortcut: $ScreenLnk" -ForegroundColor Green
 
-if ($IncludeConsole) {
+if (-not $ScreenOnly -or $IncludeConsole) {
     New-DesktopLnk `
         -ShortcutPath $ConsoleLnk `
         -ShortcutArgs "//B //Nologo `"$LauncherVbs`" -Action stage" `

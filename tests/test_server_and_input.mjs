@@ -1197,13 +1197,22 @@ test("POST /api/desktop-shortcut creates Windows shortcut in configured director
     const body = await res.json();
     assert.equal(body.ok, true);
     assert.equal(body.shortcutName, "启动直播伴侣透明屏.lnk");
+    assert.deepEqual(body.shortcuts, ["启动直播伴侣透明屏.lnk", "直播伴侣控制台.lnk"]);
     const lnkPath = path.join(tmpDesktop, "启动直播伴侣透明屏.lnk");
+    const consoleLnkPath = path.join(tmpDesktop, "直播伴侣控制台.lnk");
     assert.ok(fs.existsSync(lnkPath));
+    assert.ok(fs.existsSync(consoleLnkPath));
     const lnkBuf = fs.readFileSync(lnkPath);
     assert.ok(
       lnkBuf.includes(Buffer.from("launch-companion-screen.vbs", "utf16le")) ||
         lnkBuf.includes(Buffer.from("launch-companion-screen.vbs", "latin1")),
       "Shortcut must include launch-companion-screen.vbs in its arguments"
+    );
+    const consoleBuf = fs.readFileSync(consoleLnkPath);
+    assert.ok(
+      consoleBuf.includes(Buffer.from("-Action stage", "utf16le")) ||
+        consoleBuf.includes(Buffer.from("-Action stage", "latin1")),
+      "Console shortcut must include -Action stage in its arguments"
     );
   } finally {
     if (proc.exitCode === null && proc.signalCode === null) {

@@ -634,7 +634,7 @@ const server = http.createServer(async (req, res) => {
     if (body.includeConsole === true) args.push("-IncludeConsole");
     execFile("powershell.exe", args, { windowsHide: true, timeout: 10000 }, (err, stdout, stderr) => {
       if (err) sendJson(res, 500, { ok: false, error: (stderr || err.message || "创建桌面快捷方式失败").trim() });
-      else sendJson(res, 200, { ok: true, shortcutName: "启动直播伴侣透明屏.lnk", output: String(stdout || "").trim() });
+      else sendJson(res, 200, { ok: true, shortcutName: "启动直播伴侣透明屏.lnk", shortcuts: ["启动直播伴侣透明屏.lnk", "直播伴侣控制台.lnk"], output: String(stdout || "").trim() });
     });
     return;
   }
