@@ -371,10 +371,14 @@ private fun PulseScreen(
     val pcStatus by service.pcRelayClient.status.collectAsState()
     val pcError by service.pcRelayClient.lastError.collectAsState()
     val pcDiscovering by service.pcRelayClient.isDiscovering.collectAsState()
+    val pcNetworkSummary by service.pcRelayClient.networkSummary.collectAsState()
 
     var manualIpRefresh by remember { mutableIntStateOf(0) }
     val lanIps = remember(serverRunning, boundPort, resumeTick, manualIpRefresh) {
-        LanIpResolver.getLanIpv4Addresses()
+        service.pcRelayClient.refreshNetworkSummary()
+        val wifiIp = LanIpResolver.resolveWifiLanInfo(context)?.ip
+        val resolved = LanIpResolver.getLanIpv4Addresses()
+        if (!wifiIp.isNullOrBlank() && wifiIp !in resolved) listOf(wifiIp) + resolved else resolved
     }
     var selectedIp by remember { mutableStateOf<String?>(null) }
     val primaryIp = selectedIp?.takeIf { it in lanIps } ?: lanIps.firstOrNull() ?: "127.0.0.1"
@@ -466,7 +470,8 @@ private fun PulseScreen(
                     status = pcStatus,
                     lastError = pcError,
                     isDiscovering = pcDiscovering,
-                    suggestedPrefix = primaryIp.substringBeforeLast('.', "192.168.1"),
+                    networkSummary = pcNetworkSummary,
+                    suggestedPrefix = primaryIp.substringBeforeLast('.', "192.168.5"),
                     onSaveAndToggle = { target, enable ->
                         service.pcRelayClient.configure(target, enable)
                     },
@@ -1306,6 +1311,7 @@ private fun PcReversePushCard(
     status: PcRelayStatus,
     lastError: String?,
     isDiscovering: Boolean,
+    networkSummary: String,
     suggestedPrefix: String,
     onSaveAndToggle: (String, Boolean) -> Unit,
     onAutoDiscover: () -> Unit
@@ -1325,7 +1331,7 @@ private fun PcReversePushCard(
         PcRelayStatus.OFF -> "未开启"
     }
 
-    GlassCard(accentBorder = if (status == PcRelayStatus.CONNECTED_WS) PulsePalette.Emerald else null) {
+    GlassCard(accentBorder = if (status == PcRelayStatus.CONNECTED_WS || status == PcRelayStatus.CONNECTED_HTTP) PulsePalette.Emerald else null) {
         Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -1346,9 +1352,11 @@ private fun PcReversePushCard(
                     }
                     Spacer(Modifier.height(2.dp))
                     Text(
-                        "手机开 VPN 挡住入站时使用：手机主动推给电脑，样式双向秒同步",
+                        "手机主动推给电脑 · $networkSummary",
                         fontSize = 11.sp,
-                        color = PulsePalette.TextMuted
+                        color = if (networkSummary.contains("未检测到")) PulsePalette.Amber else PulsePalette.TextMuted,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
                     )
                 }
                 Spacer(Modifier.width(8.dp))
@@ -1379,7 +1387,7 @@ private fun PcReversePushCard(
                 ) {
                     if (inputText.isEmpty()) {
                         Text(
-                            "电脑局域网 IP:3030 (例 $suggestedPrefix.67:3030)",
+                            "电脑局域网 IP:3030 (例 $suggestedPrefix.72:3030)",
                             fontSize = 12.sp,
                             fontFamily = FontFamily.Monospace,
                             color = PulsePalette.TextMuted,
@@ -1429,12 +1437,14 @@ private fun PcReversePushCard(
                 }
             }
 
-            if (!lastError.isNullOrBlank() && (enabled || isDiscovering || lastError.contains("Clash") || lastError.contains("3030"))) {
+            if (!lastError.isNullOrBlank()) {
                 Text(
                     "提示: $lastError",
                     fontSize = 11.sp,
+                    lineHeight = 16.sp,
                     color = Color(0xFFFDA4AF),
-                    maxLines = 3
+                    maxLines = 4,
+                    overflow = TextOverflow.Ellipsis
                 )
             }
         }

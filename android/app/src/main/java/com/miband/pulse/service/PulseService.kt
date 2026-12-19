@@ -139,7 +139,7 @@ class PulseService : Service() {
                     snap.connected -> "手环已连接 (等待广播数值)"
                     else -> "MiBand Pulse 运行中"
                 }
-                val ip = LanIpResolver.primaryLanIp()
+                val ip = LanIpResolver.resolveWifiLanInfo(applicationContext)?.ip ?: LanIpResolver.primaryLanIp()
                 val body = "http://$ip:$boundPort · OBS 连接数: $viewers"
                 val nm = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
                 nm.notify(NOTIFICATION_ID, buildNotification(title, body))
@@ -172,7 +172,7 @@ class PulseService : Service() {
 
     fun ensureForeground() {
         if (isForeground) return
-        val ip = LanIpResolver.primaryLanIp()
+        val ip = LanIpResolver.resolveWifiLanInfo(applicationContext)?.ip ?: LanIpResolver.primaryLanIp()
         val port = relayServer.boundPort.value
         promoteToForeground(buildNotification("MiBand Pulse 运行中", "http://$ip:$port · OBS 就绪"))
     }
