@@ -97,8 +97,9 @@ int main() {
     assert(std::fabs(hud.PressedAt("W") - 20.0) < 1e-6);
     assert(hud.PressedAt("Z") < 0.0);
     assert(hud.ComputeElementOpacity("W", 20.0) > 0.99f);
-    assert(hud.PressImpact("W", 20.06) > 0.2f && hud.PressImpact("W", 20.06) < 0.3f);
-    assert(hud.PressImpact("W", 20.30) < 0.0f);
+    assert(hud.PressImpact("W", 20.085) > 0.2f && hud.PressImpact("W", 20.085) < 0.3f);
+    assert(hud.PressImpact("W", 20.40) < 0.0f);
+    assert(hud.HoldDepth("W", 20.5) > 0.5f);
 
     JsonValue wireKeyUp;
     assert(ParseJson("{\"type\":\"input_event\",\"kind\":\"key\",\"code\":\"W\",\"down\":false}", wireKeyUp));
@@ -159,13 +160,13 @@ int main() {
       assert(mHud.ComputeElementOpacity("MOUSE1", 30.2) > 0.99f);
       assert(std::fabs(mHud.ComputeElementOpacity("MOUSE_BODY", 30.2) - 0.08f) < 0.005f);
 
-      // Mid-decay window (t = 30.2 + 0.65 + 0.50 = 31.35s)
-      float midBtn = mHud.ComputeElementOpacity("MOUSE1", 31.35);
-      float midBody = mHud.ComputeElementOpacity("MOUSE_BODY", 31.35);
+      // Mid-decay window (t = 30.2 + 0.08 + 0.50 = 30.78s)
+      float midBtn = mHud.ComputeElementOpacity("MOUSE1", 30.78);
+      float midBody = mHud.ComputeElementOpacity("MOUSE_BODY", 30.78);
       assert(midBtn > 0.1f && midBtn < 0.9f);
       assert(midBody > 0.01f && midBody < 0.07f);
 
-      // Full decay to 0.0 after hold (0.65s) + delay (1.00s)
+      // Full decay to 0.0 after hold (0.08s) + delay (1.00s)
       assert(mHud.ComputeElementOpacity("MOUSE1", 32.0) < 0.001f);
       assert(mHud.ComputeElementOpacity("MOUSE_BODY", 32.0) < 0.001f);
 

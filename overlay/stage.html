@@ -284,6 +284,7 @@
       <div class="top-actions">
         <button type="button" class="tb-btn" id="btn-toggle-edit">✋ 桌面拖拽: 关</button>
         <button type="button" class="tb-btn primary" id="btn-start-native">🚀 启动全屏透明层</button>
+        <button type="button" class="tb-btn" id="btn-start-spout" title="自动检测并安装 OBS Spout2 插件 -> 启动无窗口 D3D11 零拷贝渲染 -> 自动为 OBS 建源（省掉浏览器源 ~277 MB 内存）">⚡ OBS Spout2 一键零拷贝</button>
         <button type="button" class="tb-btn danger" id="btn-stop-native">⏹ 停止</button>
       </div>
     </header>
@@ -317,7 +318,7 @@
           <details class="guide-details">
             <summary>OBS / 抖音伴侣双端接入</summary>
             <div style="margin-top:5px;">
-              1. <b>OBS</b>: 浏览源填 <code>/stage?obs=1</code> (1920×1080 一键合成) 或单挂件链接；<br />
+              1. <b>OBS 零拷贝 (推荐)</b>: 点顶部「⚡ OBS Spout2 一键零拷贝」，程序自动安装 <code>obs-spout2-plugin</code> 并尝试在 OBS 中建源（省 ~277 MB）；或传统浏览源填 <code>/stage?obs=1</code>；<br />
               2. <b>抖音伴侣</b>: 点「🚀 启动全屏透明层」→ 游戏进程选 <code>OBS Streamer Suite Overlay</code> → 允许透明；<br />
               3. 热键：<code>Ctrl+Alt+F9</code> 拖拽 · <code>Ctrl+Alt+F10</code> 显隐。
             </div>
@@ -425,7 +426,7 @@
   }
   normalizeStageWidgets(cfg);
 
-  var activeCodes = new Set(), excitedUntil = new Map(), keyStats = { total: 0, times: [] }, peakBpm = 0, peakKps = 0, gearStep = 0, gearSwapFlash = false;
+  var activeCodes = new Set(), pressedAtMs = new Map(), excitedUntil = new Map(), keyStats = { total: 0, times: [] }, peakBpm = 0, peakKps = 0, gearStep = 0, gearSwapFlash = false;
   var selectedId = (cfg.widgets['cam-hand'] && cfg.widgets['cam-hand'].enabled) ? 'cam-hand' : 'cam-main';
   var wsConn = null, saveTimers = {}, dragState = null, resizeState = null, simBurstTimer = null, toastTimer = null;
   var renamingPresetId = '', pendingDeletePresetId = '', deleteConfirmTimer = null;
@@ -532,13 +533,36 @@
     var idx = inputIndex[part];
     if (!idx) return;
     var nowMs = Date.now();
+    var hr = resolveHr(), hrActive = !!inputCfg.bpmSync && hr.active;
+    var accent = hrActive ? hr.accent : (inputCfg.accent || '#38bdf8');
+    var pressBg = hrActive ? C.mixHex(hr.accent, '#ffffff', 0.16) : (inputCfg.pressBg || '#ffffff');
+    var pressFg = hrActive ? C.pickContrastText(pressBg) : (inputCfg.pressColor || '#07101d');
+    var pressStroke = C.mixHex(pressBg, '#ffffff', 0.48);
+    var deepenOn = inputCfg.holdDeepen !== false;
     var update = function (c, list) {
       var act = activeCodes.has(c), exc = act || (excitedUntil.get(c) || 0) > nowMs;
+      var holdSt = (act && deepenOn && c !== 'MOUSE_BODY')
+        ? C.computeHoldDeepenStyle(pressBg, accent, pressFg, pressStroke, nowMs - (pressedAtMs.get(c) || nowMs))
+        : null;
       for (var i = 0; i < list.length; i++) {
-        list[i].classList.remove('hud-static');
-        list[i].classList.toggle('active', act);
-        list[i].classList.toggle('is-excited', exc);
-        list[i].classList.toggle('is-idle', !exc);
+        var el = list[i];
+        el.classList.remove('hud-static');
+        el.classList.toggle('active', act);
+        el.classList.toggle('is-excited', exc);
+        el.classList.toggle('is-idle', !exc);
+        if (holdSt && holdSt.depth > 0.002) {
+          el.style.setProperty('--k-press-bg', holdSt.fill);
+          el.style.setProperty('--k-press-fg', holdSt.fg);
+          el.style.setProperty('--k-press-stroke', holdSt.stroke);
+          el.style.setProperty('--k-sheen-op', String(holdSt.sheenOp));
+          el.style.setProperty('--k-label-stroke', holdSt.labelStroke);
+        } else if (act || !deepenOn) {
+          el.style.removeProperty('--k-press-bg');
+          el.style.removeProperty('--k-press-fg');
+          el.style.removeProperty('--k-press-stroke');
+          el.style.removeProperty('--k-sheen-op');
+          el.style.removeProperty('--k-label-stroke');
+        }
       }
     };
     if (code && idx.has(code)) update(code, idx.get(code));
@@ -708,7 +732,7 @@
     if (isCleanObs) return;
     var dot = document.getElementById('native-dot'), txt = document.getElementById('native-status-text'), btnEdit = document.getElementById('btn-toggle-edit');
     dot.classList.toggle('on', !!nativeStatus.running);
-    txt.textContent = !nativeStatus.binaryPresent ? '原生未编译' : (nativeStatus.running ? ('PID ' + nativeStatus.pid + ' · ' + (cfg.editMode ? '拖拽调整' : '穿透锁定')) : (nativeStatus.lastError ? ('停止: ' + nativeStatus.lastError) : '透明层就绪'));
+    txt.textContent = !nativeStatus.binaryPresent ? '原生未编译' : (nativeStatus.running ? (nativeStatus.spout ? ('Spout2 · ' + (nativeStatus.spoutName || 'OBS-Streamer-Suite') + ' (PID ' + nativeStatus.pid + ')') : ('PID ' + nativeStatus.pid + ' · ' + (cfg.editMode ? '拖拽调整' : '穿透锁定'))) : (nativeStatus.lastError ? ('停止: ' + nativeStatus.lastError) : '透明层就绪'));
     btnEdit.classList.toggle('active', !!cfg.editMode);
     btnEdit.textContent = cfg.editMode ? '✋ 桌面拖拽: 开' : '✋ 桌面拖拽: 关';
   }
@@ -817,6 +841,7 @@
         sliderHtml('inp-idle-fill', '键内底透明', 0, 85, 2, inputCfg.idleFill ?? 8, '%') + sliderHtml('inp-mouse-body-op', '鼠标壳上限 (≤50%)', 0, 50, 2, inputCfg.mouseBodyOpacity ?? 50, '%') +
         sliderHtml('inp-fade', '松手淡出', 0, 350, 10, inputCfg.fadeMs ?? 75, ' ms') +
         '<label class="toggle-row"><span>💓 心率同步光效</span><input type="checkbox" data-inp-chk="bpmSync"' + (inputCfg.bpmSync ? ' checked' : '') + ' /></label>' +
+        '<label class="toggle-row"><span>🔥 长按越久颜色越深</span><input type="checkbox" data-inp-chk="holdDeepen"' + (inputCfg.holdDeepen !== false ? ' checked' : '') + ' /></label>' +
         '<label class="toggle-row"><span>显示 KPS / APM</span><input type="checkbox" data-inp-chk="showApm"' + (inputCfg.showApm ? ' checked' : '') + ' /></label>' +
         '<label class="toggle-row"><span>显示鼠标晃动点</span><input type="checkbox" data-inp-chk="showMove"' + (inputCfg.showMove ? ' checked' : '') + ' /></label></div>';
     } else if (id === 'pulse') {
@@ -951,9 +976,10 @@
       if (btn.dataset.camBpos && isCamWidget(id)) { pushCamConfig(camSlotForId(id), { badgePos: btn.dataset.camBpos }, true); renderWidgetPreview(id); renderInspector(); return; }
       if (btn.id === 'btn-sim-burst') {
         clearTimeout(simBurstTimer);
-        ['W', 'LSHIFT', 'SPACE', 'MOUSE1', 'MOUSE_BODY'].forEach(function (c) { activeCodes.add(c); excitedUntil.set(c, Date.now() + 950); });
-        syncInputLighting('kbd'); syncInputLighting('mouse'); showToast('已点亮模拟按键 (W / SHIFT / SPACE / LMB)');
-        simBurstTimer = setTimeout(function () { ['W', 'LSHIFT', 'SPACE', 'MOUSE1', 'MOUSE_BODY'].forEach(function (c) { activeCodes.delete(c); excitedUntil.delete(c); }); syncInputLighting('kbd'); syncInputLighting('mouse'); }, 950);
+        var simNow = Date.now();
+        ['W', 'LSHIFT', 'SPACE', 'MOUSE1', 'MOUSE_BODY'].forEach(function (c, idx) { activeCodes.add(c); pressedAtMs.set(c, simNow - idx * 450); excitedUntil.set(c, simNow + 2200); });
+        syncInputLighting('kbd'); syncInputLighting('mouse'); showToast('已点亮模拟按键（演示长按渐深效果）');
+        simBurstTimer = setTimeout(function () { ['W', 'LSHIFT', 'SPACE', 'MOUSE1', 'MOUSE_BODY'].forEach(function (c) { activeCodes.delete(c); pressedAtMs.delete(c); excitedUntil.delete(c); }); syncInputLighting('kbd'); syncInputLighting('mouse'); }, 2200);
         return;
       }
       if (btn.id === 'btn-inp-stealth') { pushInputConfig({ theme: 'cyber-outline', accent: '#38bdf8', pressBg: '#ffffff', pressColor: '#07101d', scale: 90, borderWidth: 1.5, glow: 65, overallOpacity: 100, idleOpacity: 18, idleDelayMs: 3500, idleFill: 4 }, true); computeWidgetBaseSizes(); renderStageBoxes(); renderLayersDock(); renderInspector(); return; }
@@ -1118,7 +1144,46 @@
       reader.onload = function () { try { fetch('/api/stage-presets/import', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(JSON.parse(String(reader.result || '{}'))) }).then(function (r) { return r.json(); }).then(function (res) { if (res && res.ok) { syncStorePayload(res); renderPresetsUi(); showToast('已导入预设方案 (' + presetStore.presets.length + ')'); } else showToast('导入格式无效'); }); } catch (e) { showToast('JSON 解析失败'); } };
       reader.readAsText(f);
     });
-    document.getElementById('btn-start-native').addEventListener('click', function () { fetch('/api/native-overlay/start', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ module: 'composite', width: cfg.canvasW, height: cfg.canvasH, edit: cfg.editMode }) }).then(function (r) { return r.json(); }).then(function (st) { nativeStatus = st; renderNativeStatus(); showToast(st.running ? '已启动全屏透明层' : (st.lastError || '启动失败')); }); });
+    document.getElementById('btn-start-native').addEventListener('click', function () { fetch('/api/native-overlay/start', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ module: 'composite', width: cfg.canvasW, height: cfg.canvasH, edit: cfg.editMode, spout: false, headless: false }) }).then(function (r) { return r.json(); }).then(function (st) { nativeStatus = st; renderNativeStatus(); showToast(st.running ? '已启动全屏透明层' : (st.lastError || '启动失败')); }); });
+    document.getElementById('btn-start-spout').addEventListener('click', function () {
+      var btn = this;
+      if (btn.disabled) return;
+      var oldTxt = btn.textContent;
+      btn.disabled = true;
+      btn.textContent = '⏳ 自动配置 Spout2...';
+      fetch('/api/obs-sync/setup-spout', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          spoutName: 'OBS-Streamer-Suite',
+          sourceName: 'OBS Suite 零拷贝层',
+          width: cfg.canvasW,
+          height: cfg.canvasH,
+          autoInstallPlugin: true,
+          hideBrowserSources: false
+        })
+      })
+        .then(function (r) { return r.json(); })
+        .then(function (res) {
+          if (res && res.overlay) { nativeStatus = res.overlay; renderNativeStatus(); }
+          showToast((res && res.message) || (res && res.error) || 'Spout2 配置完成');
+        })
+        .catch(function () {
+          // Fallback to plain native overlay start when running on Node.js fallback server
+          fetch('/api/native-overlay/start', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ module: 'composite', width: cfg.canvasW, height: cfg.canvasH, edit: false, spout: true, headless: true, spoutName: 'OBS-Streamer-Suite' })
+          })
+            .then(function (r) { return r.json(); })
+            .then(function (st) { nativeStatus = st; renderNativeStatus(); showToast(st.running ? ('已启动 Spout2 零拷贝: ' + (st.spoutName || 'OBS-Streamer-Suite')) : (st.lastError || '启动失败')); })
+            .catch(function () { showToast('Spout2 启动失败'); });
+        })
+        .finally(function () {
+          btn.disabled = false;
+          btn.textContent = oldTxt;
+        });
+    });
     document.getElementById('btn-stop-native').addEventListener('click', function () { fetch('/api/native-overlay/stop', { method: 'POST' }).then(function (r) { return r.json(); }).then(function (st) { nativeStatus = st; renderNativeStatus(); showToast('已停止原生透明层'); }); });
     document.getElementById('btn-toggle-edit').addEventListener('click', function () { fetch('/api/native-overlay/toggle-edit', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' }).then(function (r) { return r.json(); }).then(function (res) { if (res && typeof res.editMode === 'boolean') cfg.editMode = res.editMode; if (res && res.overlay) nativeStatus = res.overlay; renderNativeStatus(); }); });
     renderPresetsUi();
@@ -1139,6 +1204,10 @@
           ecgHead = (ecgHead + 1) % ecgRing.length;
           W_MOD_UI.drawEcgFrame(pulseDom.ecg.getContext('2d'), pulseDom.ecg.width, pulseDom.ecg.height, pulseDom.ecg.width / Math.round((pulseStyle.fontSize || 68) * 2.15), ecgRing, ecgHead, hr.accent);
         }
+      }
+      if (activeCodes.size > 0 && inputCfg.holdDeepen !== false) {
+        syncInputLighting('kbd');
+        syncInputLighting('mouse');
       }
       if (excitedUntil.size > 0) {
         var expNow = Date.now();
@@ -1194,11 +1263,14 @@
       inputCfg = Object.assign(inputCfg || {}, d.config); computeWidgetBaseSizes(); renderStageBoxes(); renderLayersDock();
       if (!inspFocused && (selectedId === 'input-kbd' || selectedId === 'input-mouse')) renderInspector();
     } else if (d.type === 'input_status' && d.status && Array.isArray(d.status.activeCodes)) {
-      activeCodes = new Set(d.status.activeCodes); syncInputLighting('kbd'); syncInputLighting('mouse');
+      var stNow = Date.now(), nextAct = new Set(d.status.activeCodes);
+      nextAct.forEach(function (c) { if (!pressedAtMs.has(c)) pressedAtMs.set(c, stNow); });
+      pressedAtMs.forEach(function (_, c) { if (!nextAct.has(c)) pressedAtMs.delete(c); });
+      activeCodes = nextAct; syncInputLighting('kbd'); syncInputLighting('mouse');
     } else if (d.type === 'input_event' && d.code) {
       var isDown = d.down === true || d.state === 'down';
-      if (isDown) { activeCodes.add(d.code); keyStats.times.push(Date.now()); }
-      else activeCodes.delete(d.code);
+      if (isDown) { if (!activeCodes.has(d.code)) pressedAtMs.set(d.code, Date.now()); activeCodes.add(d.code); keyStats.times.push(Date.now()); }
+      else { activeCodes.delete(d.code); pressedAtMs.delete(d.code); }
       if (/^MOUSE[1-5]$/.test(d.code)) { excitedUntil.set('MOUSE_BODY', Date.now() + 900); syncInputLighting('mouse', 'MOUSE_BODY'); }
       excitedUntil.set(d.code, Date.now() + 700);
       syncInputLighting('kbd', d.code); syncInputLighting('mouse', d.code);
@@ -1206,7 +1278,7 @@
       excitedUntil.set('MOUSE_BODY', Date.now() + 900);
       syncInputLighting('mouse', 'MOUSE_BODY');
     } else if (d.type === 'input_clear' || d.type === 'clear_all') {
-      activeCodes.clear(); syncInputLighting('kbd'); syncInputLighting('mouse');
+      activeCodes.clear(); pressedAtMs.clear(); syncInputLighting('kbd'); syncInputLighting('mouse');
     } else if (d.type === 'style' && d.style) {
       pulseStyle = Object.assign(pulseStyle || {}, d.style); computeWidgetBaseSizes(); renderStageBoxes(); renderLayersDock(); renderHrToolbarUi();
       if (!inspFocused && selectedId === 'pulse') renderInspector();

@@ -105,6 +105,7 @@
           <label class="toggle-row"><span>显示鼠标晃动速度点</span><input type="checkbox" id="cfg-move"/></label>
           <label class="toggle-row"><span>显示实时 KPS / APM</span><input type="checkbox" id="cfg-apm"/></label>
           <label class="toggle-row"><span>心跳光效同步</span><input type="checkbox" id="cfg-bpm-sync"/></label>
+          <label class="toggle-row"><span>长按越久颜色越深</span><input type="checkbox" id="cfg-hold-deepen" checked/></label>
         </div>
       </aside>
     </div>
@@ -117,12 +118,12 @@
   var params = new URLSearchParams(location.search);
   var isObs = C.applyCleanObsClass(), partMode = params.get('part') === 'kbd' ? 'kbd' : (params.get('part') === 'mouse' ? 'mouse' : 'all');
   var CLIENT_ID = 'inp-' + Math.random().toString(36).slice(2, 10), inputProfile = window.__PROFILE__ || params.get('profile') || 'obs';
-  var cfg = Object.assign({ layout: 'wasd-minimal', theme: 'cyber-outline', accent: '#38bdf8', pressColor: '#07101d', pressBg: '#ffffff', scale: 90, keyboardScale: 100, mouseScale: 100, slant: 10, mouseGap: 20, borderWidth: 1.5, glow: 70, overallOpacity: 100, idleOpacity: 25, idleDelayMs: 3000, idleFill: 8, mouseBodyOpacity: 50, showMouse: true, showMove: false, moveSensitivity: 100, showApm: false, bpmSync: false, obsFit: false, fadeMs: 75 }, window.__INPUT_CONFIG__ || {});
+  var cfg = Object.assign({ layout: 'wasd-minimal', theme: 'cyber-outline', accent: '#38bdf8', pressColor: '#07101d', pressBg: '#ffffff', scale: 90, keyboardScale: 100, mouseScale: 100, slant: 10, mouseGap: 20, borderWidth: 1.5, glow: 70, overallOpacity: 100, idleOpacity: 25, idleDelayMs: 3000, idleFill: 8, mouseBodyOpacity: 50, showMouse: true, showMove: false, moveSensitivity: 100, showApm: false, bpmSync: false, holdDeepen: true, obsFit: false, fadeMs: 75 }, window.__INPUT_CONFIG__ || {});
   var pulseStyle = window.__PULSE_STYLE__ || { midBpm: 92, highBpm: 105, zoneColor: true, customColor: '#ff3b6b' };
   var liveBpm = Number(window.__PULSE_SNAPSHOT__?.bpm || 0), liveStale = window.__PULSE_SNAPSHOT__?.stale !== false || liveBpm <= 0;
-  var activeSet = new Set(), excitedUntil = new Map(), idleTimers = new Map(), codeElsMap = new Map(), allCodeEls = [], codeCenters = new Map();
-  var wheelTimers = {}, moveResetTimer = null, saveTimer = null, toastTimer = null, staticClearRaf = 0, lastAgentCmd = '';
-  var currentEffAccent = cfg.accent, lastBpmThemeKey = '', previewSolid100 = false, scaleMul = 0.9, mouseCanvas = { x: 0, y: 0, scale: 1 };
+  var activeSet = new Set(), pressedAtMs = new Map(), excitedUntil = new Map(), idleTimers = new Map(), codeElsMap = new Map(), allCodeEls = [], codeCenters = new Map();
+  var wheelTimers = {}, moveResetTimer = null, saveTimer = null, toastTimer = null, staticClearRaf = 0, holdRaf = 0, lastAgentCmd = '';
+  var currentEffAccent = cfg.accent, currentPressBg = cfg.pressBg, currentPressFg = cfg.pressColor, currentPressStroke = '#ffffff', lastBpmThemeKey = '', previewSolid100 = false, scaleMul = 0.9, mouseCanvas = { x: 0, y: 0, scale: 1 };
 
   var hudWrapEl = document.getElementById('hud-wrap'), hudSvgEl = document.getElementById('hud-svg');
   var apmPillEl = document.getElementById('apm-pill'), kpsEl = document.getElementById('val-kps'), apmEl = document.getElementById('val-apm');
@@ -166,6 +167,7 @@
     var pressBgEff = hr ? C.mixHex(hr.color, '#ffffff', 0.16) : cfg.pressBg;
     var pressFgEff = hr ? C.pickContrastText(pressBgEff) : cfg.pressColor;
     var pressStrokeEff = C.mixHex(activeAcc, '#ffffff', hr ? 0.56 : 0.64);
+    currentPressBg = pressBgEff; currentPressFg = pressFgEff; currentPressStroke = pressStrokeEff;
     var th = D.input.themes[cfg.theme] || D.input.themes['cyber-outline'];
     root.style.setProperty('--accent', activeAcc);
     root.style.setProperty('--press-bg-eff', pressBgEff);
@@ -243,10 +245,62 @@
     staticClearRaf = requestAnimationFrame(function () { staticEls.forEach(function (x) { x.classList.remove('hud-static'); }); });
   }
 
+  function clearHoldStyle(code) {
+    (codeElsMap.get(code) || []).forEach(function (el) {
+      el.style.removeProperty('--k-press-bg');
+      el.style.removeProperty('--k-press-fg');
+      el.style.removeProperty('--k-press-stroke');
+      el.style.removeProperty('--k-sheen-op');
+      el.style.removeProperty('--k-label-stroke');
+    });
+  }
+
+  function tickHoldDeepen() {
+    holdRaf = 0;
+    if (cfg.holdDeepen === false || activeSet.size === 0) return;
+    var nowMs = Date.now();
+    activeSet.forEach(function (code) {
+      if (code === 'MOUSE_BODY') return;
+      var t0 = pressedAtMs.get(code) || nowMs;
+      var st = C.computeHoldDeepenStyle(currentPressBg, currentEffAccent, currentPressFg, currentPressStroke, nowMs - t0);
+      (codeElsMap.get(code) || []).forEach(function (el) {
+        if (st.depth <= 0.002) {
+          el.style.removeProperty('--k-press-bg');
+          el.style.removeProperty('--k-press-fg');
+          el.style.removeProperty('--k-press-stroke');
+          el.style.removeProperty('--k-sheen-op');
+          el.style.removeProperty('--k-label-stroke');
+        } else {
+          el.style.setProperty('--k-press-bg', st.fill);
+          el.style.setProperty('--k-press-fg', st.fg);
+          el.style.setProperty('--k-press-stroke', st.stroke);
+          el.style.setProperty('--k-sheen-op', String(st.sheenOp));
+          el.style.setProperty('--k-label-stroke', st.labelStroke);
+        }
+      });
+    });
+    if (activeSet.size > 0 && cfg.holdDeepen !== false) holdRaf = requestAnimationFrame(tickHoldDeepen);
+  }
+
+  function kickHoldLoop() {
+    if (!holdRaf && activeSet.size > 0 && cfg.holdDeepen !== false) holdRaf = requestAnimationFrame(tickHoldDeepen);
+  }
+
   function setCodeActive(code, active) {
     var was = activeSet.has(code);
-    if (active) { activeSet.add(code); excitedUntil.set(code, Date.now() + 75); if (!was) fxCtrl.spawnBurst(codeCenters.get(code), scaleMul, code.indexOf('MOUSE') === 0); }
-    else activeSet.delete(code);
+    if (active) {
+      activeSet.add(code);
+      if (!was) {
+        pressedAtMs.set(code, Date.now());
+        clearHoldStyle(code);
+        fxCtrl.spawnBurst(codeCenters.get(code), scaleMul, code.indexOf('MOUSE') === 0);
+      }
+      excitedUntil.set(code, Date.now() + 75);
+      kickHoldLoop();
+    } else {
+      activeSet.delete(code);
+      pressedAtMs.delete(code);
+    }
     (codeElsMap.get(code) || []).forEach(function (el) { el.classList.toggle('active', !!active); });
     scheduleIdle(code, false);
     if (code.indexOf('MOUSE') === 0 && code !== 'MOUSE_BODY') exciteTransient('MOUSE_BODY', 85);
@@ -254,7 +308,15 @@
 
   function applyStatus(st) {
     if (!st) return;
-    if (Array.isArray(st.activeCodes)) { activeSet = new Set(st.activeCodes); allCodeEls.forEach(function (el) { var act = activeSet.has(el.getAttribute('data-code')); el.classList.toggle('active', act); }); for (var c of codeElsMap.keys()) scheduleIdle(c, false); }
+    if (Array.isArray(st.activeCodes)) {
+      var nextSet = new Set(st.activeCodes), nowMs = Date.now();
+      nextSet.forEach(function (c) { if (!pressedAtMs.has(c)) pressedAtMs.set(c, nowMs); });
+      pressedAtMs.forEach(function (_, c) { if (!nextSet.has(c)) pressedAtMs.delete(c); });
+      activeSet = nextSet;
+      allCodeEls.forEach(function (el) { var act = activeSet.has(el.getAttribute('data-code')); el.classList.toggle('active', act); });
+      for (var c of codeElsMap.keys()) scheduleIdle(c, false);
+      kickHoldLoop();
+    }
     if (typeof st.kps === 'number') kpsEl.textContent = String(st.kps);
     if (typeof st.apm === 'number') apmEl.textContent = String(st.apm);
     if (isObs) return;
@@ -286,7 +348,7 @@
         moveResetTimer = setTimeout(function () { if (dot) { dot.setAttribute('cx', '56'); dot.setAttribute('cy', '114'); dot.classList.remove('moving'); } }, 160);
       }
     } else if (d.type === 'input_clear') {
-      activeSet.clear(); allCodeEls.forEach(function (el) { el.classList.remove('active'); });
+      activeSet.clear(); pressedAtMs.clear(); allCodeEls.forEach(function (el) { el.classList.remove('active'); });
     } else if (d.type === 'input_config' && d.config) {
       if (!isObs && d.config.editorId === CLIENT_ID) return;
       Object.assign(cfg, d.config); applyThemeVars(); renderHudSvg(); syncUi();
@@ -313,7 +375,7 @@
       document.getElementById(r[0]).value = val;
       document.getElementById(r[2]).textContent = r[1] === 'idleDelayMs' ? (val <= 0 ? '0.3 秒' : (val / 1000).toFixed(1) + ' 秒') : (val + r[3]);
     });
-    [['cfg-mouse', 'showMouse'], ['cfg-move', 'showMove'], ['cfg-apm', 'showApm'], ['cfg-bpm-sync', 'bpmSync'], ['cfg-obs-fit', 'obsFit']].forEach(function (c) { document.getElementById(c[0]).checked = !!cfg[c[1]]; });
+    [['cfg-mouse', 'showMouse'], ['cfg-move', 'showMove'], ['cfg-apm', 'showApm'], ['cfg-bpm-sync', 'bpmSync'], ['cfg-hold-deepen', 'holdDeepen'], ['cfg-obs-fit', 'obsFit']].forEach(function (c) { document.getElementById(c[0]).checked = c[1] === 'holdDeepen' ? (cfg[c[1]] !== false) : !!cfg[c[1]]; });
   }
 
   document.getElementById('layout-grid').addEventListener('click', function (e) { var b = e.target.closest('[data-layout]'); if (b) { cfg.layout = b.dataset.layout; renderHudSvg(); syncUi(); pushConfig(true); } });
@@ -322,8 +384,8 @@
   [['cfg-scale', 'scale', true], ['cfg-kbd-scale', 'keyboardScale', true], ['cfg-mouse-scale', 'mouseScale', true], ['cfg-slant', 'slant', true], ['cfg-mouse-gap', 'mouseGap', true], ['cfg-border', 'borderWidth', false], ['cfg-glow', 'glow', false], ['cfg-master-opacity', 'overallOpacity', false], ['cfg-opacity', 'idleOpacity', false], ['cfg-idle-delay', 'idleDelayMs', false], ['cfg-fill', 'idleFill', false], ['cfg-mouse-body-op', 'mouseBodyOpacity', false], ['cfg-move-sens', 'moveSensitivity', false], ['cfg-fade', 'fadeMs', false]].forEach(function (r) {
     document.getElementById(r[0]).addEventListener('input', function () { cfg[r[1]] = Number(this.value); syncUi(); applyThemeVars(); if (r[2]) renderHudSvg(); pushConfig(false); });
   });
-  [['cfg-mouse', 'showMouse', true], ['cfg-move', 'showMove', true], ['cfg-apm', 'showApm', false], ['cfg-bpm-sync', 'bpmSync', false], ['cfg-obs-fit', 'obsFit', true]].forEach(function (c) {
-    document.getElementById(c[0]).addEventListener('change', function () { cfg[c[1]] = this.checked; applyThemeVars(); if (c[2]) renderHudSvg(); pushConfig(true); });
+  [['cfg-mouse', 'showMouse', true], ['cfg-move', 'showMove', true], ['cfg-apm', 'showApm', false], ['cfg-bpm-sync', 'bpmSync', false], ['cfg-hold-deepen', 'holdDeepen', false], ['cfg-obs-fit', 'obsFit', true]].forEach(function (c) {
+    document.getElementById(c[0]).addEventListener('change', function () { cfg[c[1]] = this.checked; if (c[1] === 'holdDeepen' && !this.checked) { for (var ck of codeElsMap.keys()) clearHoldStyle(ck); } else if (c[1] === 'holdDeepen') kickHoldLoop(); applyThemeVars(); if (c[2]) renderHudSvg(); pushConfig(true); });
   });
   document.getElementById('btn-preview-solid').addEventListener('click', function () {
     previewSolid100 = !previewSolid100; this.classList.toggle('active', previewSolid100); this.textContent = previewSolid100 ? '👁 100% 预览: 开' : '👁 100% 预览: 关'; applyThemeVars();

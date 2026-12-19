@@ -31,6 +31,14 @@ import {
 
 const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 
+function spawnSuiteServer(opts) {
+  const rustBin = process.env.OBS_SUITE_SERVER_BIN;
+  if (rustBin && fs.existsSync(rustBin)) {
+    return spawn(rustBin, [], opts);
+  }
+  return spawn(process.execPath, [path.join(REPO_ROOT, "overlay", "server.mjs")], opts);
+}
+
 function connectTestWs(port, pathname) {
   return new Promise((resolve, reject) => {
     const socket = net.createConnection({ host: "127.0.0.1", port }, () => {
@@ -253,7 +261,7 @@ test("createInputHub tracks active keys, APM, and desktop isolation warning", ()
 
 test("unified overlay server integrates /, /cam, /input, /ws-input, and /api/input-*", async () => {
   const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "obs-suite-srv-"));
-  const proc = spawn(process.execPath, [path.join(REPO_ROOT, "overlay", "server.mjs")], {
+  const proc = spawnSuiteServer({
     cwd: REPO_ROOT,
     env: {
       ...process.env,
@@ -651,7 +659,7 @@ test("server loads persisted cam-config.json on startup", async () => {
     JSON.stringify({ w: 812, h: 456, tag: "PERSISTED", corner: "round" }),
     "utf8"
   );
-  const proc = spawn(process.execPath, [path.join(REPO_ROOT, "overlay", "server.mjs")], {
+  const proc = spawnSuiteServer({
     cwd: REPO_ROOT,
     env: {
       ...process.env,
@@ -707,7 +715,7 @@ test("server exits gracefully (code 0) on EADDRINUSE without crash loop", async 
   const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "oss-eaddrinuse-"));
 
   try {
-    const proc = spawn(process.execPath, [path.join(REPO_ROOT, "overlay", "server.mjs")], {
+    const proc = spawnSuiteServer({
       cwd: REPO_ROOT,
       env: {
         ...process.env,
@@ -768,7 +776,7 @@ test("stage-presets save, apply, rename, delete persist across server restart", 
   const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "oss-presets-"));
 
   async function bootServer() {
-    const proc = spawn(process.execPath, [path.join(REPO_ROOT, "overlay", "server.mjs")], {
+    const proc = spawnSuiteServer({
       cwd: REPO_ROOT,
       env: {
         ...process.env,
@@ -1037,7 +1045,7 @@ test("obs-sync connects to OBS WebSocket v5, syncs sizes, resets transforms, and
   let srvProc = null;
 
   try {
-    srvProc = spawn(process.execPath, [path.join(REPO_ROOT, "overlay", "server.mjs")], {
+    srvProc = spawnSuiteServer({
       cwd: REPO_ROOT,
       env: {
         ...process.env,
@@ -1160,7 +1168,7 @@ test("POST /api/desktop-shortcut creates Windows shortcut in configured director
   if (process.platform !== "win32") return;
   const tmpData = fs.mkdtempSync(path.join(os.tmpdir(), "oss-lnk-data-"));
   const tmpDesktop = fs.mkdtempSync(path.join(os.tmpdir(), "oss-lnk-desk-"));
-  const proc = spawn(process.execPath, [path.join(REPO_ROOT, "overlay", "server.mjs")], {
+  const proc = spawnSuiteServer({
     cwd: REPO_ROOT,
     env: {
       ...process.env,
@@ -1227,5 +1235,93 @@ test("POST /api/desktop-shortcut creates Windows shortcut in configured director
     }
     fs.rmSync(tmpData, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
     fs.rmSync(tmpDesktop, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
+  }
+});
+
+test("phone relay hello/ping/snapshot and UDP 3031 discovery return physical lanIps", async () => {
+  const { default: dgram } = await import("node:dgram");
+  const probeSock = dgram.createSocket("udp4");
+  const udpPort = await new Promise((resolve) => {
+    probeSock.bind(0, "127.0.0.1", () => resolve(probeSock.address().port));
+  });
+  await new Promise((resolve) => probeSock.close(resolve));
+
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "oss-relay-disc-"));
+  const proc = spawnSuiteServer({
+    cwd: REPO_ROOT,
+    env: {
+      ...process.env,
+      PORT: "0",
+      DISCOVERY_PORT: String(udpPort),
+      HISTORY_DIR: tmpDir,
+      AUTO_SPAWN_INPUT_AGENT: "0",
+      DISABLE_NATIVE_OVERLAY: "1",
+      DISABLE_OBS_SYNC: "1",
+    },
+    stdio: ["ignore", "pipe", "pipe"],
+  });
+
+  try {
+    const port = await new Promise((resolve, reject) => {
+      let stdout = "";
+      const timer = setTimeout(() => reject(new Error(`Server boot timeout. out=${stdout}`)), 6000);
+      proc.stdout.setEncoding("utf8");
+      proc.stdout.on("data", (chunk) => {
+        stdout += chunk;
+        const m = stdout.match(/running on port (\d+)/);
+        if (m) {
+          clearTimeout(timer);
+          resolve(Number(m[1]));
+        }
+      });
+    });
+
+    const health = await (await fetch(`http://127.0.0.1:${port}/api/health`)).json();
+    assert.equal(health.ok, true);
+    assert.ok(Array.isArray(health.lanIps));
+
+    const udpReply = await new Promise((resolve, reject) => {
+      const cli = dgram.createSocket("udp4");
+      const timer = setTimeout(() => {
+        try { cli.close(); } catch {}
+        reject(new Error("UDP discovery timed out"));
+      }, 3000);
+      cli.on("message", (msg) => {
+        clearTimeout(timer);
+        try { cli.close(); } catch {}
+        resolve(JSON.parse(msg.toString("utf8")));
+      });
+      cli.send(Buffer.from("MIBAND_DISCOVER"), udpPort, "127.0.0.1");
+    });
+    assert.equal(udpReply.ok, true);
+    assert.equal(udpReply.port, port);
+    assert.ok(Array.isArray(udpReply.ips));
+
+    const relay = await connectTestWs(port, "/ws-relay");
+    const viewer = await connectTestWs(port, "/ws?role=pulse");
+    try {
+      relay.sendJson({ type: "hello", client: "android" });
+      await relay.waitFor((m) => m.type === "hello_ack" && m.ok === true);
+      relay.sendJson({ type: "ping" });
+      await relay.waitFor((m) => m.type === "pong");
+      relay.sendJson({ type: "snapshot", data: { bpm: 96, connected: true, stale: false, seq: 9 } });
+      const snapMsg = await viewer.waitFor((m) => m.bpm === 96 && m.stale === false);
+      assert.equal(snapMsg.bpm, 96);
+    } finally {
+      viewer.close();
+      relay.close();
+    }
+  } finally {
+    if (proc.exitCode === null && proc.signalCode === null) {
+      proc.kill();
+      await new Promise((resolve) => {
+        const timer = setTimeout(resolve, 2000);
+        proc.once("exit", () => {
+          clearTimeout(timer);
+          resolve();
+        });
+      });
+    }
+    fs.rmSync(tmpDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   }
 });

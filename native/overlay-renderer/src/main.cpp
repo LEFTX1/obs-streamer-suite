@@ -99,7 +99,12 @@ int main(int argc, char** argv) {
   int demoBpm = 98;
   bool selfTest = false;
   bool verifyWindow = false;
+  bool verifySpout = false;
+  bool enableSpout = false;
+  bool headless = false;
+  std::string spoutName;
   int benchFrames = 0;
+  int targetFps = 120;
   std::string dumpPngPath;
 
   for (int i = 1; i < argc; ++i) {
@@ -114,8 +119,19 @@ int main(int argc, char** argv) {
     else if (arg == "--demo-bpm" && i + 1 < argc) demoBpm = std::clamp(std::atoi(argv[++i]), 0, 240);
     else if (arg == "--self-test") selfTest = true;
     else if (arg == "--verify-window") verifyWindow = true;
+    else if (arg == "--verify-spout") verifySpout = true;
+    else if (arg == "--spout") enableSpout = true;
+    else if (arg == "--headless") headless = true;
+    else if (arg == "--spout-name" && i + 1 < argc) spoutName = argv[++i];
+    else if (arg == "--fps" && i + 1 < argc) targetFps = std::clamp(std::atoi(argv[++i]), 30, 240);
     else if (arg == "--bench-frames" && i + 1 < argc) benchFrames = std::clamp(std::atoi(argv[++i]), 1, 5000);
     else if (arg == "--dump-png" && i + 1 < argc) dumpPngPath = argv[++i];
+  }
+
+  if (spoutName.empty()) {
+    if (modName == "composite") spoutName = "OBS-Streamer-Suite";
+    else if (modName == "cam" && slot == "hand") spoutName = "OBS-Streamer-Suite-CamHand";
+    else spoutName = "OBS-Streamer-Suite-" + modName;
   }
 
   auto& reg = suite::native::ModuleRegistry::Instance();
@@ -153,6 +169,54 @@ int main(int argc, char** argv) {
     return rendered ? 0 : 3;
   }
 
+  if (verifySpout) {
+    suite::native::D3dD2dHost host;
+    if (!host.Init(width, height, false, false, false)) {
+      std::fprintf(stderr, "{\"ok\":false,\"error\":\"spout offscreen init failed\"}\n");
+      mod->ReleaseGpuResources();
+      mod.reset();
+      host.Shutdown();
+      return 2;
+    }
+    const std::string testSender = "OBS-Streamer-Suite-SelfTest";
+    if (!host.EnableSpout(testSender)) {
+      std::fprintf(stderr, "{\"ok\":false,\"error\":\"spout sender init failed\"}\n");
+      mod->ReleaseGpuResources();
+      mod.reset();
+      host.Shutdown();
+      return 6;
+    }
+    suite::native::SharedPulseClock clk;
+    clk.bpm = demoBpm;
+    clk.stale = false;
+    ApplyDemoHrToModule(*mod, demoBpm, 2.0);
+    bool rendered = host.RenderAndPresent(2.9, clk, ResolveAssetsDir(), *mod);
+    suite::native::SpoutVerifyStats stats;
+    bool rxOk = rendered && suite::native::VerifySpout2CrossDeviceZeroCopy(testSender, stats);
+    host.DisableSpout();
+    stats.cleanedUp = !suite::native::Spout2Sender::IsSenderRegistered(testSender);
+    bool allOk = rxOk && stats.cleanedUp;
+    std::printf(
+        "{\"ok\":%s,\"sender\":\"%s\",\"senderRegistered\":%s,\"infoReadable\":%s,"
+        "\"crossDeviceOpened\":%s,\"cleanedUp\":%s,\"width\":%u,\"height\":%u,\"format\":%u,"
+        "\"transparentPixels\":%llu,\"semiTransparentPixels\":%llu,\"opaquePixels\":%llu}\n",
+        allOk ? "true" : "false",
+        testSender.c_str(),
+        stats.senderRegistered ? "true" : "false",
+        stats.infoReadable ? "true" : "false",
+        stats.crossDeviceOpened ? "true" : "false",
+        stats.cleanedUp ? "true" : "false",
+        stats.width, stats.height, stats.format,
+        static_cast<unsigned long long>(stats.transparentPixels),
+        static_cast<unsigned long long>(stats.semiTransparentPixels),
+        static_cast<unsigned long long>(stats.opaquePixels));
+    std::fflush(stdout);
+    mod->ReleaseGpuResources();
+    mod.reset();
+    host.Shutdown();
+    return allOk ? 0 : 7;
+  }
+
   if (benchFrames > 0) {
     suite::native::D3dD2dHost host;
     if (!host.Init(width, height, false, editMode, false)) {
@@ -161,6 +225,9 @@ int main(int argc, char** argv) {
       mod.reset();
       host.Shutdown();
       return 2;
+    }
+    if (enableSpout) {
+      host.EnableSpout(spoutName + "-Bench");
     }
     suite::native::SharedPulseClock clk;
     clk.bpm = demoBpm;
@@ -179,8 +246,8 @@ int main(int argc, char** argv) {
     double totalMs = (SteadySec() - tStart) * 1000.0;
     double avgMs = totalMs / static_cast<double>(benchFrames);
     double fps = avgMs > 0.001 ? (1000.0 / avgMs) : 0.0;
-    std::printf("{\"ok\":true,\"frames\":%d,\"totalMs\":%.2f,\"avgMs\":%.4f,\"fps\":%.1f}\n",
-                benchFrames, totalMs, avgMs, fps);
+    std::printf("{\"ok\":true,\"spout\":%s,\"frames\":%d,\"totalMs\":%.2f,\"avgMs\":%.4f,\"fps\":%.1f}\n",
+                host.SpoutActive() ? "true" : "false", benchFrames, totalMs, avgMs, fps);
     std::fflush(stdout);
     mod->ReleaseGpuResources();
     mod.reset();
@@ -258,13 +325,21 @@ int main(int argc, char** argv) {
   // Detach hidden console window so capture enumerators see only the D3D11 overlay HWND
   FreeConsole();
 
+  const bool showWindow = !headless;
+  if (headless) {
+    enableSpout = true;
+  }
+
   suite::native::D3dD2dHost host;
-  if (!host.Init(width, height, true, editMode, false)) {
-    std::fprintf(stderr, "Failed to initialize D3D11 overlay window.\n");
+  if (!host.Init(width, height, showWindow, showWindow && editMode, false)) {
+    std::fprintf(stderr, "Failed to initialize D3D11 overlay host.\n");
     mod->ReleaseGpuResources();
     mod.reset();
     host.Shutdown();
     return 2;
+  }
+  if (enableSpout) {
+    host.EnableSpout(spoutName);
   }
   host.SetModule(mod.get());
 
@@ -282,13 +357,23 @@ int main(int argc, char** argv) {
     ApplyDemoHrToModule(*mod, demoBpm, SteadySec());
   }
 
+  // High-resolution waitable timer (sub-millisecond precision on Windows 10 1803+ / 11; avoids 15.625ms coarse ticks)
+  constexpr DWORD kCreateWaitableTimerHighRes = 0x00000002;
+  HANDLE frameTimer = CreateWaitableTimerExW(nullptr, nullptr, kCreateWaitableTimerHighRes, TIMER_ALL_ACCESS);
+  if (!frameTimer) {
+    frameTimer = CreateWaitableTimerW(nullptr, FALSE, nullptr);
+  }
+
+  const double activeIntervalSec = 1.0 / static_cast<double>(targetFps);
   bool dirty = true;
   double lastPresentSec = -1.0;
+  double nextDeadlineSec = SteadySec();
 
   MSG msg{};
   while (true) {
     while (PeekMessageW(&msg, nullptr, 0, 0, PM_REMOVE)) {
       if (msg.message == WM_QUIT) {
+        if (frameTimer) CloseHandle(frameTimer);
         ws.Stop();
         host.SetModule(nullptr);
         mod->ReleaseGpuResources();
@@ -345,24 +430,45 @@ int main(int argc, char** argv) {
     }
 
     bool activeAnim = mod->Tick(nowSec);
-    double intervalSec = 1.0;
     bool iconic = (host.Hwnd() && IsIconic(host.Hwnd()) != 0);
+    double intervalSec = 1.0;  // 0% GPU idle keepalive when completely static; wakes in <0.1ms on input
     if (iconic) {
       intervalSec = 0.1;  // Low-power 10 FPS when minimized to taskbar
-    } else if (dirty || host.EditMode() || !pulseClock.stale) {
-      intervalSec = 1.0 / 60.0;
-    } else if (activeAnim) {
-      intervalSec = 1.0 / 30.0;
+    } else if (dirty || host.EditMode() || !pulseClock.stale || activeAnim) {
+      intervalSec = activeIntervalSec;  // Full target FPS (default 120 FPS) for all active animations/input
     }
-    if (dirty || (nowSec - lastPresentSec) >= intervalSec) {
+
+    bool shouldPresent = dirty || (lastPresentSec < 0.0) || (nowSec >= nextDeadlineSec) ||
+                         ((nowSec - lastPresentSec) >= intervalSec);
+    if (shouldPresent) {
       host.RenderAndPresent(nowSec, pulseClock, assetsDir, *mod);
-      lastPresentSec = nowSec;
+      double afterRender = SteadySec();
+      lastPresentSec = afterRender;
+      if (dirty || (afterRender - nextDeadlineSec) > intervalSec * 2.0) {
+        nextDeadlineSec = afterRender + intervalSec;
+      } else {
+        nextDeadlineSec += intervalSec;
+      }
       dirty = false;
     }
 
-    double remainMs = (lastPresentSec < 0.0) ? 0.0 : ((intervalSec - (SteadySec() - lastPresentSec)) * 1000.0);
-    DWORD waitMs = dirty ? 0 : static_cast<DWORD>(std::clamp(std::floor(remainMs), 1.0, iconic ? 100.0 : 250.0));
+    double remainSec = nextDeadlineSec - SteadySec();
+    if (remainSec <= 0.00025) {
+      continue;
+    }
+    double clampedRemainSec = std::clamp(remainSec, 0.0005, iconic ? 0.10 : 1.0);
     HANDLE wakeEv = ws.WakeEvent();
-    MsgWaitForMultipleObjectsEx(wakeEv ? 1 : 0, wakeEv ? &wakeEv : nullptr, waitMs, QS_ALLINPUT, MWMO_INPUTAVAILABLE);
+    HANDLE waitHandles[2]{};
+    DWORD handleCount = 0;
+    if (wakeEv) waitHandles[handleCount++] = wakeEv;
+    if (frameTimer) {
+      LARGE_INTEGER due{};
+      due.QuadPart = -static_cast<LONGLONG>(clampedRemainSec * 10000000.0);  // 100-ns relative ticks
+      if (SetWaitableTimer(frameTimer, &due, 0, nullptr, nullptr, FALSE)) {
+        waitHandles[handleCount++] = frameTimer;
+      }
+    }
+    DWORD fallbackWaitMs = frameTimer ? INFINITE : static_cast<DWORD>(std::max(1.0, std::floor(clampedRemainSec * 1000.0)));
+    MsgWaitForMultipleObjectsEx(handleCount, handleCount ? waitHandles : nullptr, fallbackWaitMs, QS_ALLINPUT, MWMO_INPUTAVAILABLE);
   }
 }

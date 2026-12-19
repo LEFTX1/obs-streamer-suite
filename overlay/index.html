@@ -75,6 +75,12 @@
   .s-dot { width: 8px; height: 8px; border-radius: 50%; background: #64748b; }
   .s-dot.connected { background: #22c55e; box-shadow: 0 0 8px #22c55e; }
   .s-dot.connecting { background: #f59e0b; box-shadow: 0 0 8px #f59e0b; }
+  .ctrl-btn.relay-ok { border-color: rgba(52,211,153,0.55); color: #d1fae5; background: rgba(6,78,59,0.55); }
+  .ctrl-btn.relay-wait { border-color: rgba(56,189,248,0.42); color: #bae6fd; }
+  .p-lan-box { display: flex; flex-direction: column; gap: 5px; font-size: 11px; color: #cbd5e1; background: rgba(15,23,42,0.72); border: 1px solid rgba(56,189,248,0.22); border-radius: 8px; padding: 8px; }
+  .p-lan-row { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
+  .p-lan-ip { font-family: var(--font-mono); font-size: 11.5px; font-weight: 700; color: #7dd3fc; }
+  .p-lan-copy { padding: 3px 8px; border-radius: 6px; border: 1px solid rgba(56,189,248,0.45); background: rgba(14,165,233,0.18); color: #e0f2fe; font-size: 10.5px; font-weight: 700; cursor: pointer; }
 
   #bottom-dock { position: fixed; bottom: 16px; left: 50%; transform: translateX(-50%); display: flex; align-items: center; gap: 8px; padding: 6px 12px; border-radius: 999px; background: rgba(11,16,28,0.9); border: 1px solid rgba(148,163,184,0.22); z-index: 40; }
   .dock-group { display: flex; align-items: center; gap: 4px; }
@@ -150,6 +156,7 @@
 
   <div id="top-controls">
     <span class="status-pill"><span class="s-dot" id="status-dot"></span><span id="status-text">连接中</span></span>
+    <button type="button" class="ctrl-btn relay-wait" id="lan-relay-pill" title="点击复制电脑局域网推流地址"><span id="lan-relay-text">📱 检测局域网 IP...</span></button>
     <a class="ctrl-btn" href="/cam" id="cam-btn">📷 摄像头</a>
     <a class="ctrl-btn" href="/input" id="input-btn">⌨ 键鼠</a>
     <a class="ctrl-btn" href="/gear" id="gear-btn">⚙ 外设</a>
@@ -233,6 +240,10 @@
       <button class="theme-btn" data-theme="glass">磨砂卡片</button><button class="theme-btn" data-theme="ring">运动圆环</button><button class="theme-btn" data-theme="pixel">像素复古</button>
     </div>
     <div class="p-title">数据源</div>
+    <div class="p-lan-box" id="pc-lan-box">
+      <div class="p-lan-row"><span id="pc-relay-badge">手机推流状态: 检测中...</span></div>
+      <div id="pc-lan-list"></div>
+    </div>
     <div class="p-row"><input type="text" id="cfg-host" placeholder="例: 192.168.1.50:3030" /></div>
     <div class="p-row"><label><input type="checkbox" id="cfg-demo" /> 本地演示模式</label></div>
     <div class="p-tier-row">
@@ -536,6 +547,64 @@
   window.addEventListener('resize', updateScale);
 
   syncPanelUi(); syncStyle(); updateScale(); startTransport(); requestAnimationFrame(renderLoop);
+  if (!isObs) {
+    var primaryLanTarget = '';
+    var lanPillEl = document.getElementById('lan-relay-pill');
+    var lanTextEl = document.getElementById('lan-relay-text');
+    var pcRelayBadgeEl = document.getElementById('pc-relay-badge');
+    var pcLanListEl = document.getElementById('pc-lan-list');
+    var panelToastEl = document.getElementById('panel-toast');
+    function copyLanTarget(target) {
+      if (!target) return;
+      C.copyText(target, function () {
+        if (lanTextEl) {
+          var prev = lanTextEl.textContent;
+          lanTextEl.textContent = '✓ 已复制 ' + target;
+          setTimeout(function () { if (lanTextEl.textContent.indexOf('已复制') !== -1) lanTextEl.textContent = prev; }, 1400);
+        }
+        if (panelToastEl) panelToastEl.textContent = '已复制推流地址: ' + target;
+      });
+    }
+    if (lanPillEl) lanPillEl.addEventListener('click', function () { copyLanTarget(primaryLanTarget); });
+    function refreshRelayHealth() {
+      if (document.hidden) return;
+      fetch('/api/health').then(function (r) { return r.json(); }).then(function (h) {
+        if (!h || !h.ok) return;
+        var port = h.port || 3030;
+        var ips = Array.isArray(h.lanIps) ? h.lanIps : [];
+        primaryLanTarget = ips.length ? (ips[0] + ':' + port) : ('127.0.0.1:' + port);
+        var relays = Number(h.phoneRelays || 0);
+        var livePhone = relays > 0 || (h.connected && !h.mock);
+        if (lanPillEl && lanTextEl) {
+          lanPillEl.classList.toggle('relay-ok', !!livePhone);
+          lanPillEl.classList.toggle('relay-wait', !livePhone);
+          lanTextEl.textContent = livePhone
+            ? ('📱 手机已连接 · ' + primaryLanTarget)
+            : (ips.length ? ('📱 手机填 ' + primaryLanTarget) : ('📱 端口 ' + port + ' (无局域网IP)'));
+        }
+        if (pcRelayBadgeEl) {
+          pcRelayBadgeEl.textContent = relays > 0
+            ? ('🟢 手机双向直连中 (' + relays + ' 路)')
+            : (h.connected && !h.mock ? '🟢 手机 HTTP 推流中' : '⏳ 等待手机推流（支持自动搜寻或直连下方 IP）');
+        }
+        if (pcLanListEl) {
+          if (!ips.length) {
+            pcLanListEl.innerHTML = '<div class="p-lan-row"><span style="color:#94a3b8">未检测到物理局域网网卡，请检查 Wi-Fi/网线</span></div>';
+          } else {
+            pcLanListEl.innerHTML = ips.map(function (ip) {
+              var ep = ip + ':' + port;
+              return '<div class="p-lan-row"><span class="p-lan-ip">' + C.escHtml(ep) + '</span><button type="button" class="p-lan-copy" data-copy-ep="' + C.escHtml(ep) + '">复制</button></div>';
+            }).join('');
+            pcLanListEl.querySelectorAll('[data-copy-ep]').forEach(function (btn) {
+              btn.addEventListener('click', function () { copyLanTarget(btn.dataset.copyEp); });
+            });
+          }
+        }
+      }).catch(function () {});
+    }
+    refreshRelayHealth();
+    setInterval(refreshRelayHealth, 4000);
+  }
   if (!isObs && window.SuiteObsSync) window.SuiteObsSync.mount('#top-controls');
 })();
 </script>

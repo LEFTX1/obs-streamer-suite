@@ -28,7 +28,7 @@ struct PulseStyleConfig {
 
 class PulseModel {
  public:
-  static constexpr size_t kEcgSamples = 96;
+  static constexpr size_t kEcgSamples = 192;
 
   PulseModel() { ecg_.fill(0.0f); }
 
@@ -91,8 +91,8 @@ class PulseModel {
 
     if (style_.showEcg) {
       sampleAccumSec_ = std::min(0.1, sampleAccumSec_ + dt);
-      while (sampleAccumSec_ >= 0.032) {
-        sampleAccumSec_ -= 0.032;
+      while (sampleAccumSec_ >= 0.016) {
+        sampleAccumSec_ -= 0.016;
         float v = 0.0f;
         if (liveActive) {
           double p = beatPhase_;

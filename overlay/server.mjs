@@ -615,7 +615,7 @@ const server = http.createServer(async (req, res) => {
   if (p === "/api/native-overlay/status") { sendJson(res, 200, nativeOverlayMgr.getStatus()); return; }
   if (p === "/api/native-overlay/start" && req.method === "POST") {
     const b = (await readJsonBody(req)) || {}, st = stageStore.get();
-    sendJson(res, 200, nativeOverlayMgr.start({ module: typeof b.module === "string" ? b.module : "composite", slot: typeof b.slot === "string" ? b.slot : "main", width: b.width ?? st.canvasW, height: b.height ?? st.canvasH, edit: typeof b.edit === "boolean" ? b.edit : st.editMode })); return;
+    sendJson(res, 200, nativeOverlayMgr.start({ module: typeof b.module === "string" ? b.module : "composite", slot: typeof b.slot === "string" ? b.slot : "main", width: b.width ?? st.canvasW, height: b.height ?? st.canvasH, edit: typeof b.edit === "boolean" ? b.edit : st.editMode, spout: b.spout === true, headless: b.headless === true, spoutName: typeof b.spoutName === "string" ? b.spoutName : "" })); return;
   }
   if (p === "/api/native-overlay/stop" && req.method === "POST") { sendJson(res, 200, nativeOverlayMgr.stop()); return; }
   if (p === "/api/native-overlay/toggle-edit" && req.method === "POST") {
@@ -686,7 +686,7 @@ const server = http.createServer(async (req, res) => {
   if (p === "/api/health") {
     const snap = inputHub.getStatusSnapshot();
     sendJson(res, 200, {
-      ok: true, port: server.address()?.port || PORT, viewers: wsViewers.size + sseClients.size, phoneRelays: wsPhoneRelays.size,
+      ok: true, port: server.address()?.port || PORT, lanIps: listPhysicalIps(false), viewers: wsViewers.size + sseClients.size, phoneRelays: wsPhoneRelays.size,
       bpm: current.bpm, connected: current.connected, mock: current.mock,
       input: { agentConnected: snap.agentConnected, mode: snap.mode, desktop: snap.desktop, eventCount: snap.eventCount, kps: snap.kps, apm: snap.apm },
       nativeOverlay: nativeOverlayMgr.getStatus(),
@@ -716,17 +716,20 @@ server.on("upgrade", (req, socket) => {
 
   if (url.pathname === "/ws-input") { inputHub.attachAgentSocket(socket, createWsReader); return; }
   if (url.pathname === "/ws-relay") {
+    socket._relayMissed = 0;
     wsPhoneRelays.add(socket);
     socket.write(encodeWsText(JSON.stringify({ type: "style", profile: "obs", style: getStyleStore("obs").get() })));
     const reader = createWsReader((text) => {
       try {
         const msg = JSON.parse(text);
-        if (msg.type === "style" && msg.style && getStyleStore("obs").update(msg.style)) { broadcastStyle("obs", socket); obsSync.scheduleSync("pulse"); }
+        if (msg.type === "ping") { try { socket.write(encodeWsText('{"type":"pong"}')); } catch {} }
+        else if (msg.type === "hello") { try { socket.write(encodeWsText('{"type":"hello_ack","ok":true}')); } catch {} }
+        else if (msg.type === "style" && msg.style && getStyleStore("obs").update(msg.style)) { broadcastStyle("obs", socket); obsSync.scheduleSync("pulse"); }
         else if (msg.type === "snapshot" && msg.data) { setMockEnabled(false); applyIncomingSnapshot(msg.data); }
         else if (typeof msg.bpm === "number" || typeof msg.heart_rate === "number") { setMockEnabled(false); applyIncomingSnapshot(msg); }
       } catch {}
     }, () => wsPhoneRelays.delete(socket));
-    socket.on("data", (c) => reader.push(c, socket));
+    socket.on("data", (c) => { socket._relayMissed = 0; reader.push(c, socket); });
     socket.on("close", () => wsPhoneRelays.delete(socket));
     socket.on("error", () => wsPhoneRelays.delete(socket));
     return;
@@ -782,16 +785,53 @@ server.on("upgrade", (req, socket) => {
   socket.on("error", () => wsViewers.delete(socket));
 });
 
-const IGNORED_IFACE = /(loopback|mihomo|clash|meta|wintun|wireguard|\btun\b|\btap\b|\bwg\d*\b|radmin|zerotier|tailscale|vethernet|hyper-v|wsl|vmware|vbox|virtualbox|bluetooth)/i;
+const IGNORED_IFACE = /(loopback|mihomo|clash|meta|wintun|wireguard|\btun\b|\btap\b|\bwg\d*\b|\butun\d*\b|radmin|zerotier|tailscale|vethernet|hyper-v|wsl|vmware|vbox|virtualbox|bluetooth|hamachi|npcap|openvpn|nekoray|sing-box|v2ray)/i;
 const isVirtualIp = (ip) => !ip || ip.startsWith("127.") || ip.startsWith("169.254.") || ip.startsWith("198.18.") || ip.startsWith("198.19.") || ip.startsWith("26.") || /^100\.(6[4-9]|[7-9]\d|1[01]\d|12[0-7])\./.test(ip);
 function listPhysicalIps(withName = false) {
-  const out = [], nets = os.networkInterfaces();
+  const scored = [], nets = os.networkInterfaces();
   for (const name of Object.keys(nets)) {
     if (IGNORED_IFACE.test(name)) continue;
-    for (const info of nets[name] || []) if (info.family === "IPv4" && !info.internal && !isVirtualIp(info.address)) out.push(withName ? `${name}: ${info.address}` : info.address);
+    const low = name.toLowerCase();
+    const ifaceBias = (low.includes("以太网") || low.includes("ethernet") || low.includes("wi-fi") || low.includes("wlan")) ? 0 : 1;
+    for (const info of nets[name] || []) {
+      if (info.family === "IPv4" && !info.internal && !isVirtualIp(info.address)) {
+        const netBias = info.address.startsWith("192.168.") ? 0 : (info.address.startsWith("10.") ? 2 : 4);
+        scored.push({ score: netBias + ifaceBias, val: withName ? `${name}: ${info.address}` : info.address });
+      }
+    }
   }
-  return out;
+  scored.sort((a, b) => a.score - b.score);
+  return [...new Set(scored.map((x) => x.val))];
 }
+
+function sortIpsForPeer(ips, peerIp) {
+  if (!peerIp || !peerIp.includes(".")) return ips;
+  const parts = peerIp.split(".");
+  if (parts.length !== 4) return ips;
+  const p24 = `${parts[0]}.${parts[1]}.${parts[2]}.`;
+  const p16 = `${parts[0]}.${parts[1]}.`;
+  return [...ips].sort((a, b) => {
+    const sa = a.startsWith(p24) ? 0 : (a.startsWith(p16) ? 1 : 2);
+    const sb = b.startsWith(p24) ? 0 : (b.startsWith(p16) ? 1 : 2);
+    return sa - sb;
+  });
+}
+
+const phoneRelayHeartbeat = setInterval(() => {
+  if (wsPhoneRelays.size === 0) return;
+  const pingFrame = encodeWsFrame(0x9, Buffer.from("hb"));
+  for (const sock of [...wsPhoneRelays]) {
+    if (sock.destroyed || !sock.writable) { wsPhoneRelays.delete(sock); continue; }
+    sock._relayMissed = (sock._relayMissed || 0) + 1;
+    if (sock._relayMissed >= 3) {
+      wsPhoneRelays.delete(sock);
+      try { sock.destroy(); } catch {}
+      continue;
+    }
+    try { sock.write(pingFrame); } catch { wsPhoneRelays.delete(sock); try { sock.destroy(); } catch {} }
+  }
+}, 10000);
+phoneRelayHeartbeat.unref?.();
 
 const DISCOVERY_PORT = Number(process.env.DISCOVERY_PORT || 3031);
 let udpServer = null;
@@ -799,17 +839,23 @@ function startUdpDiscovery() {
   if (DISABLE_UDP_DISCOVERY || udpServer) return;
   udpServer = dgram.createSocket({ type: "udp4", reuseAddr: true });
   udpServer.on("message", (msg, rinfo) => {
-    if (msg.toString("utf8").trim() === "MIBAND_DISCOVER") {
-      const payload = Buffer.from(JSON.stringify({ ok: true, port: server.address()?.port || PORT, ips: listPhysicalIps(false) }), "utf8");
+    const trimmed = msg.toString("utf8").trim();
+    if (trimmed === "MIBAND_DISCOVER" || trimmed.startsWith("MIBAND_DISCOVER ")) {
+      const ips = sortIpsForPeer(listPhysicalIps(false), rinfo.address);
+      const payload = Buffer.from(JSON.stringify({ ok: true, engine: "node", port: server.address()?.port || PORT, ips }), "utf8");
       udpServer.send(payload, rinfo.port, rinfo.address, () => {});
     }
   });
   udpServer.on("error", (err) => console.warn(`[UDP DISCOVERY WARN] port=${DISCOVERY_PORT} ${err.message}`));
-  udpServer.bind(DISCOVERY_PORT, "0.0.0.0", () => console.log(`UDP Auto-Discovery listening on 0.0.0.0:${DISCOVERY_PORT} (for zero-config phone search)`));
+  udpServer.bind(DISCOVERY_PORT, "0.0.0.0", () => {
+    try { udpServer.setBroadcast(true); } catch {}
+    console.log(`UDP Auto-Discovery listening on 0.0.0.0:${DISCOVERY_PORT} (for zero-config phone search)`);
+  });
 }
 
 function shutdownGracefully(code = 0) {
   clearInterval(historyFlushTimer);
+  clearInterval(phoneRelayHeartbeat);
   flushPendingAsyncSavesSync();
   historyStore.flushSync();
   inputHub?.stop();

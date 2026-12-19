@@ -47,6 +47,7 @@ struct InputHudConfig {
   int moveSensitivity = 100;
   bool showApm = false;
   bool bpmSync = false;
+  bool holdDeepen = true;
   int fadeMs = 75;
 };
 
@@ -159,6 +160,7 @@ class InputHudModel {
     cfg_.moveSensitivity = std::clamp(src->GetInt("moveSensitivity", cfg_.moveSensitivity), 20, 300);
     cfg_.showApm = src->GetBool("showApm", cfg_.showApm);
     cfg_.bpmSync = src->GetBool("bpmSync", cfg_.bpmSync);
+    cfg_.holdDeepen = src->GetBool("holdDeepen", cfg_.holdDeepen);
     cfg_.fadeMs = std::clamp(src->GetInt("fadeMs", cfg_.fadeMs), 0, 350);
   }
 
@@ -177,12 +179,15 @@ class InputHudModel {
       }
       for (const auto& prev : activeCodes_) {
         if (nextActive.find(prev) == nextActive.end()) {
+          auto pit = pressedAt_.find(prev);
+          lastHoldSec_[prev] = (pit != pressedAt_.end()) ? std::max(0.0, nowSec - pit->second) : 0.0;
           releasedAt_[prev] = nowSec;
         }
       }
       for (const auto& cur : nextActive) {
         if (activeCodes_.find(cur) == activeCodes_.end()) {
           pressedAt_[cur] = nowSec;
+          lastHoldSec_.erase(cur);
         }
         excitedUntil_[cur] = nowSec + HoldSeconds();
       }
@@ -201,7 +206,11 @@ class InputHudModel {
     std::string code = msg.GetString("code");
 
     if (msgType == "input_clear" || msgType == "clear_all" || kind == "clear_all") {
-      for (const auto& c : activeCodes_) releasedAt_[c] = nowSec;
+      for (const auto& c : activeCodes_) {
+        auto pit = pressedAt_.find(c);
+        lastHoldSec_[c] = (pit != pressedAt_.end()) ? std::max(0.0, nowSec - pit->second) : 0.0;
+        releasedAt_[c] = nowSec;
+      }
       activeCodes_.clear();
       return;
     }
@@ -258,6 +267,7 @@ class InputHudModel {
       if (isDown) {
         if (activeCodes_.find(code) == activeCodes_.end()) {
           pressedAt_[code] = nowSec;
+          lastHoldSec_.erase(code);
         }
         activeCodes_.insert(code);
         excitedUntil_[code] = nowSec + HoldSeconds();
@@ -265,6 +275,10 @@ class InputHudModel {
           excitedUntil_["MOUSE_BODY"] = nowSec + HoldSeconds();
         }
       } else {
+        if (activeCodes_.find(code) != activeCodes_.end()) {
+          auto pit = pressedAt_.find(code);
+          lastHoldSec_[code] = (pit != pressedAt_.end()) ? std::max(0.0, nowSec - pit->second) : 0.0;
+        }
         activeCodes_.erase(code);
         releasedAt_[code] = nowSec;
         excitedUntil_[code] = nowSec + HoldSeconds();
@@ -290,16 +304,19 @@ class InputHudModel {
   }
 
   bool Tick(double nowSec) {
+    double tickDt = (lastTickSec_ > 0.0) ? std::clamp(nowSec - lastTickSec_, 0.0, 0.08) : (1.0 / 60.0);
+    lastTickSec_ = nowSec;
     bool animating = !activeCodes_.empty();
     if (nowSec < wheelUpUntil_ || nowSec < wheelDownUntil_) {
       animating = true;
     }
     if (nowSec >= moveHoldUntil_ && (std::fabs(moveDotX_) > 0.15f || std::fabs(moveDotY_) > 0.15f)) {
-      moveDotX_ *= 0.80f;
-      moveDotY_ *= 0.80f;
+      float decay = std::pow(0.80f, static_cast<float>(tickDt * 60.0));
+      moveDotX_ *= decay;
+      moveDotY_ *= decay;
       for (size_t i = 0; i < kMoveTrailCap; ++i) {
-        moveTrailX_[i] *= 0.80f;
-        moveTrailY_[i] *= 0.80f;
+        moveTrailX_[i] *= decay;
+        moveTrailY_[i] *= decay;
       }
       if (std::fabs(moveDotX_) <= 0.15f && std::fabs(moveDotY_) <= 0.15f) {
         moveDotX_ = 0.0f;
@@ -324,7 +341,7 @@ class InputHudModel {
     if (!animating) {
       for (const auto& kv : pressedAt_) {
         double dt = nowSec - kv.second;
-        if (dt >= 0.0 && dt <= 0.26) {
+        if (dt >= 0.0 && dt <= 0.36) {
           animating = true;
           break;
         }
@@ -442,13 +459,29 @@ class InputHudModel {
     auto it = pressedAt_.find(code);
     if (it == pressedAt_.end()) return -1.0f;
     double dt = nowSec - it->second;
-    if (dt < 0.0 || dt >= 0.24) return -1.0f;
-    return static_cast<float>(dt / 0.24);
+    if (dt < 0.0 || dt >= 0.34) return -1.0f;
+    return static_cast<float>(dt / 0.34);
   }
 
   double PressedAt(const std::string& code) const {
     auto it = pressedAt_.find(code);
     return it == pressedAt_.end() ? -1.0 : it->second;
+  }
+
+  float HoldDepth(const std::string& code, double nowSec) const {
+    if (!cfg_.holdDeepen) return 0.0f;
+    double holdSec = 0.0;
+    if (IsActive(code)) {
+      auto it = pressedAt_.find(code);
+      if (it == pressedAt_.end()) return 0.0f;
+      holdSec = std::max(0.0, nowSec - it->second);
+    } else {
+      auto it = lastHoldSec_.find(code);
+      if (it == lastHoldSec_.end()) return 0.0f;
+      holdSec = it->second;
+    }
+    double eff = std::max(0.0, holdSec - 0.025);
+    return std::clamp(static_cast<float>(1.0 - std::exp(-eff / 0.36)), 0.0f, 1.0f);
   }
 
   float ReleaseRebound(const std::string& code, double nowSec) const {
@@ -512,17 +545,19 @@ class InputHudModel {
   const InputHudConfig& Config() const { return cfg_; }
 
  private:
-  double HoldSeconds() const { return cfg_.idleDelayMs <= 0 ? 0.12 : 0.65; }
+  double HoldSeconds() const { return 0.080; }
   double DecayDurationSec() const { return std::max(0.28, static_cast<double>(cfg_.idleDelayMs) / 1000.0); }
 
   InputHudConfig cfg_;
   std::unordered_set<std::string> activeCodes_;
   std::unordered_map<std::string, double> pressedAt_;
   std::unordered_map<std::string, double> releasedAt_;
+  std::unordered_map<std::string, double> lastHoldSec_;
   std::unordered_map<std::string, double> excitedUntil_;
   double wheelUpUntil_ = 0.0;
   double wheelDownUntil_ = 0.0;
   double moveHoldUntil_ = 0.0;
+  double lastTickSec_ = 0.0;
   float moveDotX_ = 0.0f;
   float moveDotY_ = 0.0f;
   static constexpr size_t kMoveTrailCap = 6;

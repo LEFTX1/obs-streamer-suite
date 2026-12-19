@@ -171,9 +171,7 @@ body.obs-clean .snap-line {
   stroke-opacity: var(--idle-glow-op, 0.18); pointer-events: none; transition: stroke-opacity var(--fade-ms) ease;
 }
 .v-key.active .v-halo, .m-item.active .v-halo { stroke-opacity: var(--glow-op, 0.62); }
-.v-casing { fill: none; stroke: rgba(3, 6, 14, 0.82); stroke-width: calc(var(--border-w, 1.5) + 1.1px); stroke-linejoin: bevel; pointer-events: none; }
-.v-shadow { fill: rgba(2, 5, 12, 0.70); pointer-events: none; }
-.v-skirt { fill: rgba(2, 4, 12, 0.88); stroke: rgba(15, 23, 42, 0.72); stroke-width: 1; pointer-events: none; }
+.v-casing { fill: none; stroke: rgba(3, 6, 14, 0.72); stroke-width: calc(var(--border-w, 1.5) + 1.0px); stroke-linejoin: bevel; pointer-events: none; }
 .v-keycap-top { transform: translateY(0px); transition: transform 32ms cubic-bezier(0.2, 0.9, 0.3, 1); }
 .v-key.active .v-keycap-top { transform: translateY(2.2px); }
 .v-shape {
@@ -181,14 +179,14 @@ body.obs-clean .snap-line {
   stroke-width: var(--border-w, 1.5); stroke-linejoin: round; stroke-linecap: round;
   transition: fill var(--fade-ms) ease, stroke var(--fade-ms) ease;
 }
-.v-key.active .v-shape, .m-item.active .v-shape { fill: var(--press-bg-eff) !important; stroke: var(--press-stroke) !important; }
+.v-key.active .v-shape, .m-item.active .v-shape { fill: var(--k-press-bg, var(--press-bg-eff)) !important; stroke: var(--k-press-stroke, var(--press-stroke)) !important; }
 .v-press-sheen { fill: url(#hud-press-grad); fill-opacity: 0; pointer-events: none; transition: fill-opacity var(--fade-ms) ease; }
-.v-key.active .v-press-sheen, .m-item.active .v-press-sheen { fill-opacity: 0.42; }
-.v-inner-bevel { fill: none; stroke: rgba(255, 255, 255, 0.18); stroke-width: 0.95; stroke-linejoin: round; pointer-events: none; transition: stroke var(--fade-ms) ease; }
-.v-key.active .v-inner-bevel, .m-item.active .v-inner-bevel { stroke: rgba(255, 255, 255, 0.56); }
-.v-bottom-relief { fill: none; stroke: rgba(2, 5, 12, 0.46); stroke-width: 1; stroke-linecap: round; pointer-events: none; }
+.v-key.active .v-press-sheen, .m-item.active .v-press-sheen { fill-opacity: var(--k-sheen-op, 0.42); }
+.v-top-spec { fill: none; stroke: rgba(255, 255, 255, 0.22); stroke-width: 1.05; stroke-linecap: round; pointer-events: none; transition: stroke var(--fade-ms) ease; }
+.v-key.active .v-top-spec { stroke: rgba(255, 255, 255, 0.80); }
 .v-micro-tick { fill: none; stroke: var(--accent); stroke-opacity: 0.55; stroke-width: 1.25; stroke-linecap: round; pointer-events: none; transition: stroke-opacity var(--fade-ms) ease; }
 .v-key.active .v-micro-tick { stroke-opacity: 1; }
+.m-wheel-well { fill: rgba(3, 6, 14, 0.24); stroke: rgba(148, 163, 184, 0.22); stroke-width: 0.9; pointer-events: none; }
 .m-shoulder { fill: none; stroke: #ffffff; stroke-opacity: 0.20; stroke-width: 1.15; stroke-linecap: round; pointer-events: none; transition: stroke-opacity var(--fade-ms) ease; }
 .m-item.active .m-shoulder { stroke-opacity: 0.80; }
 .v-label {
@@ -196,7 +194,7 @@ body.obs-clean .snap-line {
   font-family: var(--font-ui); font-weight: 700; letter-spacing: 0.5px; pointer-events: none; transition: fill var(--fade-ms) ease;
 }
 .v-space-bar { fill: var(--idle-fg); stroke: rgba(0, 0, 0, 0.85); stroke-width: 1.5; paint-order: stroke fill; opacity: 0.92; pointer-events: none; transition: fill var(--fade-ms) ease; }
-.v-key.active .v-label, .v-key.active .v-space-bar { fill: var(--press-fg-eff) !important; stroke: none !important; }
+.v-key.active .v-label, .v-key.active .v-space-bar { fill: var(--k-press-fg, var(--press-fg-eff)) !important; stroke: var(--k-label-stroke, none) !important; stroke-width: var(--k-label-stroke-w, 1.8); }
 .m-seam { fill: none; stroke: var(--idle-stroke); stroke-width: 1; opacity: 0.34; pointer-events: none; }
 .wheel-dir { opacity: 0; fill: var(--accent); transition: opacity 85ms ease; pointer-events: none; }
 .wheel-dir.active { opacity: 1; fill: #ffffff; stroke: var(--accent); stroke-width: 1.4; }

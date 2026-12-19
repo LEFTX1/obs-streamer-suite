@@ -23,6 +23,7 @@
 #include <vector>
 
 #include "module_interface.hpp"
+#include "spout2_sender.hpp"
 
 namespace suite::native {
 
@@ -72,6 +73,8 @@ class D3dD2dHost {
       UnregisterHotKey(hwnd_, kMinimizeHotkeyId);
       minimizeHotkeyRegistered_ = false;
     }
+    spoutSender_.Release();
+    spoutEnabled_ = false;
     if (d2dContext_) d2dContext_->SetTarget(nullptr);
     d2dTargetBitmap_.Reset();
     offscreenTex_.Reset();
@@ -115,6 +118,25 @@ class D3dD2dHost {
         0, 0, 0, 0,
         SWP_NOMOVE | SWP_NOSIZE | SWP_FRAMECHANGED | SWP_NOACTIVATE);
   }
+
+  bool EnableSpout(const std::string& senderName) {
+    if (!d3dDevice_ || senderName.empty()) return false;
+    spoutName_ = senderName;
+    if (!spoutSender_.Init(d3dDevice_.Get(), spoutName_, width_, height_, DXGI_FORMAT_B8G8R8A8_UNORM)) {
+      spoutEnabled_ = false;
+      return false;
+    }
+    spoutEnabled_ = true;
+    return true;
+  }
+
+  void DisableSpout() {
+    spoutEnabled_ = false;
+    spoutSender_.Release();
+  }
+
+  bool SpoutActive() const { return spoutEnabled_ && spoutSender_.IsInitialized(); }
+  const std::string& SpoutName() const { return spoutName_; }
 
   bool EditMode() const { return editMode_; }
   HWND Hwnd() const { return hwnd_; }
@@ -180,6 +202,18 @@ class D3dD2dHost {
     d2dContext_->SetPrimitiveBlend(D2D1_PRIMITIVE_BLEND_SOURCE_OVER);
     HRESULT hr = d2dContext_->EndDraw();
     if (FAILED(hr)) return false;
+
+    if (spoutEnabled_) {
+      Microsoft::WRL::ComPtr<ID3D11Texture2D> srcTex;
+      if (swapChain_) {
+        (void)swapChain_->GetBuffer(0, IID_PPV_ARGS(&srcTex));
+      } else {
+        srcTex = offscreenTex_;
+      }
+      if (srcTex) {
+        spoutSender_.SendTexture(d3dDevice_.Get(), d3dContext_.Get(), srcTex.Get());
+      }
+    }
 
     if (swapChain_) {
       hr = swapChain_->Present(0, 0);
@@ -612,6 +646,9 @@ class D3dD2dHost {
   Microsoft::WRL::ComPtr<ID2D1Bitmap1> d2dTargetBitmap_;
   Microsoft::WRL::ComPtr<IDWriteFactory> dwriteFactory_;
   Microsoft::WRL::ComPtr<IWICImagingFactory> wicFactory_;
+  bool spoutEnabled_ = false;
+  std::string spoutName_;
+  Spout2Sender spoutSender_;
 };
 
 }  // namespace suite::native

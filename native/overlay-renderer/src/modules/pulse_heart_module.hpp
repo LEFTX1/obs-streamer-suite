@@ -257,7 +257,7 @@ class PulseHeartModule : public IOverlayModule {
       float cx = curX + slotW * 0.5f;
       float cy = midY;
 
-      // Radial neon aura (cached radial gradient brush, updated in-place)
+      // Radial neon aura (cached radial gradient brush, volumetric ADD pulsing with heartbeat)
       float auraRad = slotW * 0.58f;
       uint32_t accentRgb = PackRgb(accent);
       if (ctx.d2d && (!auraRadBrush_ || cachedAuraRgb_ != accentRgb)) {
@@ -338,7 +338,7 @@ class PulseHeartModule : public IOverlayModule {
         ctx.d2d->DrawGeometry(auraDiaGeo_.Get(), brush, 1.2f);
       }
 
-      // 6 orbiting bio-plasma motes around Clove (zero allocation)
+      // 6 orbiting bio-plasma motes around Clove (zero allocation, additive glowing cores)
       ctx.d2d->SetTransform(D2D1::Matrix3x2F::Scale(s, s) * saved);
       double moteSpeed = (hr.tier == HrTier::High && !isStale) ? 2.8 : ((hr.tier == HrTier::Mid && !isStale) ? 1.8 : 1.0);
       for (int mi = 0; mi < 6; ++mi) {
@@ -672,14 +672,16 @@ class PulseHeartModule : public IOverlayModule {
       }
       if (ecgGeo_) {
         if (ecgGradBrush_) {
-          brush->SetColor(ToD2D(accent, 0.12f));
-          ctx.d2d->DrawGeometry(ecgGeo_.Get(), brush, 13.5f, glowStroke);
-          brush->SetColor(ToD2D(accent, 0.30f));
-          ctx.d2d->DrawGeometry(ecgGeo_.Get(), brush, 6.0f, glowStroke);
-          ctx.d2d->DrawGeometry(ecgGeo_.Get(), ecgGradBrush_.Get(), 2.2f, roundStroke_.Get());
+          // 1:1 with widgets.js drawEcgFrame: all 3 glow/core passes use strokeGrad so left tail fades smoothly
+          ecgGradBrush_->SetOpacity(0.16f);
+          ctx.d2d->DrawGeometry(ecgGeo_.Get(), ecgGradBrush_.Get(), 10.5f, glowStroke);
+          ecgGradBrush_->SetOpacity(0.36f);
+          ctx.d2d->DrawGeometry(ecgGeo_.Get(), ecgGradBrush_.Get(), 4.8f, glowStroke);
+          ecgGradBrush_->SetOpacity(1.0f);
+          ctx.d2d->DrawGeometry(ecgGeo_.Get(), ecgGradBrush_.Get(), 2.3f, roundStroke_.Get());
         } else {
           brush->SetColor(ToD2D(accent, 0.96f));
-          ctx.d2d->DrawGeometry(ecgGeo_.Get(), brush, 2.2f, roundStroke_.Get());
+          ctx.d2d->DrawGeometry(ecgGeo_.Get(), brush, 2.3f, roundStroke_.Get());
         }
       }
 

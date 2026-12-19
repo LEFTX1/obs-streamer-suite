@@ -45,6 +45,50 @@
     return lum > 0.56 ? '#061220' : '#ffffff';
   }
 
+  function computeHoldDeepenStyle(pressBg, accent, pressFg, pressStroke, holdMs) {
+    var holdSec = Math.max(0, (Number(holdMs) || 0) / 1000 - 0.025);
+    var depth = clamp(1 - Math.exp(-holdSec / 0.36), 0, 1);
+    if (depth <= 0.002) {
+      return { depth: 0, fill: pressBg, fg: pressFg, stroke: pressStroke, sheenOp: 0.38, labelStroke: 'none' };
+    }
+    var pRgb = parseHexRgb(pressBg);
+    var aRgb = parseHexRgb(accent);
+    var fRgb = parseHexRgb(pressFg);
+    var calcLum = function (r, g, b) { return (0.2126 * r + 0.7152 * g + 0.0722 * b) / 255; };
+    var pressLum = calcLum(pRgb[0], pRgb[1], pRgb[2]);
+    var pressIsNearWhite = pressLum > 0.78;
+    var hs = pressIsNearWhite ? aRgb : pRgb;
+    var hsMax = Math.max(hs[0], hs[1], hs[2]) / 255;
+    var hsMin = Math.min(hs[0], hs[1], hs[2]) / 255;
+    var hsAvg = (hs[0] + hs[1] + hs[2]) / (3 * 255);
+    var deepHex;
+    if ((hsMax - hsMin) < 0.14) {
+      deepHex = '#121c30';
+    } else {
+      var deepCh = function (c255) {
+        var vivid = clamp(hsAvg + (c255 / 255 - hsAvg) * 1.28, 0, 1);
+        return Math.round(Math.pow(vivid, 2.0) * 0.34 * 255);
+      };
+      deepHex = '#' + toHexByte(deepCh(hs[0])) + toHexByte(deepCh(hs[1])) + toHexByte(deepCh(hs[2]));
+    }
+    var fill;
+    if (pressIsNearWhite) {
+      fill = depth <= 0.34 ? mixHex(pressBg, accent, depth / 0.34) : mixHex(accent, deepHex, (depth - 0.34) / 0.66);
+    } else {
+      fill = mixHex(pressBg, deepHex, depth);
+    }
+    var effRgb = parseHexRgb(fill);
+    var fillLum = calcLum(effRgb[0], effRgb[1], effRgb[2]);
+    var fgDark = calcLum(fRgb[0], fRgb[1], fRgb[2]) < 0.50;
+    var lightBlend = fgDark ? clamp((0.52 - fillLum) / 0.22, 0, 1) : 0;
+    var fg = lightBlend > 0.005 ? mixHex(pressFg, '#ffffff', lightBlend) : pressFg;
+    var deepRim = mixHex(accent, '#ffffff', 0.34);
+    var stroke = mixHex(pressStroke, deepRim, depth * 0.75);
+    var sheenOp = +(0.38 * Math.max(0, 1 - 1.35 * depth)).toFixed(3);
+    var labelStroke = lightBlend > 0.02 ? ('rgba(0,0,0,' + (0.78 * lightBlend).toFixed(2) + ')') : 'none';
+    return { depth: depth, fill: fill, fg: fg, stroke: stroke, sheenOp: sheenOp, labelStroke: labelStroke };
+  }
+
   function resolveHrTier(bpm, style, stale, fallbackCamC2) {
     var midBpm = (style && typeof style.midBpm === 'number') ? style.midBpm : 92;
     var highBpm = (style && typeof style.highBpm === 'number') ? style.highBpm : 105;
@@ -157,6 +201,7 @@
     parseHexRgb: parseHexRgb,
     mixHex: mixHex,
     pickContrastText: pickContrastText,
+    computeHoldDeepenStyle: computeHoldDeepenStyle,
     resolveHrTier: resolveHrTier,
     computeBeatPulse: computeBeatPulse,
     showToast: showToast,

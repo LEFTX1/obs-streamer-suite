@@ -296,7 +296,6 @@
     var pressTop = C.mixHex(cfg.pressBg || '#ffffff', '#ffffff', 0.14);
     var pressBot = C.mixHex(gradColor, '#ffffff', 0.26);
     var slantDeg = -Number(cfg.slant) || 0;
-    var innerSkew = +(halfSkew * ((KH - 3) / KH)).toFixed(2);
     var activeSet = (opts && opts.activeSet) || new Set();
     var excitedUntil = (opts && opts.excitedUntil) || new Map();
     var nowMs = Date.now();
@@ -330,18 +329,15 @@
         row.forEach(function (cell) {
           if (cell.spacerW) { x += cell.spacerW + KG; return; }
           var kw = cell.w || KU, d = chamferSkewPath(x, y, kw, KH, halfSkew, DESIGN.materials.keyChamferPx);
-          var dIn = chamferSkewPath(x + 1.5, y + 1.5, kw - 3, KH - 3, innerSkew, DESIGN.materials.innerChamferPx);
           var cx = +(x + kw / 2).toFixed(2), cy = +(y + KH / 2).toFixed(2);
           var skewT = slantDeg ? (' transform="skewX(' + slantDeg + ')" style="transform-origin:' + cx + 'px ' + cy + 'px"') : '';
           centers.set(cell.code, { x: kbdCx + (cx - lCx) * ks, y: midY + (cy - lCy) * ks, w: kw * ks, h: KH * ks, skew: halfSkew * ks });
-          var rx0 = +(x - halfSkew + 5).toFixed(2), rx1 = +(x + kw - halfSkew - 5).toFixed(2), ry = +(y + KH - 1.2).toFixed(2);
+          var sx0 = +(x + halfSkew + 5).toFixed(2), sx1 = +(x + kw + halfSkew - 5).toFixed(2), sy0 = +(y + 1.2).toFixed(2);
           var tx0 = +(x + halfSkew + 5.8).toFixed(2), ty0 = +(y + 2.5).toFixed(2);
           parts.push('<g class="v-key' + keyCls(cell.code) + '" data-code="' + C.escHtml(cell.code) + '">');
           parts.push('<ellipse class="v-bloom" cx="' + cx + '" cy="' + cy + '" rx="' + +(kw * 0.78 + 16).toFixed(1) + '" ry="' + +(KH * 0.88 + 16).toFixed(1) + '"' + skewT + '/>');
-          parts.push('<path class="v-shadow" d="' + d + '" transform="translate(0, 3.2)"/>');
-          parts.push('<path class="v-skirt" d="' + d + '" transform="translate(0, 2.5)"/>');
-          parts.push('<g class="v-keycap-top"><path class="v-halo-far" d="' + d + '"/><path class="v-halo" d="' + d + '"/><path class="v-casing" d="' + d + '"/><path class="v-shape" d="' + d + '"/><path class="v-press-sheen" d="' + d + '"/><path class="v-inner-bevel" d="' + dIn + '"/>');
-          parts.push('<line class="v-bottom-relief" x1="' + rx0 + '" y1="' + ry + '" x2="' + rx1 + '" y2="' + ry + '"/><line class="v-micro-tick" x1="' + tx0 + '" y1="' + ty0 + '" x2="' + +(tx0 + 3.4).toFixed(2) + '" y2="' + ty0 + '"/>');
+          parts.push('<g class="v-keycap-top"><path class="v-halo-far" d="' + d + '"/><path class="v-halo" d="' + d + '"/><path class="v-casing" d="' + d + '"/><path class="v-shape" d="' + d + '"/><path class="v-press-sheen" d="' + d + '"/>');
+          parts.push('<line class="v-top-spec" x1="' + sx0 + '" y1="' + sy0 + '" x2="' + sx1 + '" y2="' + sy0 + '"/><line class="v-micro-tick" x1="' + tx0 + '" y1="' + ty0 + '" x2="' + +(tx0 + 3.4).toFixed(2) + '" y2="' + ty0 + '"/>');
           if (cell.isSpace) parts.push('<rect class="v-space-bar" x="' + +(cx - 20).toFixed(2) + '" y="' + +(cy - 1.1).toFixed(2) + '" width="40" height="2.2" rx="1.1"' + skewT + '/>');
           else parts.push('<text class="v-label" x="' + cx + '" y="' + cy + '" font-size="' + (cell.fs || 13.5) + '" text-anchor="middle" dominant-baseline="central"' + skewT + '>' + C.escHtml(cell.label) + '</text>');
           parts.push('</g></g>');
@@ -370,11 +366,11 @@
       ];
       mBtns.forEach(function (b) {
         var sl = b[7] ? ('<line class="m-shoulder" x1="' + b[7][0] + '" y1="' + b[7][1] + '" x2="' + b[7][2] + '" y2="' + b[7][3] + '"/>') : '';
-        parts.push('<g class="m-item' + keyCls(b[0]) + '" data-code="' + b[0] + '"><ellipse class="v-bloom" cx="' + b[1] + '" cy="' + b[2] + '" rx="' + b[3] + '" ry="' + b[4] + '"/><path class="v-shadow" d="' + b[5] + '" transform="translate(' + b[6] + ')"/><path class="v-halo-far" d="' + b[5] + '"/><path class="v-halo" d="' + b[5] + '"/><path class="v-casing" d="' + b[5] + '"/><path class="v-shape" d="' + b[5] + '"/><path class="v-press-sheen" d="' + b[5] + '"/>' + sl + '</g>');
+        parts.push('<g class="m-item' + keyCls(b[0]) + '" data-code="' + b[0] + '"><ellipse class="v-bloom" cx="' + b[1] + '" cy="' + b[2] + '" rx="' + b[3] + '" ry="' + b[4] + '"/><path class="v-halo-far" d="' + b[5] + '"/><path class="v-halo" d="' + b[5] + '"/><path class="v-casing" d="' + b[5] + '"/><path class="v-shape" d="' + b[5] + '"/><path class="v-press-sheen" d="' + b[5] + '"/>' + sl + '</g>');
       });
-      parts.push('<g class="m-item' + keyCls('MOUSE3') + '" data-code="MOUSE3"><ellipse class="v-bloom" cx="56" cy="34" rx="16" ry="26"/><rect x="50.4" y="18" width="11.2" height="32" rx="5.6" fill="rgba(3,6,14,0.85)" stroke="rgba(148,163,184,0.22)" stroke-width="0.9"/><rect class="v-halo-far" x="52" y="20" width="8" height="28" rx="4"/><rect class="v-halo" x="52" y="20" width="8" height="28" rx="4"/><rect class="v-casing" x="52" y="20" width="8" height="28" rx="4"/><rect class="v-shape" x="52" y="20" width="8" height="28" rx="4"/><rect class="v-press-sheen" x="52" y="20" width="8" height="28" rx="4"/><line class="m-seam" x1="53.6" y1="27.5" x2="58.4" y2="27.5"/><line class="m-seam" x1="53.6" y1="34" x2="58.4" y2="34"/><line class="m-seam" x1="53.6" y1="40.5" x2="58.4" y2="40.5"/></g>');
+      parts.push('<g class="m-item' + keyCls('MOUSE3') + '" data-code="MOUSE3"><ellipse class="v-bloom" cx="56" cy="34" rx="16" ry="26"/><rect class="m-wheel-well" x="50.4" y="18" width="11.2" height="32" rx="5.6"/><rect class="v-halo-far" x="52" y="20" width="8" height="28" rx="4"/><rect class="v-halo" x="52" y="20" width="8" height="28" rx="4"/><rect class="v-casing" x="52" y="20" width="8" height="28" rx="4"/><rect class="v-shape" x="52" y="20" width="8" height="28" rx="4"/><rect class="v-press-sheen" x="52" y="20" width="8" height="28" rx="4"/><line class="m-seam" x1="53.6" y1="27.5" x2="58.4" y2="27.5"/><line class="m-seam" x1="53.6" y1="34" x2="58.4" y2="34"/><line class="m-seam" x1="53.6" y1="40.5" x2="58.4" y2="40.5"/></g>');
       parts.push('<polygon id="wheel-up-tri" class="wheel-dir" points="56,10.5 52.8,15.2 59.2,15.2"/><polygon id="wheel-down-tri" class="wheel-dir" points="56,57.5 52.8,52.8 59.2,52.8"/>');
-      parts.push('<g class="m-item' + keyCls('MOUSE_BODY') + '" data-code="MOUSE_BODY"><ellipse class="v-bloom" cx="56" cy="114" rx="58" ry="66"/><path class="v-shadow" d="' + mp.pBody + '" transform="translate(1.5,3.2)"/><path class="v-halo-far" d="' + mp.pBody + '"/><path class="v-halo" d="' + mp.pBody + '"/><path class="v-casing" d="' + mp.pBody + '"/><path class="v-shape" d="' + mp.pBody + '"/><path class="m-seam" d="' + mp.pPalmSeam + '"/></g>');
+      parts.push('<g class="m-item' + keyCls('MOUSE_BODY') + '" data-code="MOUSE_BODY"><ellipse class="v-bloom" cx="56" cy="114" rx="58" ry="66"/><path class="v-halo-far" d="' + mp.pBody + '"/><path class="v-halo" d="' + mp.pBody + '"/><path class="v-casing" d="' + mp.pBody + '"/><path class="v-shape" d="' + mp.pBody + '"/><path class="m-seam" d="' + mp.pPalmSeam + '"/></g>');
       parts.push('<circle id="mouse-move-ring" cx="56" cy="114" r="14" style="' + moveDisp + '"/>');
       parts.push('<polygon points="56,109 61,114 56,119 51,114" fill="none" stroke="rgba(255,255,255,0.22)" stroke-width="0.9" style="' + moveDisp + '"/>');
       parts.push('<circle id="mouse-vector-dot" cx="56" cy="114" r="4"/></g>');

@@ -12,6 +12,9 @@ export function createNativeOverlayManager({
   let childProc = null;
   let activeModule = "composite";
   let activeSlot = "main";
+  let activeSpout = false;
+  let activeHeadless = false;
+  let activeSpoutName = "OBS-Streamer-Suite";
   let startedAt = 0;
   let lastError = "";
   let cachedBinPresent = null;
@@ -38,6 +41,9 @@ export function createNativeOverlayManager({
       pid: isRunning() ? childProc.pid : 0,
       module: activeModule,
       slot: activeSlot,
+      spout: activeSpout,
+      headless: activeHeadless,
+      spoutName: activeSpoutName,
       startedAt: isRunning() ? startedAt : 0,
       lastError,
       enabled: process.env.DISABLE_NATIVE_OVERLAY !== "1",
@@ -81,11 +87,16 @@ export function createNativeOverlayManager({
 
     const reqMod = ALLOWED_MODULES.has(opts.module) ? opts.module : "composite";
     const reqSlot = ALLOWED_SLOTS.has(opts.slot) ? opts.slot : "main";
+    const reqSpout = opts.spout === true || opts.headless === true;
+    const reqHeadless = opts.headless === true;
+    const reqSpoutName = (typeof opts.spoutName === "string" && opts.spoutName.trim())
+      ? opts.spoutName.trim().slice(0, 64)
+      : (reqMod === "composite" ? "OBS-Streamer-Suite" : (reqMod === "cam" && reqSlot === "hand" ? "OBS-Streamer-Suite-CamHand" : `OBS-Streamer-Suite-${reqMod}`));
     const width = Math.max(320, Math.min(3840, Math.round(Number(opts.width) || 1920)));
     const height = Math.max(240, Math.min(2160, Math.round(Number(opts.height) || 1080)));
 
     if (isRunning()) {
-      if (activeModule === reqMod && activeSlot === reqSlot) {
+      if (activeModule === reqMod && activeSlot === reqSlot && activeSpout === reqSpout && activeHeadless === reqHeadless && activeSpoutName === reqSpoutName) {
         return getStatus();
       }
       stop();
@@ -93,6 +104,9 @@ export function createNativeOverlayManager({
 
     activeModule = reqMod;
     activeSlot = reqSlot;
+    activeSpout = reqSpout;
+    activeHeadless = reqHeadless;
+    activeSpoutName = reqSpoutName;
     lastError = "";
 
     const port = typeof portProvider === "function" ? (portProvider() || 3030) : 3030;
@@ -109,6 +123,8 @@ export function createNativeOverlayManager({
       String(height),
     ];
     if (opts.edit === true) args.push("--edit");
+    if (reqSpout) args.push("--spout", "--spout-name", reqSpoutName);
+    if (reqHeadless) args.push("--headless");
 
     try {
       const spawned = spawn(binaryPath, args, {

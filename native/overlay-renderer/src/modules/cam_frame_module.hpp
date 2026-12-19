@@ -317,37 +317,42 @@ class CamFrameModule : public IOverlayModule {
       ctx.d2d->FillEllipse(D2D1::Ellipse(D2D1::Point2F(g.liveDotCenter.x, g.liveDotCenter.y), 3.6f, 3.6f), brush);
     }
 
-    // Batch 3 (ADD): Twin perimeter plasma comets + top light-runner + LIVE sonar rings + bar plasma bead
-    bool needAddBatch = (perimTotalLen_ > 40.0f && g.effGlow > 0.05f) || g.showBrackets || g.showLive || g.showBar;
+    // Batch 3 (ADD): Twin perimeter plasma comets + animated top light-runner + dual LIVE sonar rings + bar plasma pulse & knob glow
+    float hVal = std::clamp(g.effGlow + flare * 0.40f, 0.0f, 1.0f);
+    bool needAddBatch = (perimTotalLen_ > 40.0f && hVal > 0.05f) || g.showBrackets || g.showLive || g.showBar;
     if (needAddBatch) {
       ctx.d2d->SetPrimitiveBlend(D2D1_PRIMITIVE_BLEND_ADD);
-      if (perimTotalLen_ > 40.0f && g.effGlow > 0.05f) {
+      // Keep flat-cap stroke on tail segments so adjacent additive segments butt cleanly without circular joint beads.
+      ID2D1StrokeStyle* cometStroke = flatStroke_ ? flatStroke_.Get() : rimStroke;
+      if (perimTotalLen_ > 40.0f && hVal > 0.05f) {
         double orbitPeriod = (g.hrActive && g.camSpeedSec > 0.1f) ? static_cast<double>(g.camSpeedSec) : 5.4;
-        float baseDist = static_cast<float>(std::fmod(ctx.nowSec / orbitPeriod, 1.0)) * perimTotalLen_ +
+        float baseDist = static_cast<float>(std::fmod(ctx.nowSec / std::max(1.4, orbitPeriod), 1.0)) * perimTotalLen_ +
                          g.pulseBoost * perimTotalLen_ * 0.10f;
-        constexpr int kTailSegs = 6;
-        float segLen = perimTotalLen_ * 0.016f;
+        constexpr int kTailSegs = 24;
+        float spanLen = (0.09f + 0.06f * g.effGlow) * perimTotalLen_;
+        float segLen = spanLen / static_cast<float>(kTailSegs);
         for (int c = 0; c < 2; ++c) {
           float headD = baseDist + (c == 1 ? perimTotalLen_ * 0.5f : 0.0f);
           const Rgba& cometCol = (c == 0) ? g.effC2 : g.effC1;
           D2D1_POINT_2F pPrev = SamplePerimeter(headD);
-          for (int s = 1; s <= kTailSegs; ++s) {
+          for (int s = 0; s < kTailSegs; ++s) {
             float frac = 1.0f - static_cast<float>(s) / static_cast<float>(kTailSegs);
-            D2D1_POINT_2F pCur = SamplePerimeter(headD - static_cast<float>(s) * segLen);
-            Rgba segC = (s <= 2) ? MixColor(cometCol, Rgba{1, 1, 1, 1}, 0.50f * frac) : cometCol;
-            brush->SetColor(ToD2D(segC, 0.68f * frac * frac * g.effGlow));
-            ctx.d2d->DrawLine(pPrev, pCur, brush, 1.2f + (g.T * 0.60f + 1.8f) * frac, rimStroke);
+            D2D1_POINT_2F pCur = SamplePerimeter(headD - static_cast<float>(s + 1) * segLen);
+            Rgba segC = (s < 6) ? MixColor(cometCol, Rgba{1.0f, 1.0f, 1.0f, 1.0f}, 0.50f * frac) : cometCol;
+            float lw = 1.2f + (g.T * 0.60f + 1.8f) * frac;
+            brush->SetColor(ToD2D(segC, 0.64f * frac * frac * hVal));
+            ctx.d2d->DrawLine(pPrev, pCur, brush, lw, cometStroke);
             pPrev = pCur;
           }
           D2D1_POINT_2F headPt = SamplePerimeter(headD);
           float haloR = g.T * 0.58f + 3.2f;
-          brush->SetColor(ToD2D(cometCol, 0.44f * g.effGlow));
+          brush->SetColor(ToD2D(cometCol, 0.52f * hVal));
           ctx.d2d->FillEllipse(D2D1::Ellipse(headPt, haloR, haloR), brush);
-          brush->SetColor(D2D1::ColorF(1, 1, 1, 0.92f));
           float coreR = g.T * 0.24f + 1.5f;
+          brush->SetColor(D2D1::ColorF(1.0f, 1.0f, 1.0f, 0.92f));
           ctx.d2d->FillEllipse(D2D1::Ellipse(headPt, coreR, coreR), brush);
           float gl = haloR * 1.45f;
-          brush->SetColor(D2D1::ColorF(1, 1, 1, 0.55f * g.effGlow));
+          brush->SetColor(D2D1::ColorF(1.0f, 1.0f, 1.0f, 0.55f * hVal));
           ctx.d2d->DrawLine(D2D1::Point2F(headPt.x - gl, headPt.y), D2D1::Point2F(headPt.x + gl, headPt.y),
                             brush, 1.1f, rimStroke);
         }
@@ -361,7 +366,7 @@ class CamFrameModule : public IOverlayModule {
         brush->SetColor(ToD2D(g.effC2, 0.36f + 0.28f * flare));
         ctx.d2d->DrawLine(D2D1::Point2F(sx0, g.pad), D2D1::Point2F(sx1, g.pad),
                           brush, g.sheenW + 4.8f, rimStroke);
-        brush->SetColor(D2D1::ColorF(1, 1, 1, 0.72f + 0.25f * flare));
+        brush->SetColor(D2D1::ColorF(1.0f, 1.0f, 1.0f, 0.72f + 0.25f * flare));
         ctx.d2d->DrawLine(D2D1::Point2F(sx0, g.pad), D2D1::Point2F(sx1, g.pad),
                           brush, g.sheenW, rimStroke);
       }
@@ -371,7 +376,7 @@ class CamFrameModule : public IOverlayModule {
           float sp = static_cast<float>(std::fmod(ctx.nowSec * sonarRate + (sRing == 1 ? 0.5 : 0.0), 1.0));
           float sr = 3.2f + sp * 6.8f;
           float sa = 0.62f * (1.0f - sp) * (1.0f - sp);
-          brush->SetColor(D2D1::ColorF(1, 1, 1, sa));
+          brush->SetColor(D2D1::ColorF(1.0f, 1.0f, 1.0f, sa));
           ctx.d2d->DrawEllipse(D2D1::Ellipse(D2D1::Point2F(g.liveDotCenter.x, g.liveDotCenter.y), sr, sr), brush, 1.2f);
         }
       }
@@ -379,7 +384,7 @@ class CamFrameModule : public IOverlayModule {
         float barPhase = static_cast<float>(std::fmod(ctx.nowSec * (g.hrActive ? 0.95 : 0.45), 1.0));
         float pulseX = g.barFill.x + g.barFill.w * barPhase;
         float pulseY = g.barFill.y + g.barFill.h * 0.5f;
-        brush->SetColor(D2D1::ColorF(1, 1, 1, 0.55f * (1.0f - std::abs(barPhase - 0.5f) * 1.4f)));
+        brush->SetColor(D2D1::ColorF(1.0f, 1.0f, 1.0f, 0.55f * (1.0f - std::abs(barPhase - 0.5f) * 1.4f)));
         ctx.d2d->FillEllipse(D2D1::Ellipse(D2D1::Point2F(pulseX, pulseY), 6.0f, g.barFill.h * 0.95f), brush);
 
         brush->SetColor(ToD2D(g.effC1, 0.42f + 0.28f * g.hrBeat));
@@ -407,6 +412,7 @@ class CamFrameModule : public IOverlayModule {
     tagPlateGeo_.Reset();
     roundStroke_.Reset();
     bevelStroke_.Reset();
+    flatStroke_.Reset();
     bracketStroke_.Reset();
     liveLayout_.Reset();
     tagLayout_.Reset();
@@ -590,6 +596,9 @@ class CamFrameModule : public IOverlayModule {
     if (factory && !bevelStroke_) {
       d2dkit::MakeStrokeStyle(factory, D2D1_CAP_STYLE_ROUND, D2D1_LINE_JOIN_BEVEL, nullptr, 0, bevelStroke_);
     }
+    if (factory && !flatStroke_) {
+      d2dkit::MakeStrokeStyle(factory, D2D1_CAP_STYLE_FLAT, D2D1_LINE_JOIN_BEVEL, nullptr, 0, flatStroke_);
+    }
     if (factory && !bracketStroke_) {
       d2dkit::MakeStrokeStyle(factory, D2D1_CAP_STYLE_SQUARE, D2D1_LINE_JOIN_MITER, nullptr, 0, bracketStroke_);
     }
@@ -648,6 +657,7 @@ class CamFrameModule : public IOverlayModule {
   Microsoft::WRL::ComPtr<ID2D1PathGeometry> tagPlateGeo_;
   Microsoft::WRL::ComPtr<ID2D1StrokeStyle> roundStroke_;
   Microsoft::WRL::ComPtr<ID2D1StrokeStyle> bevelStroke_;
+  Microsoft::WRL::ComPtr<ID2D1StrokeStyle> flatStroke_;
   Microsoft::WRL::ComPtr<ID2D1StrokeStyle> bracketStroke_;
   Microsoft::WRL::ComPtr<IDWriteTextLayout> liveLayout_;
   Microsoft::WRL::ComPtr<IDWriteTextLayout> tagLayout_;
