@@ -1,6 +1,6 @@
 param(
   [string]$OutPath = "",
-  [ValidateSet("all", "rawinput", "overlay")][string]$Target = "all",
+  [ValidateSet("all", "server", "rawinput", "overlay")][string]$Target = "all",
   [switch]$RunSelfTest
 )
 
@@ -17,11 +17,54 @@ if (Get-Command python -ErrorAction SilentlyContinue) {
   }
 }
 
+if ($Target -eq "all" -or $Target -eq "server") {
+  $CargoBin = Get-Command cargo -ErrorAction SilentlyContinue
+  if (-not $CargoBin -and (Test-Path "$env:USERPROFILE\.cargo\bin\cargo.exe")) {
+    $env:PATH = "$env:USERPROFILE\.cargo\bin;$env:PATH"
+    $CargoBin = Get-Command cargo -ErrorAction SilentlyContinue
+  }
+  if ($CargoBin) {
+    $ServerDir = Join-Path $RepoRoot "native\suite-server"
+    $ServerOut = if ($OutPath -and $Target -eq "server") { $OutPath } else { Join-Path $RepoRoot "overlay\bin\obs-suite-server.exe" }
+    Write-Host "==> Compiling obs-suite-server.exe with Rust (release + target-cpu=native)..."
+    $prevFlags = $env:RUSTFLAGS
+    $env:RUSTFLAGS = "-C target-cpu=native"
+    try {
+      Push-Location $ServerDir
+      & cargo build --release
+      if ($LASTEXITCODE -ne 0) {
+        throw "Failed to compile obs-suite-server.exe (exit code $LASTEXITCODE)"
+      }
+    } finally {
+      Pop-Location
+      $env:RUSTFLAGS = $prevFlags
+    }
+    $BuiltExe = Join-Path $ServerDir "target\release\obs-suite-server.exe"
+    New-Item -ItemType Directory -Force -Path (Split-Path -Parent $ServerOut) | Out-Null
+    Copy-Item -Force $BuiltExe $ServerOut
+    Write-Host "==> Built: $ServerOut ($((Get-Item $ServerOut).Length) bytes)"
+    if ($RunSelfTest) {
+      & $ServerOut --self-test
+      if ($LASTEXITCODE -ne 0) {
+        throw "obs-suite-server.exe --self-test failed with exit code $LASTEXITCODE"
+      }
+    }
+  } elseif ($Target -eq "server") {
+    throw "Rust toolchain (cargo) not found. Please install rustup (https://rustup.rs)."
+  } else {
+    Write-Warning "Rust toolchain (cargo) not found; skipping obs-suite-server.exe build."
+  }
+}
+
+if ($Target -eq "server") {
+  exit 0
+}
+
 $VcVars = @(
   "C:\Program Files (x86)\Microsoft Visual Studio\2022\BuildTools\VC\Auxiliary\Build\vcvars64.bat",
-  "C:\Program Files\Microsoft Visual Studio\2022\Community\VC\Auxiliary\Build\vcvars64.bat",
-  "C:\Program Files\Microsoft Visual Studio\2022\Professional\VC\Auxiliary\Build\vcvars64.bat",
-  "C:\Program Files\Microsoft Visual Studio\2022\Enterprise\VC\Auxiliary\Build\vcvars64.bat"
+  "C:\Program Files (x86)\Microsoft Visual Studio\2022\Community\VC\Auxiliary\Build\vcvars64.bat",
+  "C:\Program Files (x86)\Microsoft Visual Studio\2022\Professional\VC\Auxiliary\Build\vcvars64.bat",
+  "C:\Program Files (x86)\Microsoft Visual Studio\2022\Enterprise\VC\Auxiliary\Build\vcvars64.bat"
 ) | Where-Object { Test-Path $_ } | Select-Object -First 1
 
 if (-not $VcVars -and -not (Get-Command cl.exe -ErrorAction SilentlyContinue)) {
@@ -75,4 +118,10 @@ if ($Target -eq "all" -or $Target -eq "overlay") {
   $OvObj = Join-Path $OvObjDir "main.obj"
   $OvCmd = "cl /nologo /EHsc /O2 /MT /W4 /WX /utf-8 /std:c++17 /DNOMINMAX /DUNICODE /D_UNICODE /I `"$OvInc`" /I `"$SharedInc`" /Fo`"$OvObj`" /Fe`"$OvOut`" `"$OvSrc`" d3d11.lib dxgi.lib d2d1.lib dwrite.lib dwmapi.lib windowscodecs.lib ole32.lib user32.lib gdi32.lib ws2_32.lib"
   Invoke-MsvcCompile -Label "suite-overlay.exe" -CompileCmd $OvCmd -BinPath $OvOut
+  if ($RunSelfTest) {
+    & $OvOut --module composite --width 1920 --height 1080 --verify-spout
+    if ($LASTEXITCODE -ne 0) {
+      throw "suite-overlay.exe --verify-spout failed with exit code $LASTEXITCODE"
+    }
+  }
 }

@@ -1,13 +1,22 @@
 Option Explicit
 
-Dim fso, shell, scriptDir, repoRoot, serverScript, nodeExe
+Dim fso, shell, scriptDir, repoRoot, rustBin, serverScript, nodeExe
 
 Set fso = CreateObject("Scripting.FileSystemObject")
 Set shell = CreateObject("WScript.Shell")
 
 scriptDir = fso.GetParentFolderName(WScript.ScriptFullName)
 repoRoot = fso.GetParentFolderName(scriptDir)
+rustBin = fso.BuildPath(repoRoot, "overlay\bin\obs-suite-server.exe")
 serverScript = fso.BuildPath(repoRoot, "overlay\server.mjs")
+
+shell.CurrentDirectory = repoRoot
+
+If fso.FileExists(rustBin) Then
+  Dim rustExit
+  rustExit = shell.Run("""" & rustBin & """", 0, True)
+  WScript.Quit rustExit
+End If
 
 If Not fso.FileExists(serverScript) Then
   WScript.Quit 1

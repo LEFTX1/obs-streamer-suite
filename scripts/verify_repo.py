@@ -100,7 +100,7 @@ def _check_license_cleanliness(errors: list[str]) -> None:
         if not base.is_dir():
             continue
         for p in sorted(base.rglob("*")):
-            if not p.is_file() or p.suffix.lower() not in {".cpp", ".hpp", ".h", ".mjs", ".js", ".html"}:
+            if not p.is_file() or p.suffix.lower() not in {".cpp", ".hpp", ".h", ".rs", ".mjs", ".js", ".html"}:
                 continue
             content = p.read_text(encoding="utf-8", errors="ignore")
             for marker in gpl_markers:
